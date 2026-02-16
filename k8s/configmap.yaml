@@ -4,12 +4,12 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: backend-config
-  namespace: powervision-backend
+  namespace: powervision
 data:
   # Application
   NODE_ENV: "production"
   PORT: "3000"
-  APP_URL: "http://powervision-backend:3000"
+  APP_URL: "http://backend.powervision.svc.cluster.local"
 
   # Connection Pool Settings (Azure Best Practice)
   DB_POOL_MAX: "20"
@@ -17,9 +17,9 @@ data:
   DB_POOL_IDLE_TIMEOUT: "30000"
   DB_POOL_TIMEOUT: "2000"
 
-  # Redis
-  REDIS_PORT: "6380"
-  REDIS_TLS: "true"
+  # Redis (in-cluster, no TLS for dev)
+  REDIS_PORT: "6379"
+  REDIS_TLS: "false"
   REDIS_DB: "0"
 
   # CORS

@@ -3,7 +3,7 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: powervision-backend
+  name: powervision
   labels:
     app: powervision
     component: backend

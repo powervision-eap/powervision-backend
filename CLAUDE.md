@@ -37,6 +37,17 @@ npm run migration:run           # Run pending migrations
 - **Cache/Queue**: Redis + BullMQ — **Auth**: JWT + MFA/OTP + Entra ID SSO
 - **39 entities**, **25 modules**, **6 Azure integrations**, **5 BullMQ queues**
 - Guards (JWT, Roles, Throttle) and interceptors are global — no `@UseGuards` on controllers
+- Swagger at `/docs` (not `/api/docs`)
+
+## Deployment
+
+- **AKS Cluster**: powervision-dev-aks (B2s_v2, 1 node)
+- **Namespace**: `powervision`
+- **ACR**: powervisiondevacr.azurecr.io/powervision-backend:latest
+- **Ingress**: http://20.43.157.128 (nginx)
+- **Database**: powervision-dev-postgres.postgres.database.azure.com
+- **Key Vault**: powervision-dev-kv
+- **Storage**: powervisiondevsa
 
 ## Testing
 

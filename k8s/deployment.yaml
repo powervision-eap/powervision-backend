@@ -4,14 +4,14 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: backend
-  namespace: powervision-backend
+  namespace: powervision
   labels:
     app: powervision
     component: backend
     environment: dev
     version: v1.0.0
 spec:
-  replicas: 2  # High availability with 2 pods
+  replicas: 1  # Single replica for dev (B2s_v2 node)
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -54,7 +54,7 @@ spec:
 
       containers:
       - name: backend
-        image: <ACR_NAME>.azurecr.io/powervision-backend:latest
+        image: powervisiondevacr.azurecr.io/powervision-backend:latest
         imagePullPolicy: Always
 
         ports:

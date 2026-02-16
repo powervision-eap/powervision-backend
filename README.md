@@ -12,7 +12,7 @@ Employee Assistance Program (EAP) case management system - REST API
 | Database | PostgreSQL 16 |
 | Cache/Queue | Redis 7 + BullMQ |
 | Auth | JWT + MFA/OTP, Entra ID SSO (CMS) |
-| Cloud | Microsoft Azure (21 services) |
+| Cloud | Microsoft Azure (20 services) |
 | Container | Docker + Azure Kubernetes Service |
 | CI/CD | GitHub Actions |
 | Runtime | Node.js 24.11.1 |
@@ -35,7 +35,7 @@ cp .env.example .env           # Configure environment
 npm run start:dev              # Dev server at http://localhost:3000
 ```
 
-Swagger docs: [http://localhost:3000/api/docs](http://localhost:3000/api/docs)
+Swagger docs: [http://localhost:3000/docs](http://localhost:3000/docs)
 
 ## Commands
 
@@ -195,7 +195,7 @@ npm run load-test:all          # Load tests (requires k6)
 - [Architecture](docs/CODEMAPS/INDEX.md) - System architecture and entity map
 - [API Reference](docs/API/endpoints.md) - 167 endpoints documented
 - [Migration Guide](docs/GUIDES/MIGRATION_GUIDE.md) - Database migration and rollback procedures
-- Swagger UI at `/api/docs` when running
+- Swagger UI at `/docs` when running
 
 ### Testing
 
@@ -220,11 +220,38 @@ Lint + Typecheck + Format → Unit Tests (100% coverage)
 
 ## Deployment
 
-Azure Kubernetes Service (AKS) with:
-- Horizontal Pod Autoscaler (2-20 replicas, CPU > 70%)
-- Application Gateway v2 (WAF + SSL termination)
-- Azure Monitor + Application Insights (APM)
-- Azure Key Vault (all production secrets)
+### Azure Resources (Development)
+
+| Resource | Name | Purpose |
+|----------|------|---------|
+| AKS | powervision-dev-aks | Container orchestration (B2s_v2, 1 node) |
+| ACR | powervisiondevacr | Docker image registry |
+| PostgreSQL | powervision-dev-postgres | Primary database |
+| Redis | In-cluster (redis:7-alpine) | Cache + BullMQ queues |
+| Key Vault | powervision-dev-kv | Secret management |
+| Storage | powervisiondevsa | Blob storage (uploads, exports) |
+| App Insights | powervision-dev-appinsights | APM + telemetry |
+| Log Analytics | powervision-dev-logs | Centralized logging |
+| VNet | powervision-dev-vnet | Network isolation (aks-subnet, db-subnet) |
+
+### AKS Deployment
+
+```bash
+# Build and push image
+az acr login --name powervisiondevacr
+docker build -t powervisiondevacr.azurecr.io/powervision-backend:latest .
+docker push powervisiondevacr.azurecr.io/powervision-backend:latest
+
+# Deploy to AKS
+az aks get-credentials --resource-group powervision-dev-rg --name powervision-dev-aks
+kubectl apply -f k8s/ -n powervision
+
+# Verify
+kubectl get pods -n powervision
+curl http://20.43.157.128/api/health
+```
+
+Backend runs in `powervision` namespace with nginx ingress at `http://20.43.157.128`.
 
 ## Docker
 

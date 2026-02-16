@@ -85,7 +85,7 @@ npm run start:dev
 ```
 
 - API: [http://localhost:3000](http://localhost:3000)
-- Swagger: [http://localhost:3000/api/docs](http://localhost:3000/api/docs)
+- Swagger: [http://localhost:3000/docs](http://localhost:3000/docs)
 - Health: [http://localhost:3000/health](http://localhost:3000/health)
 
 Dev mode uses `synchronize: true` — TypeORM auto-syncs entity changes to the database schema.
