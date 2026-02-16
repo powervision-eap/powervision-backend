@@ -1,5 +1,5 @@
 import { Module, Global, Logger, DynamicModule } from '@nestjs/common';
-import { CacheModule } from '@nestjs/cache-manager';
+import { CacheModule, CacheModuleOptions } from '@nestjs/cache-manager';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -88,7 +88,7 @@ export class RedisModule {
       isGlobal: true,
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
+      useFactory: (configService: ConfigService): CacheModuleOptions => {
         const host = configService.get<string>('redis.host');
         const port = configService.get<number>('redis.port');
 
@@ -104,7 +104,7 @@ export class RedisModule {
         const url = `${protocol}://${auth}${host}:${port}`;
 
         return {
-          stores: [new KeyvRedis(url)],
+          stores: new KeyvRedis(url),
           ttl: 5 * 60 * 1000,
         };
       },
