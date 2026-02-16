@@ -222,17 +222,49 @@ Lint + Typecheck + Format → Unit Tests (100% coverage)
 
 ### Azure Resources (Development)
 
+**Resource Group**: `powervision-dev-rg` | **Region**: Southeast Asia | **Naming**: `powervision-dev-*`
+
 | Resource | Name | Purpose |
 |----------|------|---------|
 | AKS | powervision-dev-aks | Container orchestration (B2s_v2, 1 node) |
 | ACR | powervisiondevacr | Docker image registry |
-| PostgreSQL | powervision-dev-postgres | Primary database |
+| PostgreSQL | powervision-dev-postgres | Primary database (Flexible Server) |
 | Redis | In-cluster (redis:7-alpine) | Cache + BullMQ queues |
-| Key Vault | powervision-dev-kv | Secret management |
-| Storage | powervisiondevsa | Blob storage (uploads, exports) |
+| Key Vault | powervision-dev-kv | Secret management (purge protection, RBAC) |
+| Storage | powervisiondevsa | Blob storage (uploads, exports, backups) |
 | App Insights | powervision-dev-appinsights | APM + telemetry |
 | Log Analytics | powervision-dev-logs | Centralized logging |
 | VNet | powervision-dev-vnet | Network isolation (aks-subnet, db-subnet) |
+| NSG | powervision-dev-aks-nsg | Network security rules |
+| Alert Rules | powervision-dev-critical-alerts | Critical monitoring alerts |
+
+### Architecture
+
+```
+                    Internet
+                       |
+              [Nginx Ingress Controller]
+              (20.43.157.128:80)
+                       |
+            ┌──────────┴──────────┐
+            |   AKS Cluster       |
+            |   (B2s_v2, 1 node)  |
+            |                     |
+            |  ┌───────────────┐  |     ┌──────────────────────┐
+            |  | Backend Pod   |──|────>| PostgreSQL Flexible   |
+            |  | (NestJS)      |  |     | powervision-dev-postgres|
+            |  └───────┬───────┘  |     └──────────────────────┘
+            |          |          |
+            |  ┌───────┴───────┐  |     ┌──────────────────────┐
+            |  | Redis Pod     |  |     | Key Vault             |
+            |  | (7-alpine)    |  |     | powervision-dev-kv    |
+            |  └───────────────┘  |     └──────────────────────┘
+            |                     |
+            └─────────────────────┘     ┌──────────────────────┐
+                       |                | Blob Storage          |
+                       └───────────────>| powervisiondevsa      |
+                                        └──────────────────────┘
+```
 
 ### AKS Deployment
 
@@ -252,6 +284,13 @@ curl http://20.43.157.128/api/health
 ```
 
 Backend runs in `powervision` namespace with nginx ingress at `http://20.43.157.128`.
+
+### Health Check
+
+```bash
+curl http://20.43.157.128/api/health
+# {"data":{"status":"healthy","version":"0.1.0",...}}
+```
 
 ## Docker
 
