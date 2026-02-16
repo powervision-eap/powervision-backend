@@ -94,14 +94,8 @@ spec:
             secretKeyRef:
               name: backend-secrets
               key: SESSION_SECRET
-        - name: REDIS_HOST
-          value: "redis"
-        - name: REDIS_PORT
-          value: "6379"
-        - name: REDIS_PASSWORD
-          value: ""
-        - name: REDIS_TLS
-          value: "false"
+        # Redis: Not deployed on dev. REDIS_HOST omitted = in-memory cache fallback.
+        # For production, set REDIS_HOST to Azure Cache for Redis endpoint.
         - name: AZURE_STORAGE_CONNECTION_STRING
           valueFrom:
             secretKeyRef:
