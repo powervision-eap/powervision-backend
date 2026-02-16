@@ -1,6 +1,6 @@
 import { Module, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { BullModule, InjectQueue } from '@nestjs/bullmq';
+import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { REDIS_ENABLED } from '../redis/redis.module';
 import { EmailProcessor } from './processors/email.processor';
@@ -35,26 +35,16 @@ const ENTITIES = [
   PushNotificationToken, Case, Account, Employee, HotlineLog, ImportJob,
 ];
 
-const BULL_QUEUES = [
-  { name: 'email', defaultJobOptions: { attempts: 3, backoff: { type: 'exponential' as const, delay: 2000 }, removeOnComplete: 100, removeOnFail: 500 } },
-  { name: 'notification', defaultJobOptions: { attempts: 3, backoff: { type: 'exponential' as const, delay: 1000 }, removeOnComplete: 100, removeOnFail: 500 } },
-  { name: 'import', defaultJobOptions: { attempts: 1, removeOnComplete: 50, removeOnFail: 100 } },
-  { name: 'report', defaultJobOptions: { attempts: 2, backoff: { type: 'exponential' as const, delay: 5000 }, removeOnComplete: 50, removeOnFail: 100 } },
-  { name: 'scheduled', defaultJobOptions: { attempts: 2, backoff: { type: 'fixed' as const, delay: 10000 }, removeOnComplete: 10, removeOnFail: 50 } },
-];
-
 /**
- * Queue module - BullMQ job queues backed by Redis
- * Single Responsibility: Manages all background job queues and scheduled tasks
+ * Queue module - BullMQ job processors
+ * Single Responsibility: Registers queue processors and scheduled tasks
  *
- * When Redis is disabled (no REDIS_HOST), processors are not registered
- * and queues use null stubs provided by RedisModule.
+ * Queue tokens (BullQueue_*) are provided globally by RedisModule.
+ * When Redis is disabled, processors are not registered (no Workers needed).
  */
 @Module({
   imports: [
     TypeOrmModule.forFeature(ENTITIES),
-    // Only register BullMQ queues when Redis is available
-    ...(REDIS_ENABLED ? [BullModule.registerQueue(...BULL_QUEUES)] : []),
     AzureBlobModule,
     AzureEmailModule,
     AzureNotificationHubsModule,
@@ -69,7 +59,7 @@ const BULL_QUEUES = [
     ExcelReportGenerator,
     PdfReportGenerator,
   ],
-  exports: [...(REDIS_ENABLED ? [BullModule] : []), DeadLetterService],
+  exports: [DeadLetterService],
 })
 export class QueueModule implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(QueueModule.name);

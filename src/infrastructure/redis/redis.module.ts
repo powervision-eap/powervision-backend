@@ -5,8 +5,15 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { getQueueToken } from '@nestjs/bullmq';
 import { redisStore } from 'cache-manager-ioredis-yet';
 
-/** All BullMQ queue names used across the app */
-const QUEUE_NAMES = ['email', 'notification', 'import', 'report', 'scheduled'];
+/** All BullMQ queue definitions used across the app */
+const BULL_QUEUES = [
+  { name: 'email', defaultJobOptions: { attempts: 3, backoff: { type: 'exponential' as const, delay: 2000 }, removeOnComplete: 100, removeOnFail: 500 } },
+  { name: 'notification', defaultJobOptions: { attempts: 3, backoff: { type: 'exponential' as const, delay: 1000 }, removeOnComplete: 100, removeOnFail: 500 } },
+  { name: 'import', defaultJobOptions: { attempts: 1, removeOnComplete: 50, removeOnFail: 100 } },
+  { name: 'report', defaultJobOptions: { attempts: 2, backoff: { type: 'exponential' as const, delay: 5000 }, removeOnComplete: 50, removeOnFail: 100 } },
+  { name: 'scheduled', defaultJobOptions: { attempts: 2, backoff: { type: 'fixed' as const, delay: 10000 }, removeOnComplete: 10, removeOnFail: 50 } },
+];
+const QUEUE_NAMES = BULL_QUEUES.map((q) => q.name);
 
 /** Whether Redis is available (checked once at module load time) */
 export const REDIS_ENABLED = !!process.env.REDIS_HOST;
@@ -102,6 +109,8 @@ export class RedisModule {
               },
             }),
           }),
+          // Register all queues globally so @InjectQueue() resolves in any module
+          BullModule.registerQueue(...BULL_QUEUES),
         ],
         exports: [CacheModule, BullModule],
       };
