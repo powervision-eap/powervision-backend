@@ -79,17 +79,23 @@ export class AzureEmailService {
       },
     };
 
+    let beginSendTimer: ReturnType<typeof setTimeout> | undefined;
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+
     try {
       // Add 30-second timeout to beginSend itself
       const beginSendTimeout = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('Email beginSend timed out after 30 seconds')), 30000);
+        beginSendTimer = setTimeout(
+          () => reject(new Error('Email beginSend timed out after 30 seconds')),
+          30000,
+        );
       });
 
       const poller = await Promise.race([this.emailClient.beginSend(message), beginSendTimeout]);
 
       // Add 30-second timeout to pollUntilDone
       const pollTimeout = new Promise<never>((_, reject) => {
-        setTimeout(
+        pollTimer = setTimeout(
           () => reject(new Error('Email pollUntilDone timed out after 30 seconds')),
           30000,
         );
@@ -101,6 +107,9 @@ export class AzureEmailService {
     } catch (error) {
       this.logger.error(`Failed to send email: ${(error as Error).message}`);
       throw error;
+    } finally {
+      clearTimeout(beginSendTimer);
+      clearTimeout(pollTimer);
     }
   }
 
