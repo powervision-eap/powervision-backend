@@ -1,7 +1,7 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '@/app.module';
 import { createTestApp } from './utils/test-helpers';
-import * as request from 'supertest';
+import request from 'supertest';
 import { resetFixtures } from './utils/fixtures';
 
 describe('Booking E2E (GET /mobile/booking/available-slots, POST /mobile/booking, PATCH /mobile/booking/:id/reschedule, PATCH /mobile/booking/:id/cancel)', () => {

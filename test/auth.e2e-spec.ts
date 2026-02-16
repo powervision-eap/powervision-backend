@@ -1,7 +1,7 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '@/app.module';
 import { createTestApp } from './utils/test-helpers';
-import * as request from 'supertest';
+import request from 'supertest';
 import { resetFixtures } from './utils/fixtures';
 
 describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgot-password, GET /auth/profile)', () => {

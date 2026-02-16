@@ -1,7 +1,7 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '@/app.module';
 import { createTestApp } from './utils/test-helpers';
-import * as request from 'supertest';
+import request from 'supertest';
 import { resetFixtures } from './utils/fixtures';
 
 describe('Profile E2E (GET /mobile/profile, PATCH /mobile/profile)', () => {
