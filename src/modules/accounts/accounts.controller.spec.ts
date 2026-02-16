@@ -1,0 +1,206 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { AccountsController } from './accounts.controller';
+import { AccountsService } from './accounts.service';
+import {
+  CreateAccountDto,
+  UpdateAccountDto,
+  CreateAccountPocDto,
+  CreateProgramScopeDto,
+} from './dto';
+import { PaginationDto } from '@/common/dto';
+
+describe('AccountsController', () => {
+  let controller: AccountsController;
+  let service: {
+    create: jest.Mock;
+    findAll: jest.Mock;
+    findById: jest.Mock;
+    getContracts: jest.Mock;
+    getHeadcountHistory: jest.Mock;
+    update: jest.Mock;
+    softDelete: jest.Mock;
+    getPocs: jest.Mock;
+    createPoc: jest.Mock;
+    getScopes: jest.Mock;
+    createScope: jest.Mock;
+  };
+
+  beforeEach(async () => {
+    service = {
+      create: jest.fn(),
+      findAll: jest.fn(),
+      findById: jest.fn(),
+      getContracts: jest.fn(),
+      getHeadcountHistory: jest.fn(),
+      update: jest.fn(),
+      softDelete: jest.fn(),
+      getPocs: jest.fn(),
+      createPoc: jest.fn(),
+      getScopes: jest.fn(),
+      createScope: jest.fn(),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [AccountsController],
+      providers: [{ provide: AccountsService, useValue: service }],
+    }).compile();
+
+    controller = module.get<AccountsController>(AccountsController);
+  });
+
+  it('should be defined', () => {
+    expect(controller).toBeDefined();
+  });
+
+  describe('create', () => {
+    it('should call service.create with dto and actorId', async () => {
+      const dto: CreateAccountDto = {
+        name: 'Test Corp',
+        industry: 'Technology',
+        headcount: 100,
+      };
+      const actorId = 'actor-uuid';
+      const result = { id: 'account-uuid', ...dto };
+
+      service.create.mockResolvedValue(result as any);
+
+      expect(await controller.create(dto, actorId)).toEqual(result);
+      expect(service.create).toHaveBeenCalledWith(dto, actorId);
+    });
+  });
+
+  describe('findAll', () => {
+    it('should call service.findAll with pagination', async () => {
+      const pagination = new PaginationDto();
+      pagination.page = 1;
+      pagination.limit = 20;
+      const result = { data: [], total: 0, page: 1, limit: 20 };
+      service.findAll.mockResolvedValue(result as any);
+
+      expect(await controller.findAll(pagination)).toEqual(result);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20);
+    });
+  });
+
+  describe('findOne', () => {
+    it('should call service.findById with id', async () => {
+      const id = 'account-uuid';
+      const result = { id, name: 'Test Corp' };
+      service.findById.mockResolvedValue(result as any);
+
+      expect(await controller.findOne(id)).toEqual(result);
+      expect(service.findById).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('getContracts', () => {
+    it('should call service.getContracts with id', async () => {
+      const id = 'account-uuid';
+      const result = [{ id: 'contract-uuid' }];
+      service.getContracts.mockResolvedValue(result as any);
+
+      expect(await controller.getContracts(id)).toEqual(result);
+      expect(service.getContracts).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('getHeadcountHistory', () => {
+    it('should call service.getHeadcountHistory with id', async () => {
+      const id = 'account-uuid';
+      const result = [{ id: 'history-uuid' }];
+      service.getHeadcountHistory.mockResolvedValue(result as any);
+
+      expect(await controller.getHeadcountHistory(id)).toEqual(result);
+      expect(service.getHeadcountHistory).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('update', () => {
+    it('should call service.update with id, dto, and actorId', async () => {
+      const id = 'account-uuid';
+      const dto: UpdateAccountDto = { name: 'New Name' };
+      const actorId = 'actor-uuid';
+      const result = { id, name: 'New Name' };
+
+      service.update.mockResolvedValue(result as any);
+
+      expect(await controller.update(id, dto, actorId)).toEqual(result);
+      expect(service.update).toHaveBeenCalledWith(id, dto, actorId);
+    });
+  });
+
+  describe('remove', () => {
+    it('should call service.softDelete with id and actorId', async () => {
+      const id = 'account-uuid';
+      const actorId = 'actor-uuid';
+
+      service.softDelete.mockResolvedValue(undefined);
+
+      expect(await controller.remove(id, actorId)).toBeUndefined();
+      expect(service.softDelete).toHaveBeenCalledWith(id, actorId);
+    });
+  });
+
+  describe('getPocs', () => {
+    it('should call service.getPocs with id', async () => {
+      const id = 'account-uuid';
+      const result = [{ id: 'poc-uuid' }];
+      service.getPocs.mockResolvedValue(result as any);
+
+      expect(await controller.getPocs(id)).toEqual(result);
+      expect(service.getPocs).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('createPoc', () => {
+    it('should call service.createPoc with id, dto, and actorId', async () => {
+      const id = 'account-uuid';
+      const dto: CreateAccountPocDto = {
+        code: 'POC001',
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john@example.com',
+        phone: '1234567890',
+      };
+      const actorId = 'actor-uuid';
+      const result = { id: 'poc-uuid', ...dto };
+
+      service.createPoc.mockResolvedValue(result as any);
+
+      expect(await controller.createPoc(id, dto, actorId)).toEqual(result);
+      expect(service.createPoc).toHaveBeenCalledWith(id, dto, actorId);
+    });
+  });
+
+  describe('getScopes', () => {
+    it('should call service.getScopes with accountId and contractId', async () => {
+      const id = 'account-uuid';
+      const contractId = 'contract-uuid';
+      const result = [{ id: 'scope-uuid' }];
+      service.getScopes.mockResolvedValue(result as any);
+
+      expect(await controller.getScopes(id, contractId)).toEqual(result);
+      expect(service.getScopes).toHaveBeenCalledWith(id, contractId);
+    });
+  });
+
+  describe('createScope', () => {
+    it('should call service.createScope with accountId, contractId, dto, and actorId', async () => {
+      const id = 'account-uuid';
+      const contractId = 'contract-uuid';
+      const dto: CreateProgramScopeDto = {
+        serviceCodeId: 'service-code-uuid',
+        mode: 'face_to_face',
+        sessionsIncluded: 6,
+        serviceType: 'counseling',
+      };
+      const actorId = 'actor-uuid';
+      const result = { id: 'scope-uuid', ...dto };
+
+      service.createScope.mockResolvedValue(result as any);
+
+      expect(await controller.createScope(id, contractId, dto, actorId)).toEqual(result);
+      expect(service.createScope).toHaveBeenCalledWith(id, contractId, dto, actorId);
+    });
+  });
+});

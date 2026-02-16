@@ -1,0 +1,61 @@
+# PowerVision Backend
+
+EAP case management backend. NestJS 11 + Fastify + TypeORM + PostgreSQL.
+
+## Commands
+
+```bash
+nvm use                         # Node 24.11.1
+npm run start:dev               # Dev server (watch mode, auto-sync DB)
+npm run build && npm run start:prod
+npm test                        # 1,180 tests, 81 suites
+npm run test:cov                # Must maintain 100% coverage
+npm run lint                    # ESLint (pre-commit hook runs this automatically)
+npm run db:seed                 # Seed roles, permissions, categories
+npm run migration:generate      # Generate TypeORM migration
+npm run migration:run           # Run pending migrations
+```
+
+## Critical Rules
+
+- **NEVER hard delete** — all entities use soft delete via `BaseEntity.deletedAt`
+- **NEVER skip audit logging** — all mutations MUST call `auditService.log()`
+- **NEVER hardcode secrets** — use `configService.get('app.jwtSecret')`, not `process.env`
+- **NEVER use @nestjs/schedule** — use BullMQ repeatable jobs (safe across AKS pods)
+- **NEVER use Drizzle ORM** — project uses TypeORM exclusively
+- **NEVER put PII in logs** — mask emails, names, IDs (SOC 2 + HIPAA)
+- **NEVER store secrets in plaintext** — hash tokens (bcrypt/sha256) before DB storage
+- **ALWAYS extend BaseEntity** for new entities (provides id, audit cols, soft delete)
+- **ALWAYS add `@Roles()` or `@Public()`** to every endpoint (guards are global)
+- **ALWAYS validate input** with class-validator DTOs (no `enableImplicitConversion`)
+- **ALWAYS use config namespace** — `configService.get('app.key')`, not `process.env.X`
+- **ALWAYS clone entity before mutation** when logging oldValue in audit trail
+
+## Tech Stack
+
+- **ORM**: TypeORM 0.3.x (NOT Drizzle) — **Database**: PostgreSQL (NOT MSSQL)
+- **Cache/Queue**: Redis + BullMQ — **Auth**: JWT + MFA/OTP + Entra ID SSO
+- **39 entities**, **25 modules**, **6 Azure integrations**, **5 BullMQ queues**
+- Guards (JWT, Roles, Throttle) and interceptors are global — no `@UseGuards` on controllers
+
+## Testing
+
+- 100% coverage threshold enforced in `package.json`
+- `test/utils/test-helpers.ts` (mock factories), `test/utils/fixtures.ts` (entity factories)
+- `Test.createTestingModule` with mock providers, never real DB
+- Services need: mock repo + mock audit. Controllers need: mock service.
+
+## Compliance
+
+SOC 2 Type II, HIPAA, Philippine Data Privacy Act (RA 10173):
+- Audit trail on ALL mutations with old/new values
+- MFA mandatory, password complexity enforced, account lockout 5 attempts
+- Session timeout 30min, data retention 3-7yr, anonymization after 90 days
+
+## Docs (read on demand, not auto-loaded)
+
+- Architecture + entity map: docs/CODEMAPS/INDEX.md
+- Development patterns: docs/GUIDES/development.md
+- Setup + env vars: docs/GUIDES/setup.md
+- API endpoints (167): docs/API/endpoints.md
+- Code templates (entity/service/controller/module/test): docs/GUIDES/patterns.md

@@ -1,0 +1,99 @@
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, IsNull } from 'typeorm';
+import * as Handlebars from 'handlebars';
+import { EmailTemplate } from '@/database/entities';
+import { AuditService } from '../audit/audit.service';
+import { CreateEmailTemplateDto, UpdateEmailTemplateDto } from './dto';
+
+@Injectable()
+export class EmailTemplatesService {
+  constructor(
+    @InjectRepository(EmailTemplate)
+    private readonly templateRepository: Repository<EmailTemplate>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async findAll(): Promise<EmailTemplate[]> {
+    return this.templateRepository.find({
+      where: { deletedAt: IsNull() },
+      order: { code: 'ASC' },
+    });
+  }
+
+  async findById(id: string): Promise<EmailTemplate> {
+    const template = await this.templateRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+    if (!template) {
+      throw new NotFoundException(`Email template ${id} not found`);
+    }
+    return template;
+  }
+
+  async findByCode(code: string): Promise<EmailTemplate> {
+    const template = await this.templateRepository.findOne({
+      where: { code, isActive: true, deletedAt: IsNull() },
+    });
+    if (!template) {
+      throw new NotFoundException(`Email template "${code}" not found`);
+    }
+    return template;
+  }
+
+  async create(dto: CreateEmailTemplateDto, actorId: string): Promise<EmailTemplate> {
+    const existing = await this.templateRepository.findOne({ where: { code: dto.code } });
+    if (existing) {
+      throw new ConflictException(`Template code "${dto.code}" already exists`);
+    }
+
+    const template = this.templateRepository.create({ ...dto, createdBy: actorId });
+    const saved = await this.templateRepository.save(template);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'email_template',
+      entityId: saved.id,
+      actorId,
+      newValue: saved,
+    });
+
+    return saved;
+  }
+
+  async update(id: string, dto: UpdateEmailTemplateDto, actorId: string): Promise<EmailTemplate> {
+    const template = await this.findById(id);
+    Object.assign(template, dto, { updatedBy: actorId });
+    const updated = await this.templateRepository.save(template);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'email_template',
+      entityId: id,
+      actorId,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  async remove(id: string, actorId: string): Promise<void> {
+    const template = await this.findById(id);
+    await this.templateRepository.softDelete(id);
+
+    await this.auditService.log({
+      action: 'DELETE',
+      entityType: 'email_template',
+      entityId: id,
+      actorId,
+      oldValue: template,
+    });
+  }
+
+  renderTemplate(bodyHtml: string, variables: Record<string, string>): string {
+    // Compile with default Handlebars escaping (noEscape: false enables HTML escaping)
+    // All template variables are automatically HTML-escaped to prevent XSS
+    const compiled = Handlebars.compile(bodyHtml, { noEscape: false });
+    return compiled(variables);
+  }
+}

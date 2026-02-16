@@ -1,0 +1,26 @@
+import { Entity, Column } from 'typeorm';
+import { BaseEntity } from './base.entity';
+
+@Entity('service_codes')
+export class ServiceCode extends BaseEntity {
+  @Column({ type: 'varchar', length: 20, unique: true })
+  code: string;
+
+  @Column({ type: 'varchar', length: 100 })
+  name: string;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  description: string | null;
+
+  @Column({ type: 'varchar', length: 50 })
+  category: string;
+
+  @Column({ name: 'request_processor_email', type: 'varchar', length: 255, nullable: true })
+  requestProcessorEmail: string | null;
+
+  @Column({ name: 'is_billable', type: 'boolean', default: true })
+  isBillable: boolean;
+
+  @Column({ name: 'is_active', type: 'boolean', default: true })
+  isActive: boolean;
+}

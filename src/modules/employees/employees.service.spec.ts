@@ -1,0 +1,364 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { NotFoundException } from '@nestjs/common';
+import { EmployeesService } from './employees.service';
+import { Employee } from '@/database/entities';
+import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
+import { createEmployee } from '../../../test/utils/fixtures';
+import { AuditService } from '../audit/audit.service';
+
+describe('EmployeesService', () => {
+  let service: EmployeesService;
+  let employeeRepo: ReturnType<typeof createMockRepository>;
+  let auditService: ReturnType<typeof createMockAuditService>;
+
+  beforeEach(async () => {
+    employeeRepo = createMockRepository();
+    auditService = createMockAuditService();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        EmployeesService,
+        { provide: getRepositoryToken(Employee), useValue: employeeRepo },
+        { provide: AuditService, useValue: auditService },
+      ],
+    }).compile();
+
+    service = module.get<EmployeesService>(EmployeesService);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('create', () => {
+    it('should create a new employee and log audit', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP001',
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john.doe@test.com',
+        phone: '+639170000001',
+        department: 'Engineering',
+        position: 'Developer',
+      };
+      const saved = { id: 'new-emp-id', ...dto };
+
+      employeeRepo.save.mockResolvedValue(saved);
+
+      const result = await service.create(dto as any, 'actor-uuid');
+
+      expect(employeeRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountId: 'acc-id',
+          employeeNumber: 'EMP001',
+          firstName: 'John',
+          createdBy: 'actor-uuid',
+        }),
+      );
+      expect(employeeRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'employee',
+          entityId: 'new-emp-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+      expect(result.id).toBe('new-emp-id');
+    });
+  });
+
+  describe('findAll', () => {
+    it('should return paginated employees excluding deleted', async () => {
+      const employees = [createEmployee(), createEmployee()];
+      employeeRepo.findAndCount.mockResolvedValue([employees, 2]);
+
+      const result = await service.findAll(1, 20);
+
+      expect(result.data).toHaveLength(2);
+      expect(result.meta.total).toBe(2);
+      expect(result.meta.page).toBe(1);
+      expect(result.meta.limit).toBe(20);
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ deletedAt: expect.anything() }),
+          skip: 0,
+          take: 20,
+        }),
+      );
+    });
+
+    it('should handle page 2 correctly', async () => {
+      employeeRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(2, 20);
+
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 20,
+          take: 20,
+        }),
+      );
+    });
+
+    it('should use default pagination if not provided', async () => {
+      employeeRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll();
+
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 0,
+          take: 20,
+        }),
+      );
+    });
+  });
+
+  describe('findById', () => {
+    it('should return employee by ID', async () => {
+      const employee = createEmployee({ id: 'test-id' });
+      employeeRepo.findOne.mockResolvedValue(employee);
+
+      const result = await service.findById('test-id');
+
+      expect(result.id).toBe('test-id');
+      expect(employeeRepo.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: 'test-id' }),
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if employee not found', async () => {
+      employeeRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.findById('missing-id')).rejects.toThrow(NotFoundException);
+      expect(employeeRepo.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: 'missing-id' }),
+        }),
+      );
+    });
+  });
+
+  describe('findByAccountId', () => {
+    it('should return paginated employees for specific account', async () => {
+      const employees = [
+        createEmployee({ accountId: 'acc-id' }),
+        createEmployee({ accountId: 'acc-id' }),
+      ];
+      employeeRepo.findAndCount.mockResolvedValue([employees, 2]);
+
+      const result = await service.findByAccountId('acc-id', 1, 20);
+
+      expect(result.data).toHaveLength(2);
+      expect(result.meta.total).toBe(2);
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ accountId: 'acc-id' }),
+          skip: 0,
+          take: 20,
+        }),
+      );
+    });
+
+    it('should use default pagination if not provided', async () => {
+      employeeRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findByAccountId('acc-id');
+
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 0,
+          take: 20,
+        }),
+      );
+    });
+
+    it('should return empty result if account has no employees', async () => {
+      employeeRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      const result = await service.findByAccountId('empty-acc-id');
+
+      expect(result.data).toEqual([]);
+      expect(result.meta.total).toBe(0);
+    });
+  });
+
+  describe('findPending', () => {
+    it('should return paginated pending employees', async () => {
+      const employees = [
+        createEmployee({ status: 'pending' }),
+        createEmployee({ status: 'pending' }),
+      ];
+      employeeRepo.findAndCount.mockResolvedValue([employees, 2]);
+
+      const result = await service.findPending(1, 20);
+
+      expect(result.data).toHaveLength(2);
+      expect(result.meta.total).toBe(2);
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: 'pending' }),
+          skip: 0,
+          take: 20,
+        }),
+      );
+    });
+
+    it('should order by createdAt ASC (oldest first)', async () => {
+      employeeRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findPending();
+
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          order: { createdAt: 'ASC' },
+        }),
+      );
+    });
+
+    it('should use default pagination if not provided', async () => {
+      employeeRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findPending();
+
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 0,
+          take: 20,
+        }),
+      );
+    });
+  });
+
+  describe('update', () => {
+    it('should update employee and log audit', async () => {
+      const existing = createEmployee({ id: 'update-id', firstName: 'John' });
+      employeeRepo.findOne.mockResolvedValue(existing);
+      employeeRepo.save.mockResolvedValue({ ...existing, firstName: 'Jane' });
+
+      const result = await service.update('update-id', { firstName: 'Jane' } as any, 'actor-uuid');
+
+      expect(result.firstName).toBe('Jane');
+      expect(employeeRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          firstName: 'Jane',
+          updatedBy: 'actor-uuid',
+        }),
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'employee',
+          entityId: 'update-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if employee does not exist', async () => {
+      employeeRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.update('missing', { firstName: 'Test' } as any, 'actor'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('approve', () => {
+    it('should approve pending employee and log audit', async () => {
+      const pending = createEmployee({ id: 'pending-id', status: 'pending' });
+      employeeRepo.findOne.mockResolvedValue(pending);
+      const approved = {
+        ...pending,
+        status: 'active',
+        approvedAt: new Date(),
+        approvedBy: 'actor-uuid',
+      };
+      employeeRepo.save.mockResolvedValue(approved);
+
+      const result = await service.approve('pending-id', 'actor-uuid');
+
+      expect(result.status).toBe('active');
+      expect(result.approvedAt).toBeDefined();
+      expect(result.approvedBy).toBe('actor-uuid');
+      expect(employeeRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'active',
+          approvedBy: 'actor-uuid',
+          updatedBy: 'actor-uuid',
+        }),
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'employee',
+          entityId: 'pending-id',
+          actorId: 'actor-uuid',
+          oldValue: { status: 'pending' },
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if employee is already approved', async () => {
+      const active = createEmployee({ id: 'active-id', status: 'active' });
+      employeeRepo.findOne.mockResolvedValue(active);
+
+      await expect(service.approve('active-id', 'actor-uuid')).rejects.toThrow(NotFoundException);
+      expect(employeeRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException if employee does not exist', async () => {
+      employeeRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.approve('missing', 'actor')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should set all required approval fields', async () => {
+      const pending = createEmployee({ id: 'pending-id', status: 'pending' });
+      employeeRepo.findOne.mockResolvedValue(pending);
+      employeeRepo.save.mockImplementation((emp) => Promise.resolve(emp));
+
+      await service.approve('pending-id', 'actor-uuid');
+
+      expect(employeeRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'active',
+          approvedAt: expect.any(Date),
+          approvedBy: 'actor-uuid',
+          updatedBy: 'actor-uuid',
+        }),
+      );
+    });
+  });
+
+  describe('softDelete', () => {
+    it('should soft-delete employee and log audit', async () => {
+      const employee = createEmployee({ id: 'del-id' });
+      employeeRepo.findOne.mockResolvedValue(employee);
+
+      await service.softDelete('del-id', 'actor-uuid');
+
+      expect(employeeRepo.softDelete).toHaveBeenCalledWith('del-id');
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'DELETE',
+          entityType: 'employee',
+          entityId: 'del-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if employee does not exist', async () => {
+      employeeRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.softDelete('missing', 'actor')).rejects.toThrow(NotFoundException);
+      expect(employeeRepo.softDelete).not.toHaveBeenCalled();
+    });
+  });
+});

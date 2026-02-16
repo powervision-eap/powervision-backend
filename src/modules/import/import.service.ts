@@ -1,0 +1,93 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Repository } from 'typeorm';
+import { Queue } from 'bullmq';
+import { ImportJob } from '@/database/entities';
+
+@Injectable()
+export class ImportService {
+  constructor(
+    @InjectRepository(ImportJob)
+    private readonly importJobRepository: Repository<ImportJob>,
+    @InjectQueue('import')
+    private readonly importQueue: Queue,
+  ) {}
+
+  async createJob(
+    accountId: string,
+    type: string,
+    fileName: string,
+    fileUrl: string | null,
+    totalRows: number,
+    actorId: string,
+  ): Promise<ImportJob> {
+    const job = this.importJobRepository.create({
+      accountId,
+      type,
+      fileName,
+      fileUrl,
+      totalRows,
+      createdBy: actorId,
+    });
+    const saved = await this.importJobRepository.save(job);
+
+    // Queue for background processing
+    await this.importQueue.add('process-import', {
+      jobId: saved.id,
+      accountId,
+      type,
+      fileUrl,
+    });
+
+    return saved;
+  }
+
+  async findById(id: string): Promise<ImportJob> {
+    const job = await this.importJobRepository.findOne({ where: { id } });
+    if (!job) {
+      throw new NotFoundException(`Import job ${id} not found`);
+    }
+    return job;
+  }
+
+  async findByAccount(accountId: string): Promise<ImportJob[]> {
+    return this.importJobRepository.find({
+      where: { accountId },
+      order: { createdAt: 'DESC' },
+      take: 50,
+    });
+  }
+
+  async updateProgress(
+    id: string,
+    processedRows: number,
+    successCount: number,
+    errorCount: number,
+    errors?: Record<string, any>[],
+  ): Promise<void> {
+    await this.importJobRepository.update(id, {
+      processedRows,
+      successCount,
+      errorCount,
+      errors: errors || null,
+      status: 'processing',
+      startedAt: new Date(),
+    });
+  }
+
+  async complete(id: string): Promise<void> {
+    await this.importJobRepository.update(id, {
+      status: 'completed',
+      completedAt: new Date(),
+    });
+  }
+
+  async fail(id: string, errors: Record<string, any>[]): Promise<void> {
+    await this.importJobRepository.update(id, {
+      status: 'failed',
+      errors,
+      completedAt: new Date(),
+    });
+  }
+}

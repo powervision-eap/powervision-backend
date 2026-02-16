@@ -1,0 +1,34 @@
+# PowerVision Backend - ConfigMap
+# Non-sensitive configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: powervision-backend
+data:
+  # Application
+  NODE_ENV: "production"
+  PORT: "3000"
+  APP_URL: "http://powervision-backend:3000"
+
+  # Connection Pool Settings (Azure Best Practice)
+  DB_POOL_MAX: "20"
+  DB_POOL_MIN: "5"
+  DB_POOL_IDLE_TIMEOUT: "30000"
+  DB_POOL_TIMEOUT: "2000"
+
+  # Redis
+  REDIS_PORT: "6380"
+  REDIS_TLS: "true"
+  REDIS_DB: "0"
+
+  # CORS
+  ALLOWED_ORIGINS: "http://localhost:3001,https://powervision.com"
+
+  # Rate Limiting
+  THROTTLE_TTL: "60000"
+  THROTTLE_LIMIT: "100"
+
+  # JWT Expiry
+  JWT_ACCESS_EXPIRY: "15m"
+  JWT_REFRESH_EXPIRY: "7d"

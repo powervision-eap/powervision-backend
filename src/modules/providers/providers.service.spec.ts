@@ -1,0 +1,471 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { NotFoundException } from '@nestjs/common';
+import { IsNull } from 'typeorm';
+import { ProvidersService } from './providers.service';
+import { Provider, ProviderAvailability } from '@/database/entities';
+import { AuditService } from '../audit/audit.service';
+import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
+
+describe('ProvidersService', () => {
+  let service: ProvidersService;
+  let providerRepository: ReturnType<typeof createMockRepository>;
+  let availabilityRepository: ReturnType<typeof createMockRepository>;
+  let auditService: ReturnType<typeof createMockAuditService>;
+
+  const mockProvider = {
+    id: 'provider-uuid',
+    userId: 'user-uuid',
+    firstName: 'Dr. Test',
+    lastName: 'Provider',
+    email: 'provider@test.com',
+    phone: '+639170000001',
+    specializations: 'Clinical Psychology',
+    licenseNumber: 'LIC001',
+    isActive: true,
+    maxCaseload: 20,
+    createdBy: 'actor-uuid',
+    updatedBy: null,
+    deletedAt: null,
+  };
+
+  const mockAvailability = {
+    id: 'availability-uuid',
+    providerId: 'provider-uuid',
+    dayOfWeek: 1,
+    startTime: '09:00',
+    endTime: '17:00',
+    isRecurring: true,
+    isBlocked: false,
+    specificDate: null,
+    reason: null,
+    createdBy: 'actor-uuid',
+    deletedAt: null,
+  };
+
+  const actorId = 'actor-uuid';
+
+  beforeEach(async () => {
+    providerRepository = createMockRepository();
+    availabilityRepository = createMockRepository();
+    auditService = createMockAuditService();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ProvidersService,
+        { provide: getRepositoryToken(Provider), useValue: providerRepository },
+        { provide: getRepositoryToken(ProviderAvailability), useValue: availabilityRepository },
+        { provide: AuditService, useValue: auditService },
+      ],
+    }).compile();
+
+    service = module.get<ProvidersService>(ProvidersService);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('create', () => {
+    it('should create a provider and log audit', async () => {
+      const dto = {
+        userId: 'user-uuid',
+        firstName: 'Dr. Test',
+        lastName: 'Provider',
+        email: 'provider@test.com',
+        phone: '+639170000001',
+        specializations: 'Clinical Psychology',
+        licenseNumber: 'LIC001',
+        maxCaseload: 20,
+      };
+
+      providerRepository.save.mockResolvedValue({
+        id: 'provider-uuid',
+        ...dto,
+        createdBy: actorId,
+      });
+
+      const result = await service.create(dto, actorId);
+
+      expect(providerRepository.create).toHaveBeenCalledWith({
+        ...dto,
+        createdBy: actorId,
+      });
+      expect(providerRepository.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'CREATE',
+        entityType: 'provider',
+        entityId: 'provider-uuid',
+        actorId,
+        newValue: expect.objectContaining({ id: 'provider-uuid' }),
+      });
+      expect(result.id).toBe('provider-uuid');
+    });
+  });
+
+  describe('findAll', () => {
+    it('should return paginated providers', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      const result = await service.findAll(1, 20);
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith({
+        where: { deletedAt: IsNull() },
+        skip: 0,
+        take: 20,
+        order: { lastName: 'ASC', firstName: 'ASC' },
+      });
+      expect(result.data).toHaveLength(1);
+      expect(result.meta.total).toBe(1);
+    });
+
+    it('should handle page 2 with correct offset', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(2, 20);
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 20, take: 20 }),
+      );
+    });
+
+    it('should use default page 1 when page is undefined', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      const result = await service.findAll(undefined, 20);
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith({
+        where: { deletedAt: IsNull() },
+        skip: 0, // (1-1)*20 = 0
+        take: 20,
+        order: { lastName: 'ASC', firstName: 'ASC' },
+      });
+      expect(result.meta.page).toBe(1);
+    });
+
+    it('should use default limit 20 when limit is undefined', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      const result = await service.findAll(1, undefined);
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith({
+        where: { deletedAt: IsNull() },
+        skip: 0,
+        take: 20,
+        order: { lastName: 'ASC', firstName: 'ASC' },
+      });
+      expect(result.meta.limit).toBe(20);
+    });
+  });
+
+  describe('findById', () => {
+    it('should return a provider by id', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+
+      const result = await service.findById('provider-uuid');
+
+      expect(providerRepository.findOne).toHaveBeenCalledWith({
+        where: { id: 'provider-uuid', deletedAt: IsNull() },
+      });
+      expect(result).toEqual(mockProvider);
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.findById('invalid-uuid')).rejects.toThrow(NotFoundException);
+      await expect(service.findById('invalid-uuid')).rejects.toThrow(
+        'Provider invalid-uuid not found',
+      );
+    });
+  });
+
+  describe('findByUserId', () => {
+    it('should return a provider by userId', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+
+      const result = await service.findByUserId('user-uuid');
+
+      expect(providerRepository.findOne).toHaveBeenCalledWith({
+        where: { userId: 'user-uuid', deletedAt: IsNull() },
+      });
+      expect(result).toEqual(mockProvider);
+    });
+
+    it('should return null if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      const result = await service.findByUserId('invalid-user-uuid');
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('findActive', () => {
+    it('should return paginated active providers', async () => {
+      const activeProvider = { ...mockProvider, isActive: true };
+      providerRepository.findAndCount.mockResolvedValue([[activeProvider], 1]);
+
+      const result = await service.findActive(1, 20);
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith({
+        where: { isActive: true, deletedAt: IsNull() },
+        skip: 0,
+        take: 20,
+        order: { lastName: 'ASC', firstName: 'ASC' },
+      });
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].isActive).toBe(true);
+    });
+
+    it('should exclude inactive providers', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      const result = await service.findActive(1, 20);
+
+      expect(result.data).toHaveLength(0);
+    });
+
+    it('should use default page 1 when page is undefined', async () => {
+      const activeProvider = { ...mockProvider, isActive: true };
+      providerRepository.findAndCount.mockResolvedValue([[activeProvider], 1]);
+
+      const result = await service.findActive(undefined, 20);
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith({
+        where: { isActive: true, deletedAt: IsNull() },
+        skip: 0, // (1-1)*20 = 0
+        take: 20,
+        order: { lastName: 'ASC', firstName: 'ASC' },
+      });
+      expect(result.meta.page).toBe(1);
+    });
+
+    it('should use default limit 20 when limit is undefined', async () => {
+      const activeProvider = { ...mockProvider, isActive: true };
+      providerRepository.findAndCount.mockResolvedValue([[activeProvider], 1]);
+
+      const result = await service.findActive(1, undefined);
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith({
+        where: { isActive: true, deletedAt: IsNull() },
+        skip: 0,
+        take: 20,
+        order: { lastName: 'ASC', firstName: 'ASC' },
+      });
+      expect(result.meta.limit).toBe(20);
+    });
+  });
+
+  describe('update', () => {
+    it('should update a provider and log audit', async () => {
+      const dto = { specializations: 'Psychiatry', maxCaseload: 30 };
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      providerRepository.save.mockResolvedValue({ ...mockProvider, ...dto, updatedBy: actorId });
+
+      const result = await service.update('provider-uuid', dto, actorId);
+
+      expect(providerRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ ...dto, updatedBy: actorId }),
+      );
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'UPDATE',
+        entityType: 'provider',
+        entityId: 'provider-uuid',
+        actorId,
+        oldValue: mockProvider,
+        newValue: expect.objectContaining(dto),
+      });
+      expect(result.specializations).toBe('Psychiatry');
+      expect(result.maxCaseload).toBe(30);
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.update('invalid-uuid', {}, actorId)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('softDelete', () => {
+    it('should soft delete a provider and log audit', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+
+      await service.softDelete('provider-uuid', actorId);
+
+      expect(providerRepository.softDelete).toHaveBeenCalledWith('provider-uuid');
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'DELETE',
+        entityType: 'provider',
+        entityId: 'provider-uuid',
+        actorId,
+        oldValue: mockProvider,
+      });
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.softDelete('invalid-uuid', actorId)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('getAvailability', () => {
+    it('should return provider availability ordered by dayOfWeek and startTime', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.find.mockResolvedValue([mockAvailability]);
+
+      const result = await service.getAvailability('provider-uuid');
+
+      expect(providerRepository.findOne).toHaveBeenCalledWith({
+        where: { id: 'provider-uuid', deletedAt: IsNull() },
+      });
+      expect(availabilityRepository.find).toHaveBeenCalledWith({
+        where: { providerId: 'provider-uuid', deletedAt: IsNull() },
+        order: { dayOfWeek: 'ASC', startTime: 'ASC' },
+      });
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual(mockAvailability);
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.getAvailability('invalid-uuid')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should return empty array if no availability slots', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.find.mockResolvedValue([]);
+
+      const result = await service.getAvailability('provider-uuid');
+
+      expect(result).toHaveLength(0);
+    });
+  });
+
+  describe('setAvailability', () => {
+    it('should soft delete existing recurring slots and create new ones', async () => {
+      const slots = [
+        { dayOfWeek: 1, startTime: '09:00', endTime: '12:00', isRecurring: true },
+        { dayOfWeek: 2, startTime: '14:00', endTime: '17:00', isRecurring: true },
+      ];
+
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.save.mockResolvedValue([
+        { id: 'slot-1', providerId: 'provider-uuid', ...slots[0], createdBy: actorId },
+        { id: 'slot-2', providerId: 'provider-uuid', ...slots[1], createdBy: actorId },
+      ]);
+
+      const result = await service.setAvailability('provider-uuid', slots, actorId);
+
+      expect(availabilityRepository.softDelete).toHaveBeenCalledWith({
+        providerId: 'provider-uuid',
+        isRecurring: true,
+      });
+      expect(availabilityRepository.create).toHaveBeenCalledTimes(2);
+      expect(availabilityRepository.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'UPDATE',
+        entityType: 'provider_availability',
+        entityId: 'provider-uuid',
+        actorId,
+        newValue: { count: 2 },
+      });
+      expect(result).toHaveLength(2);
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.setAvailability('invalid-uuid', [], actorId)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should handle empty slots array', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.save.mockResolvedValue([]);
+
+      const result = await service.setAvailability('provider-uuid', [], actorId);
+
+      expect(availabilityRepository.softDelete).toHaveBeenCalledWith({
+        providerId: 'provider-uuid',
+        isRecurring: true,
+      });
+      expect(availabilityRepository.create).not.toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ newValue: { count: 0 } }),
+      );
+      expect(result).toHaveLength(0);
+    });
+  });
+
+  describe('addBlockedDate', () => {
+    it('should create blocked availability with specific date', async () => {
+      const date = new Date('2025-12-25');
+      const reason = 'Christmas Holiday';
+
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.save.mockResolvedValue({
+        id: 'blocked-uuid',
+        providerId: 'provider-uuid',
+        specificDate: date,
+        startTime: '00:00',
+        endTime: '23:59',
+        isRecurring: false,
+        isBlocked: true,
+        reason,
+        createdBy: actorId,
+      });
+
+      const result = await service.addBlockedDate('provider-uuid', date, reason, actorId);
+
+      expect(availabilityRepository.create).toHaveBeenCalledWith({
+        providerId: 'provider-uuid',
+        specificDate: date,
+        startTime: '00:00',
+        endTime: '23:59',
+        isRecurring: false,
+        isBlocked: true,
+        reason,
+        createdBy: actorId,
+      });
+      expect(result.isBlocked).toBe(true);
+      expect(result.specificDate).toEqual(date);
+      expect(result.reason).toBe(reason);
+    });
+
+    it('should handle null reason', async () => {
+      const date = new Date('2025-12-25');
+
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.save.mockResolvedValue({
+        id: 'blocked-uuid',
+        providerId: 'provider-uuid',
+        specificDate: date,
+        startTime: '00:00',
+        endTime: '23:59',
+        isRecurring: false,
+        isBlocked: true,
+        reason: null,
+        createdBy: actorId,
+      });
+
+      const result = await service.addBlockedDate('provider-uuid', date, null, actorId);
+
+      expect(availabilityRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: null }),
+      );
+      expect(result.reason).toBeNull();
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.addBlockedDate('invalid-uuid', new Date(), 'reason', actorId),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+});

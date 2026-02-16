@@ -1,0 +1,187 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ProvidersController } from './providers.controller';
+import { ProvidersService } from './providers.service';
+import { CreateProviderDto, UpdateProviderDto } from './dto';
+
+describe('ProvidersController', () => {
+  let controller: ProvidersController;
+  let service: jest.Mocked<ProvidersService>;
+
+  const mockProvider = {
+    id: 'provider-uuid',
+    userId: 'user-uuid',
+    user: null,
+    firstName: 'John',
+    lastName: 'Doe',
+    email: 'john.doe@example.com',
+    phone: '555-0100',
+    licenseNumber: 'PSY123456',
+    specializations: 'Clinical Psychology',
+    credentials: 'PhD, Licensed Psychologist',
+    photoUrl: null,
+    bio: 'Experienced clinical psychologist',
+    maxCaseload: 20,
+    isActive: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    createdBy: null,
+    updatedBy: null,
+    deletedAt: null,
+  } as any;
+
+  const mockPaginatedResponse = {
+    data: [mockProvider],
+    meta: {
+      page: 1,
+      limit: 20,
+      total: 1,
+      totalPages: 1,
+      hasNext: false,
+      hasPrev: false,
+    },
+  } as any;
+
+  beforeEach(async () => {
+    const mockService = {
+      create: jest.fn(),
+      findAll: jest.fn(),
+      findActive: jest.fn(),
+      findByUserId: jest.fn(),
+      findById: jest.fn(),
+      update: jest.fn(),
+      softDelete: jest.fn(),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [ProvidersController],
+      providers: [{ provide: ProvidersService, useValue: mockService }],
+    }).compile();
+
+    controller = module.get<ProvidersController>(ProvidersController);
+    service = module.get(ProvidersService);
+  });
+
+  it('should be defined', () => {
+    expect(controller).toBeDefined();
+  });
+
+  describe('create', () => {
+    it('should create a provider', async () => {
+      const dto: CreateProviderDto = {
+        userId: 'user-uuid',
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john.doe@example.com',
+        phone: '555-0100',
+        licenseNumber: 'PSY123456',
+        specializations: 'Clinical Psychology',
+        isActive: true,
+      };
+
+      service.create.mockResolvedValue(mockProvider);
+
+      const result = await controller.create(dto, 'actor-uuid');
+
+      expect(result).toEqual(mockProvider);
+      expect(service.create).toHaveBeenCalledWith(dto, 'actor-uuid');
+    });
+  });
+
+  describe('findAll', () => {
+    it('should use default page and limit when not provided', async () => {
+      service.findAll.mockResolvedValue(mockPaginatedResponse);
+
+      const result = await controller.findAll();
+
+      expect(result).toEqual(mockPaginatedResponse);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20);
+    });
+
+    it('should return paginated providers with custom page and limit', async () => {
+      service.findAll.mockResolvedValue(mockPaginatedResponse);
+
+      const result = await controller.findAll(2, 10);
+
+      expect(result).toEqual(mockPaginatedResponse);
+      expect(service.findAll).toHaveBeenCalledWith(2, 10);
+    });
+  });
+
+  describe('findActive', () => {
+    it('should return paginated active providers', async () => {
+      service.findActive.mockResolvedValue(mockPaginatedResponse);
+
+      const result = await controller.findActive(1, 20);
+
+      expect(result).toEqual(mockPaginatedResponse);
+      expect(service.findActive).toHaveBeenCalledWith(1, 20);
+    });
+
+    it('should return active providers with custom page and limit', async () => {
+      service.findActive.mockResolvedValue(mockPaginatedResponse);
+
+      const result = await controller.findActive(3, 15);
+
+      expect(result).toEqual(mockPaginatedResponse);
+      expect(service.findActive).toHaveBeenCalledWith(3, 15);
+    });
+
+    it('should use default values when no params provided', async () => {
+      service.findActive.mockResolvedValue(mockPaginatedResponse);
+
+      const result = await controller.findActive();
+
+      expect(result).toEqual(mockPaginatedResponse);
+      expect(service.findActive).toHaveBeenCalledWith(1, 20);
+    });
+  });
+
+  describe('findByUser', () => {
+    it('should return provider by user ID', async () => {
+      service.findByUserId.mockResolvedValue(mockProvider);
+
+      const result = await controller.findByUser('user-uuid');
+
+      expect(result).toEqual(mockProvider);
+      expect(service.findByUserId).toHaveBeenCalledWith('user-uuid');
+    });
+  });
+
+  describe('findById', () => {
+    it('should return provider by ID', async () => {
+      service.findById.mockResolvedValue(mockProvider);
+
+      const result = await controller.findById('provider-uuid');
+
+      expect(result).toEqual(mockProvider);
+      expect(service.findById).toHaveBeenCalledWith('provider-uuid');
+    });
+  });
+
+  describe('update', () => {
+    it('should update a provider', async () => {
+      const dto: UpdateProviderDto = {
+        specializations: 'Clinical Psychology, Family Therapy',
+      };
+
+      const updatedProvider = { ...mockProvider, ...dto };
+      service.update.mockResolvedValue(updatedProvider);
+
+      const result = await controller.update('provider-uuid', dto, 'actor-uuid');
+
+      expect(result).toEqual(updatedProvider);
+      expect(service.update).toHaveBeenCalledWith('provider-uuid', dto, 'actor-uuid');
+    });
+  });
+
+  describe('remove', () => {
+    it('should soft delete a provider', async () => {
+      service.softDelete.mockResolvedValue(undefined);
+
+      const result = await controller.remove('provider-uuid', 'actor-uuid');
+
+      expect(result).toEqual({ message: 'Provider deleted successfully' });
+      expect(service.softDelete).toHaveBeenCalledWith('provider-uuid', 'actor-uuid');
+    });
+  });
+});

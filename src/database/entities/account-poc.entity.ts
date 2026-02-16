@@ -1,0 +1,40 @@
+import { Entity, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { BaseEntity } from './base.entity';
+import { Account } from './account.entity';
+
+/**
+ * Account POC entity - Client company contacts (HR, Ops, etc.)
+ */
+@Entity('account_pocs')
+export class AccountPoc extends BaseEntity {
+  @Column({ name: 'account_id', type: 'uuid' })
+  accountId: string;
+
+  @ManyToOne(() => Account, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'account_id' })
+  account: Account;
+
+  @Column({ type: 'varchar', length: 20, unique: true })
+  code: string;
+
+  @Column({ name: 'first_name', type: 'varchar', length: 100 })
+  firstName: string;
+
+  @Column({ name: 'last_name', type: 'varchar', length: 100 })
+  lastName: string;
+
+  @Column({ type: 'varchar', length: 255 })
+  email: string;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  phone: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  designation: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  authorizations: string[] | null; // e.g. ['booking', 'reports', 'billing']
+
+  @Column({ name: 'is_active', type: 'boolean', default: true })
+  isActive: boolean;
+}

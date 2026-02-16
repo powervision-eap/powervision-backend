@@ -1,0 +1,84 @@
+import { Controller, Get, Post, Param, Body, Query } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ChatService } from './chat.service';
+import { SendMessageDto } from './dto';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import { JwtPayload } from '@/common/decorators/current-user.decorator';
+import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
+
+/**
+ * Determine sender type from JWT role.
+ * Mobile employees have role 'employee', counselors have role 'counselor'.
+ */
+function getSenderType(user: JwtPayload): string {
+  return user.role === 'counselor' ? 'provider' : 'employee';
+}
+
+@ApiTags('Chat')
+@ApiBearerAuth()
+@Controller('mobile/chat')
+export class ChatController {
+  constructor(private readonly chatService: ChatService) {}
+
+  @Get('conversations')
+  @ApiOperation({ summary: 'List user conversations (cases with messages)' })
+  async getConversations(@CurrentUser() user: JwtPayload) {
+    return this.chatService.getConversations(user.sub, getSenderType(user));
+  }
+
+  @Post('send')
+  @ApiOperation({ summary: 'Send a chat message' })
+  async sendMessage(@CurrentUser() user: JwtPayload, @Body() dto: SendMessageDto) {
+    return this.chatService.sendMessage(user.sub, getSenderType(user), dto);
+  }
+
+  @Get('messages/:caseId')
+  @ApiOperation({ summary: 'Get chat messages for a case' })
+  async getMessages(
+    @Param('caseId', ParseUuidPipe) caseId: string,
+    @CurrentUser() user: JwtPayload,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.chatService.getMessages(
+      caseId,
+      user.sub,
+      getSenderType(user),
+      limit ? parseInt(limit, 10) : 50,
+      offset ? parseInt(offset, 10) : 0,
+    );
+  }
+
+  @Post('messages/:caseId/read')
+  @ApiOperation({ summary: 'Mark all messages in a case as read' })
+  async markAsRead(
+    @Param('caseId', ParseUuidPipe) caseId: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.chatService.markAsRead(caseId, user.sub, getSenderType(user));
+  }
+
+  @Get('unread-count')
+  @ApiOperation({ summary: 'Get total unread message count' })
+  async getUnreadCount(@CurrentUser() user: JwtPayload) {
+    return this.chatService.getUnreadCount(user.sub, getSenderType(user));
+  }
+
+  @Post('join/:caseId')
+  @ApiOperation({ summary: 'Join a case chat group (SignalR)' })
+  async joinCaseGroup(
+    @CurrentUser('sub') userId: string,
+    @Param('caseId', ParseUuidPipe) caseId: string,
+  ) {
+    return this.chatService.joinCaseGroup(userId, caseId);
+  }
+
+  @Post('leave/:caseId')
+  @ApiOperation({ summary: 'Leave a case chat group (SignalR)' })
+  async leaveCaseGroup(
+    @CurrentUser('sub') userId: string,
+    @Param('caseId', ParseUuidPipe) caseId: string,
+  ) {
+    return this.chatService.leaveCaseGroup(userId, caseId);
+  }
+}

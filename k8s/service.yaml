@@ -1,0 +1,23 @@
+# PowerVision Backend - Service
+# Internal load balancer for backend pods
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: powervision-backend
+  labels:
+    app: powervision
+    component: backend
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+spec:
+  type: ClusterIP  # Internal service only
+  selector:
+    app: powervision
+    component: backend
+  ports:
+  - name: http
+    port: 3000
+    targetPort: http
+    protocol: TCP
+  sessionAffinity: None  # Stateless backend, no sticky sessions needed

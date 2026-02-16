@@ -1,0 +1,64 @@
+import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { BaseEntity } from './base.entity';
+import { Role } from './role.entity';
+
+/**
+ * User entity - System users (admins, managers, consultants, HR POCs)
+ * Single Responsibility: Manages user authentication and profile data only
+ */
+@Entity('users')
+@Index(['deletedAt'])
+@Index(['email', 'deletedAt'])
+@Index(['roleId'])
+@Index(['entraId'])
+export class User extends BaseEntity {
+  @Column({ type: 'varchar', length: 255, unique: true })
+  email: string;
+
+  @Column({ name: 'password_hash', type: 'varchar', length: 255, select: false })
+  passwordHash: string;
+
+  @Column({ name: 'first_name', type: 'varchar', length: 100 })
+  firstName: string;
+
+  @Column({ name: 'last_name', type: 'varchar', length: 100 })
+  lastName: string;
+
+  @Column({ type: 'varchar', length: 50, default: 'consultant' })
+  role: string;
+
+  @Column({ name: 'role_id', type: 'uuid', nullable: true })
+  roleId: string | null;
+
+  @ManyToOne(() => Role, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'role_id' })
+  roleEntity: Role | null;
+
+  @Column({ name: 'is_active', type: 'boolean', default: true })
+  isActive: boolean;
+
+  @Column({ name: 'is_first_login', type: 'boolean', default: true })
+  isFirstLogin: boolean;
+
+  @Column({ name: 'mfa_enabled', type: 'boolean', default: false })
+  mfaEnabled: boolean;
+
+  @Column({ name: 'password_changed_at', type: 'timestamptz', nullable: true })
+  passwordChangedAt: Date | null;
+
+  @Column({ name: 'failed_login_attempts', type: 'int', default: 0 })
+  failedLoginAttempts: number;
+
+  @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
+  lockedUntil: Date | null;
+
+  @Column({ name: 'entra_id', type: 'varchar', length: 255, nullable: true })
+  entraId: string | null;
+
+  @Column({ name: 'refresh_token', type: 'varchar', length: 500, nullable: true, select: false })
+  refreshToken: string | null;
+}
+
+export const USER_ROLES = ['super_admin', 'admin', 'manager', 'consultant', 'hr_poc'] as const;
+
+export type UserRole = (typeof USER_ROLES)[number];

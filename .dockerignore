@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs (we build in Docker)
+dist/
+build/
+
+# Environment files (NEVER include in image)
+.env
+.env.*
+*.env
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Documentation
+README.md
+docs/
+
+# Tests
+test/
+coverage/
+*.spec.ts
+*.test.ts
+jest.config.*
+
+# Development
+docker-compose*.yml
+.dockerignore
+Dockerfile.dev
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+azure-pipelines.yml
+
+# Misc
+*.log
+*.md
+.DS_Store
+tmp/
+temp/
+
+# Drizzle (migrations handled separately)
+drizzle/meta/

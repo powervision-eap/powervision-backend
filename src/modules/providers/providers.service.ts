@@ -1,0 +1,174 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, IsNull } from 'typeorm';
+import { Provider, ProviderAvailability } from '@/database/entities';
+import { CreateProviderDto, UpdateProviderDto } from './dto';
+import { AuditService } from '../audit/audit.service';
+import { PaginatedResponseDto } from '@/common/dto';
+
+@Injectable()
+export class ProvidersService {
+  constructor(
+    @InjectRepository(Provider)
+    private readonly providerRepository: Repository<Provider>,
+    @InjectRepository(ProviderAvailability)
+    private readonly availabilityRepository: Repository<ProviderAvailability>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async create(dto: CreateProviderDto, actorId: string): Promise<Provider> {
+    const provider = this.providerRepository.create({
+      ...dto,
+      createdBy: actorId,
+    });
+
+    const saved = await this.providerRepository.save(provider);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'provider',
+      entityId: saved.id,
+      actorId,
+      newValue: saved,
+    });
+
+    return saved;
+  }
+
+  async findAll(page = 1, limit = 20): Promise<PaginatedResponseDto<Provider>> {
+    const [data, total] = await this.providerRepository.findAndCount({
+      where: { deletedAt: IsNull() },
+      skip: (page - 1) * limit,
+      take: limit,
+      order: { lastName: 'ASC', firstName: 'ASC' },
+    });
+
+    return new PaginatedResponseDto(data, total, page, limit);
+  }
+
+  async findById(id: string): Promise<Provider> {
+    const provider = await this.providerRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+
+    if (!provider) {
+      throw new NotFoundException(`Provider ${id} not found`);
+    }
+
+    return provider;
+  }
+
+  async findByUserId(userId: string): Promise<Provider | null> {
+    return this.providerRepository.findOne({
+      where: { userId, deletedAt: IsNull() },
+    });
+  }
+
+  async findActive(page = 1, limit = 20): Promise<PaginatedResponseDto<Provider>> {
+    const [data, total] = await this.providerRepository.findAndCount({
+      where: { isActive: true, deletedAt: IsNull() },
+      skip: (page - 1) * limit,
+      take: limit,
+      order: { lastName: 'ASC', firstName: 'ASC' },
+    });
+
+    return new PaginatedResponseDto(data, total, page, limit);
+  }
+
+  async update(id: string, dto: UpdateProviderDto, actorId: string): Promise<Provider> {
+    const provider = await this.findById(id);
+
+    Object.assign(provider, dto, { updatedBy: actorId });
+    const updated = await this.providerRepository.save(provider);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'provider',
+      entityId: id,
+      actorId,
+      oldValue: provider,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  async softDelete(id: string, actorId: string): Promise<void> {
+    const provider = await this.findById(id);
+    await this.providerRepository.softDelete(id);
+
+    await this.auditService.log({
+      action: 'DELETE',
+      entityType: 'provider',
+      entityId: id,
+      actorId,
+      oldValue: provider,
+    });
+  }
+
+  // --- Availability ---
+
+  async getAvailability(providerId: string): Promise<ProviderAvailability[]> {
+    await this.findById(providerId);
+    return this.availabilityRepository.find({
+      where: { providerId, deletedAt: IsNull() },
+      order: { dayOfWeek: 'ASC', startTime: 'ASC' },
+    });
+  }
+
+  async setAvailability(
+    providerId: string,
+    slots: Partial<ProviderAvailability>[],
+    actorId: string,
+  ): Promise<ProviderAvailability[]> {
+    await this.findById(providerId);
+
+    // Remove existing recurring availability
+    await this.availabilityRepository.softDelete({
+      providerId,
+      isRecurring: true,
+    });
+
+    // Create new slots
+    const entities = slots.map((s) =>
+      this.availabilityRepository.create({
+        ...s,
+        providerId,
+        createdBy: actorId,
+      }),
+    );
+    const saved = await this.availabilityRepository.save(entities);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'provider_availability',
+      entityId: providerId,
+      actorId,
+      newValue: { count: saved.length },
+    });
+
+    return saved;
+  }
+
+  async addBlockedDate(
+    providerId: string,
+    date: Date,
+    reason: string | null,
+    actorId: string,
+  ): Promise<ProviderAvailability> {
+    await this.findById(providerId);
+
+    const blocked = this.availabilityRepository.create({
+      providerId,
+      specificDate: date,
+      startTime: '00:00',
+      endTime: '23:59',
+      isRecurring: false,
+      isBlocked: true,
+      reason,
+      createdBy: actorId,
+    });
+
+    return this.availabilityRepository.save(blocked);
+  }
+}

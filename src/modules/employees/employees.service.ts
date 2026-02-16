@@ -1,0 +1,141 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, IsNull } from 'typeorm';
+import { Employee } from '@/database/entities';
+import { CreateEmployeeDto, UpdateEmployeeDto } from './dto';
+import { AuditService } from '../audit/audit.service';
+import { PaginatedResponseDto } from '@/common/dto';
+
+@Injectable()
+export class EmployeesService {
+  constructor(
+    @InjectRepository(Employee)
+    private readonly employeeRepository: Repository<Employee>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async create(dto: CreateEmployeeDto, actorId: string): Promise<Employee> {
+    const employee = this.employeeRepository.create({
+      ...dto,
+      createdBy: actorId,
+    });
+
+    const saved = await this.employeeRepository.save(employee);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'employee',
+      entityId: saved.id,
+      actorId,
+      newValue: saved,
+    });
+
+    return saved;
+  }
+
+  async findAll(page = 1, limit = 20): Promise<PaginatedResponseDto<Employee>> {
+    const [data, total] = await this.employeeRepository.findAndCount({
+      where: { deletedAt: IsNull() },
+      skip: (page - 1) * limit,
+      take: limit,
+      order: { createdAt: 'DESC' },
+    });
+
+    return new PaginatedResponseDto(data, total, page, limit);
+  }
+
+  async findById(id: string): Promise<Employee> {
+    const employee = await this.employeeRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+
+    if (!employee) {
+      throw new NotFoundException(`Employee ${id} not found`);
+    }
+
+    return employee;
+  }
+
+  async findByAccountId(
+    accountId: string,
+    page = 1,
+    limit = 20,
+  ): Promise<PaginatedResponseDto<Employee>> {
+    const [data, total] = await this.employeeRepository.findAndCount({
+      where: { accountId, deletedAt: IsNull() },
+      skip: (page - 1) * limit,
+      take: limit,
+      order: { createdAt: 'DESC' },
+    });
+
+    return new PaginatedResponseDto(data, total, page, limit);
+  }
+
+  async findPending(page = 1, limit = 20): Promise<PaginatedResponseDto<Employee>> {
+    const [data, total] = await this.employeeRepository.findAndCount({
+      where: { status: 'pending', deletedAt: IsNull() },
+      skip: (page - 1) * limit,
+      take: limit,
+      order: { createdAt: 'ASC' },
+    });
+
+    return new PaginatedResponseDto(data, total, page, limit);
+  }
+
+  async update(id: string, dto: UpdateEmployeeDto, actorId: string): Promise<Employee> {
+    const employee = await this.findById(id);
+
+    Object.assign(employee, dto, { updatedBy: actorId });
+    const updated = await this.employeeRepository.save(employee);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'employee',
+      entityId: id,
+      actorId,
+      oldValue: employee,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  async approve(id: string, actorId: string): Promise<Employee> {
+    const employee = await this.findById(id);
+
+    if (employee.status === 'active') {
+      throw new NotFoundException(`Employee ${id} is already approved`);
+    }
+
+    employee.status = 'active';
+    employee.approvedAt = new Date();
+    employee.approvedBy = actorId;
+    employee.updatedBy = actorId;
+
+    const updated = await this.employeeRepository.save(employee);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'employee',
+      entityId: id,
+      actorId,
+      oldValue: { status: 'pending' },
+      newValue: { status: 'active', approvedAt: updated.approvedAt, approvedBy: actorId },
+    });
+
+    return updated;
+  }
+
+  async softDelete(id: string, actorId: string): Promise<void> {
+    const employee = await this.findById(id);
+    await this.employeeRepository.softDelete(id);
+
+    await this.auditService.log({
+      action: 'DELETE',
+      entityType: 'employee',
+      entityId: id,
+      actorId,
+      oldValue: employee,
+    });
+  }
+}

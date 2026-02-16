@@ -1,0 +1,102 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { UsersController } from './users.controller';
+import { UsersService } from './users.service';
+import { CreateUserDto, UpdateUserDto } from './dto';
+
+describe('UsersController', () => {
+  let controller: UsersController;
+  let service: {
+    create: jest.Mock;
+    findAll: jest.Mock;
+    findById: jest.Mock;
+    update: jest.Mock;
+    softDelete: jest.Mock;
+  };
+
+  beforeEach(async () => {
+    service = {
+      create: jest.fn(),
+      findAll: jest.fn(),
+      findById: jest.fn(),
+      update: jest.fn(),
+      softDelete: jest.fn(),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [UsersController],
+      providers: [{ provide: UsersService, useValue: service }],
+    }).compile();
+
+    controller = module.get<UsersController>(UsersController);
+  });
+
+  it('should be defined', () => {
+    expect(controller).toBeDefined();
+  });
+
+  describe('create', () => {
+    it('should call service.create with dto and actorId', async () => {
+      const dto: CreateUserDto = {
+        email: 'test@example.com',
+        password: 'Password123!',
+        firstName: 'John',
+        lastName: 'Doe',
+        role: 'consultant',
+      };
+      const actorId = 'actor-uuid';
+      const result = { id: 'user-uuid', ...dto };
+
+      service.create.mockResolvedValue(result as any);
+
+      expect(await controller.create(dto, actorId)).toEqual(result);
+      expect(service.create).toHaveBeenCalledWith(dto, actorId);
+    });
+  });
+
+  describe('findAll', () => {
+    it('should call service.findAll', async () => {
+      const result = [{ id: 'user-uuid', email: 'test@example.com' }];
+      service.findAll.mockResolvedValue(result as any);
+
+      expect(await controller.findAll()).toEqual(result);
+      expect(service.findAll).toHaveBeenCalled();
+    });
+  });
+
+  describe('findOne', () => {
+    it('should call service.findById with id', async () => {
+      const id = 'user-uuid';
+      const result = { id, email: 'test@example.com' };
+      service.findById.mockResolvedValue(result as any);
+
+      expect(await controller.findOne(id)).toEqual(result);
+      expect(service.findById).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('update', () => {
+    it('should call service.update with id, dto, and actorId', async () => {
+      const id = 'user-uuid';
+      const dto: UpdateUserDto = { firstName: 'Jane' };
+      const actorId = 'actor-uuid';
+      const result = { id, firstName: 'Jane' };
+
+      service.update.mockResolvedValue(result as any);
+
+      expect(await controller.update(id, dto, actorId)).toEqual(result);
+      expect(service.update).toHaveBeenCalledWith(id, dto, actorId);
+    });
+  });
+
+  describe('remove', () => {
+    it('should call service.softDelete with id and actorId', async () => {
+      const id = 'user-uuid';
+      const actorId = 'actor-uuid';
+
+      service.softDelete.mockResolvedValue(undefined);
+
+      expect(await controller.remove(id, actorId)).toBeUndefined();
+      expect(service.softDelete).toHaveBeenCalledWith(id, actorId);
+    });
+  });
+});

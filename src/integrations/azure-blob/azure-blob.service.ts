@@ -1,0 +1,246 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  BlobServiceClient,
+  ContainerClient,
+  BlobSASPermissions,
+  SASProtocol,
+} from '@azure/storage-blob';
+import { promises as fs } from 'fs';
+import * as path from 'path';
+
+/**
+ * Azure Blob Storage Service
+ * DEV: Uses local filesystem (./uploads directory)
+ * PROD: Uses Azure BlobServiceClient
+ *
+ * Containers: account-logos, provider-photos, employee-avatars,
+ *             imports, exports, documents
+ */
+@Injectable()
+export class AzureBlobService implements OnModuleInit {
+  private readonly logger = new Logger(AzureBlobService.name);
+  private readonly isDevelopment: boolean;
+  private readonly localUploadDir: string;
+  private blobServiceClient: BlobServiceClient | null = null;
+
+  constructor(private readonly configService: ConfigService) {
+    this.isDevelopment = this.configService.get<string>('app.nodeEnv') !== 'production';
+    this.localUploadDir = path.join(process.cwd(), 'uploads');
+
+    if (!this.isDevelopment) {
+      const connectionString = this.configService.get<string>('azure.blob.connectionString');
+      if (connectionString) {
+        this.blobServiceClient = BlobServiceClient.fromConnectionString(connectionString);
+        this.logger.log('Connected to Azure Blob Storage');
+      } else {
+        this.logger.warn('AZURE_BLOB_CONNECTION_STRING not set — Blob Storage disabled');
+      }
+    } else {
+      this.logger.log('Running in development mode (local filesystem)');
+    }
+  }
+
+  async onModuleInit() {
+    if (this.isDevelopment) {
+      try {
+        await this.ensureUploadDirectory();
+      } catch (error) {
+        /* istanbul ignore next */
+        this.logger.error(`Failed to create upload directory: ${(error as Error).message}`);
+      }
+    }
+  }
+
+  private async ensureUploadDirectory() {
+    try {
+      await fs.mkdir(this.localUploadDir, { recursive: true });
+    } catch (error) {
+      this.logger.error('Failed to create upload directory', error);
+    }
+  }
+
+  private async getContainerClient(containerName: string): Promise<ContainerClient> {
+    /* istanbul ignore next */
+    if (!this.blobServiceClient) {
+      throw new Error('Blob Storage not configured');
+    }
+    const containerClient = this.blobServiceClient.getContainerClient(containerName);
+    await containerClient.createIfNotExists({ access: undefined }); // private
+    return containerClient;
+  }
+
+  /**
+   * Upload file to blob storage
+   */
+  async uploadFile(
+    fileName: string,
+    fileContent: Buffer,
+    containerName = 'default',
+    contentType?: string,
+  ): Promise<string> {
+    if (this.isDevelopment) {
+      const filePath = path.join(this.localUploadDir, containerName, fileName);
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      await fs.writeFile(filePath, fileContent);
+      this.logger.log(`File uploaded locally: ${filePath}`);
+      return `local://${containerName}/${fileName}`;
+    }
+
+    if (!this.blobServiceClient) {
+      throw new Error('Blob Storage not configured');
+    }
+
+    const containerClient = await this.getContainerClient(containerName);
+    const blockBlobClient = containerClient.getBlockBlobClient(fileName);
+
+    await blockBlobClient.upload(fileContent, fileContent.length, {
+      blobHTTPHeaders: {
+        blobContentType: contentType || 'application/octet-stream',
+      },
+    });
+
+    this.logger.log(`File uploaded to Azure: ${containerName}/${fileName}`);
+    return blockBlobClient.url;
+  }
+
+  /**
+   * Generate a read-only SAS URL (1hr expiry)
+   */
+  async generateSasUrl(
+    fileName: string,
+    containerName: string,
+    expiresInMinutes = 60,
+  ): Promise<string> {
+    if (this.isDevelopment) {
+      return `local://${containerName}/${fileName}`;
+    }
+
+    if (!this.blobServiceClient) {
+      throw new Error('Blob Storage not configured');
+    }
+
+    const containerClient = await this.getContainerClient(containerName);
+    const blobClient = containerClient.getBlobClient(fileName);
+
+    const startsOn = new Date();
+    const expiresOn = new Date(startsOn.getTime() + expiresInMinutes * 60 * 1000);
+
+    // Use user delegation key if available, otherwise connection-string based
+    const sasUrl = await blobClient.generateSasUrl({
+      permissions: BlobSASPermissions.parse('r'),
+      startsOn,
+      expiresOn,
+      protocol: SASProtocol.Https,
+    });
+
+    return sasUrl;
+  }
+
+  /**
+   * Download file from blob storage
+   */
+  async downloadFile(fileName: string, containerName = 'default'): Promise<Buffer | null> {
+    if (this.isDevelopment) {
+      const filePath = path.join(this.localUploadDir, containerName, fileName);
+      try {
+        return await fs.readFile(filePath);
+      } catch {
+        this.logger.warn(`File not found: ${filePath}`);
+        return null;
+      }
+    }
+
+    if (!this.blobServiceClient) {
+      throw new Error('Blob Storage not configured');
+    }
+
+    try {
+      const containerClient = await this.getContainerClient(containerName);
+      const blobClient = containerClient.getBlobClient(fileName);
+      const downloadResponse = await blobClient.download(0);
+
+      if (!downloadResponse.readableStreamBody) {
+        return null;
+      }
+
+      // Check file size before buffering to prevent memory exhaustion
+      const contentLength = downloadResponse.contentLength;
+      const MAX_BUFFER_SIZE = 50 * 1024 * 1024; // 50MB
+
+      if (contentLength && contentLength > MAX_BUFFER_SIZE) {
+        throw new Error(
+          `File size (${Math.round(contentLength / 1024 / 1024)}MB) exceeds maximum buffer size (50MB). Use streaming instead.`,
+        );
+      }
+
+      const chunks: Buffer[] = [];
+      for await (const chunk of downloadResponse.readableStreamBody) {
+        chunks.push(Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks);
+    } catch (error) {
+      if ((error as Error).message.includes('exceeds maximum buffer size')) {
+        this.logger.error(`${containerName}/${fileName}: ${(error as Error).message}`);
+        throw error;
+      }
+      this.logger.warn(`Failed to download: ${containerName}/${fileName}`);
+      return null;
+    }
+  }
+
+  /**
+   * Delete file from blob storage
+   */
+  async deleteFile(fileName: string, containerName = 'default'): Promise<void> {
+    if (this.isDevelopment) {
+      const filePath = path.join(this.localUploadDir, containerName, fileName);
+      try {
+        await fs.unlink(filePath);
+        this.logger.log(`File deleted locally: ${filePath}`);
+      } catch {
+        this.logger.warn(`Failed to delete file: ${filePath}`);
+      }
+      return;
+    }
+
+    if (!this.blobServiceClient) {
+      throw new Error('Blob Storage not configured');
+    }
+
+    try {
+      const containerClient = await this.getContainerClient(containerName);
+      const blobClient = containerClient.getBlobClient(fileName);
+      await blobClient.deleteIfExists();
+      this.logger.log(`File deleted from Azure: ${containerName}/${fileName}`);
+    } catch (error) {
+      this.logger.error(`Failed to delete blob: ${(error as Error).message}`);
+    }
+  }
+
+  /**
+   * List blobs in a container with optional prefix
+   */
+  async listBlobs(containerName: string, prefix?: string): Promise<string[]> {
+    if (this.isDevelopment) {
+      const dir = path.join(this.localUploadDir, containerName, prefix || '');
+      try {
+        const files = await fs.readdir(dir);
+        return files.map((f) => (prefix ? `${prefix}/${f}` : f));
+      } catch {
+        return [];
+      }
+    }
+
+    if (!this.blobServiceClient) {
+      throw new Error('Blob Storage not configured');
+    }
+
+    const containerClient = await this.getContainerClient(containerName);
+    const blobs: string[] = [];
+    for await (const blob of containerClient.listBlobsFlat({ prefix })) {
+      blobs.push(blob.name);
+    }
+    return blobs;
+  }
+}

@@ -1,0 +1,10 @@
+# PowerVision Backend - Namespace
+# Isolates backend resources in AKS
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: powervision-backend
+  labels:
+    app: powervision
+    component: backend
+    environment: dev  # Change per environment

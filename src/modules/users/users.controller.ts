@@ -1,0 +1,52 @@
+import { Controller, Get, Post, Patch, Delete, Body, Param } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { UsersService } from './users.service';
+import { CreateUserDto, UpdateUserDto } from './dto';
+import { Roles, CurrentUser } from '@/common/decorators';
+import { ParseUuidPipe } from '@/common/pipes';
+
+@ApiTags('Users')
+@ApiBearerAuth()
+@Controller('users')
+export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
+
+  @Post()
+  @Roles('admin', 'super_admin')
+  @ApiOperation({ summary: 'Create user (admin only)' })
+  create(@Body() dto: CreateUserDto, @CurrentUser('sub') actorId: string) {
+    return this.usersService.create(dto, actorId);
+  }
+
+  @Get()
+  @Roles('admin', 'manager', 'super_admin')
+  @ApiOperation({ summary: 'Get all users' })
+  findAll() {
+    return this.usersService.findAll();
+  }
+
+  @Get(':id')
+  @Roles('admin', 'manager', 'super_admin')
+  @ApiOperation({ summary: 'Get user by ID' })
+  findOne(@Param('id', ParseUuidPipe) id: string) {
+    return this.usersService.findById(id);
+  }
+
+  @Patch(':id')
+  @Roles('admin', 'super_admin')
+  @ApiOperation({ summary: 'Update user (admin only)' })
+  update(
+    @Param('id', ParseUuidPipe) id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.update(id, dto, actorId);
+  }
+
+  @Delete(':id')
+  @Roles('admin', 'super_admin')
+  @ApiOperation({ summary: 'Delete user (admin only)' })
+  remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
+    return this.usersService.softDelete(id, actorId);
+  }
+}

@@ -1,0 +1,419 @@
+import {
+  Injectable,
+  UnauthorizedException,
+  ConflictException,
+  BadRequestException,
+  Inject,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, MoreThan } from 'typeorm';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
+import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
+import { ConfigService } from '@nestjs/config';
+import { UsersService } from '../users/users.service';
+import { OtpService } from '../otp/otp.service';
+import { AuditService } from '../audit/audit.service';
+import { EntraIdStrategy } from './strategies/entra-id.strategy';
+import { RegisterDto } from './dto';
+import { User, PasswordResetToken, UserSession } from '@/database/entities';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly jwtService: JwtService,
+    private readonly otpService: OtpService,
+    private readonly auditService: AuditService,
+    private readonly entraIdStrategy: EntraIdStrategy,
+    private readonly configService: ConfigService,
+    @InjectRepository(PasswordResetToken)
+    private readonly resetTokenRepository: Repository<PasswordResetToken>,
+    @InjectRepository(UserSession)
+    private readonly sessionRepository: Repository<UserSession>,
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager: Cache,
+  ) {}
+
+  async validateUser(email: string, password: string): Promise<any> {
+    const user = await this.usersService.findByEmail(email);
+
+    if (!user) {
+      return null;
+    }
+
+    // Check if account is locked
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      throw new UnauthorizedException('Account is locked. Try again later.');
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+
+    if (!isPasswordValid) {
+      await this.usersService.incrementFailedLogin(user.id);
+      return null;
+    }
+
+    // Reset failed attempts on successful login
+    if (user.failedLoginAttempts > 0) {
+      await this.usersService.update(user.id, { failedLoginAttempts: 0 } as any, user.id);
+    }
+
+    const { passwordHash: _hash, ...result } = user;
+    return result;
+  }
+
+  async register(dto: RegisterDto) {
+    const existing = await this.usersService.findByEmail(dto.email);
+    if (existing) {
+      throw new ConflictException('Email already exists');
+    }
+
+    const user = await this.usersService.create({ ...dto, role: 'hr_poc' }, 'system');
+
+    return this.issueTokens(user);
+  }
+
+  async login(user: User) {
+    // Check if MFA is enabled
+    if (user.mfaEnabled) {
+      const tempToken = this.jwtService.sign(
+        { sub: user.id, purpose: 'mfa' },
+        { expiresIn: '10m' },
+      );
+
+      await this.otpService.generate(user.id, 'login_mfa', user.email);
+
+      await this.auditService.log({
+        action: 'LOGIN_MFA_REQUIRED',
+        entityType: 'user',
+        entityId: user.id,
+        actorId: user.id,
+      });
+
+      return { requiresMfa: true, tempToken };
+    }
+
+    // Check if first login — force password change
+    if (user.isFirstLogin) {
+      const tempToken = this.jwtService.sign(
+        { sub: user.id, purpose: 'password_change' },
+        { expiresIn: '30m' },
+      );
+
+      return { requiresPasswordChange: true, tempToken };
+    }
+
+    return this.issueTokens(user);
+  }
+
+  async verifyMfa(tempToken: string, code: string) {
+    const payload = this.verifyTempToken(tempToken, 'mfa');
+
+    await this.otpService.verify(payload.sub, code, 'login_mfa');
+
+    const user = await this.usersService.findById(payload.sub);
+
+    await this.auditService.log({
+      action: 'LOGIN_MFA_VERIFIED',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+    });
+
+    // After MFA, still check first login
+    if (user.isFirstLogin) {
+      const newTempToken = this.jwtService.sign(
+        { sub: user.id, purpose: 'password_change' },
+        { expiresIn: '30m' },
+      );
+      return { requiresPasswordChange: true, tempToken: newTempToken };
+    }
+
+    return this.issueTokens(user);
+  }
+
+  async forgotPassword(email: string) {
+    const user = await this.usersService.findByEmail(email);
+
+    // Always return success to prevent email enumeration
+    if (!user) {
+      return { message: 'If the email exists, a reset code has been sent.' };
+    }
+
+    // Generate token
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = await bcrypt.hash(rawToken, 10);
+    const tokenPrefix = rawToken.substring(0, 16);
+
+    // Invalidate existing tokens
+    await this.resetTokenRepository.update({ userId: user.id, isUsed: false }, { isUsed: true });
+
+    // Save hashed token with prefix for efficient lookup
+    const resetToken = this.resetTokenRepository.create({
+      userId: user.id,
+      tokenHash,
+      tokenPrefix,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+    });
+    await this.resetTokenRepository.save(resetToken);
+
+    // Send OTP for password reset verification
+    await this.otpService.generate(user.id, 'password_reset', user.email);
+
+    await this.auditService.log({
+      action: 'PASSWORD_RESET_REQUESTED',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+    });
+
+    return {
+      message: 'If the email exists, a reset code has been sent.',
+    };
+  }
+
+  async resetPassword(token: string, newPassword: string) {
+    // Extract prefix for efficient lookup
+    const tokenPrefix = token.substring(0, 16);
+
+    // Find token by prefix first (narrows to 1 record)
+    const resetToken = await this.resetTokenRepository.findOne({
+      where: {
+        tokenPrefix,
+        isUsed: false,
+        expiresAt: MoreThan(new Date()),
+      },
+    });
+
+    if (!resetToken) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+
+    // Verify full token hash (constant-time comparison via bcrypt)
+    const isValid = await bcrypt.compare(token, resetToken.tokenHash);
+    if (!isValid) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+
+    // Update password
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const user = await this.usersService.findById(resetToken.userId);
+
+    await this.usersService.update(
+      user.id,
+      {
+        passwordHash,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        passwordChangedAt: new Date(),
+      } as any,
+      user.id,
+    );
+
+    // Mark token as used
+    await this.resetTokenRepository.update(resetToken.id, { isUsed: true });
+
+    // Unlock account if locked
+    if (user.lockedUntil) {
+      await this.usersService.update(user.id, { lockedUntil: null } as any, user.id);
+    }
+
+    await this.auditService.log({
+      action: 'PASSWORD_RESET_COMPLETED',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+    });
+
+    return { message: 'Password reset successful. Please login with your new password.' };
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await this.usersService.findByIdWithSecrets(userId);
+
+    const isValid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!isValid) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    await this.usersService.update(
+      userId,
+      {
+        passwordHash,
+        isFirstLogin: false,
+        passwordChangedAt: new Date(),
+      } as any,
+      userId,
+    );
+
+    await this.auditService.log({
+      action: 'PASSWORD_CHANGED',
+      entityType: 'user',
+      entityId: userId,
+      actorId: userId,
+    });
+
+    return { message: 'Password changed successfully.' };
+  }
+
+  async refreshToken(token: string) {
+    try {
+      const payload = this.jwtService.verify(token);
+
+      // Check if token is blacklisted
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const isBlacklisted = await this.cacheManager.get(`blacklist:refresh:${tokenHash}`);
+      if (isBlacklisted) {
+        throw new UnauthorizedException('Token has been revoked');
+      }
+
+      const user = await this.usersService.findByIdWithSecrets(payload.sub);
+
+      if (!user || user.refreshToken !== token) {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+
+      return this.issueTokens(user);
+    } catch {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+  }
+
+  async logout(userId: string) {
+    // Get the user's refresh token before nullifying it
+    const user = await this.usersService.findByIdWithSecrets(userId);
+
+    // Blacklist the refresh token if it exists
+    if (user.refreshToken) {
+      const tokenHash = crypto.createHash('sha256').update(user.refreshToken).digest('hex');
+      const blacklistKey = `blacklist:refresh:${tokenHash}`;
+
+      // TTL = 7 days (refresh token expiry) in milliseconds
+      const ttl = 7 * 24 * 60 * 60 * 1000;
+      await this.cacheManager.set(blacklistKey, '1', ttl);
+    }
+
+    await this.usersService.updateRefreshToken(userId, null);
+
+    // Revoke all active sessions
+    await this.sessionRepository.update({ userId, isRevoked: false }, { isRevoked: true });
+
+    await this.auditService.log({
+      action: 'LOGOUT',
+      entityType: 'user',
+      entityId: userId,
+      actorId: userId,
+    });
+
+    return { message: 'Logged out successfully' };
+  }
+
+  async getProfile(userId: string) {
+    const user = await this.usersService.findById(userId);
+    const { passwordHash: _pw, refreshToken: _rt, ...profile } = user;
+    return profile;
+  }
+
+  // --- Entra ID (CMS Staff SSO) ---
+
+  async getEntraLoginUrl(): Promise<{ url: string }> {
+    if (!this.entraIdStrategy.isConfigured()) {
+      throw new BadRequestException('Entra ID SSO is not configured');
+    }
+    const url = await this.entraIdStrategy.getAuthorizationUrl();
+    return { url };
+  }
+
+  async handleEntraCallback(code: string) {
+    const entraUser = await this.entraIdStrategy.exchangeCode(code);
+
+    // Find or create user by Entra ID
+    let user = await this.usersService.findByEmail(entraUser.email);
+
+    if (!user) {
+      // Auto-create CMS staff user from Entra ID
+      const nameParts = entraUser.name.split(' ');
+      user = await this.usersService.create(
+        {
+          email: entraUser.email,
+          password: crypto.randomBytes(32).toString('hex'), // random password — SSO only
+          firstName: nameParts[0] || entraUser.preferred_username,
+          lastName: nameParts.slice(1).join(' ') || '',
+          role: 'consultant', // default, admin assigns proper role
+        },
+        'entra-id',
+      );
+    }
+
+    // Link Entra ID if not yet linked
+    if (!user.entraId) {
+      await this.usersService.update(user.id, { entraId: entraUser.oid } as any, user.id);
+    }
+
+    await this.auditService.log({
+      action: 'LOGIN_ENTRA_ID',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+    });
+
+    return this.issueTokens(user);
+  }
+
+  // --- Private helpers ---
+
+  private async issueTokens(user: User) {
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      roleId: user.roleId,
+    };
+
+    const accessToken = this.jwtService.sign(payload, {
+      expiresIn: this.configService.get('app.jwtAccessExpiry'),
+    });
+    const refreshToken = this.jwtService.sign(payload, {
+      expiresIn: this.configService.get('app.jwtRefreshExpiry'),
+    });
+
+    await this.usersService.updateRefreshToken(user.id, refreshToken);
+
+    await this.auditService.log({
+      action: 'LOGIN',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+    });
+
+    return {
+      accessToken,
+      refreshToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+        roleId: user.roleId,
+      },
+    };
+  }
+
+  private verifyTempToken(token: string, purpose: string) {
+    try {
+      const payload = this.jwtService.verify(token);
+      if (payload.purpose !== purpose) {
+        throw new UnauthorizedException('Invalid token purpose');
+      }
+      return payload;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+  }
+}

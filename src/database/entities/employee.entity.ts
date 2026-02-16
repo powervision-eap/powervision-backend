@@ -1,0 +1,84 @@
+import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { BaseEntity } from './base.entity';
+import { Account } from './account.entity';
+import { User } from './user.entity';
+
+@Index(['accountId'])
+@Index(['employeeNumber', 'accountId'])
+@Index(['status'])
+@Entity('employees')
+export class Employee extends BaseEntity {
+  @Column({ name: 'account_id', type: 'uuid' })
+  accountId: string;
+
+  @ManyToOne(() => Account, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'account_id' })
+  account: Account;
+
+  @Column({ name: 'employee_number', type: 'varchar', length: 50, unique: true })
+  employeeNumber: string;
+
+  @Column({ name: 'first_name', type: 'varchar', length: 100 })
+  firstName: string;
+
+  @Column({ name: 'last_name', type: 'varchar', length: 100 })
+  lastName: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  email: string | null;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  phone: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  department: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  position: string | null;
+
+  @Column({ name: 'company_code', type: 'varchar', length: 20, nullable: true })
+  companyCode: string | null;
+
+  @Column({ name: 'avatar_url', type: 'varchar', length: 500, nullable: true })
+  avatarUrl: string | null;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  nickname: string | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  gender: string | null;
+
+  @Column({ name: 'date_of_birth', type: 'date', nullable: true })
+  dateOfBirth: Date | null;
+
+  @Column({ name: 'civil_status', type: 'varchar', length: 20, nullable: true })
+  civilStatus: string | null;
+
+  @Column({ name: 'emergency_contact_name', type: 'varchar', length: 200, nullable: true })
+  emergencyContactName: string | null;
+
+  @Column({ name: 'emergency_contact_phone', type: 'varchar', length: 50, nullable: true })
+  emergencyContactPhone: string | null;
+
+  @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true, select: false })
+  passwordHash: string | null;
+
+  @Column({ name: 'notification_preferences', type: 'jsonb', nullable: true })
+  notificationPreferences: Record<string, boolean> | null;
+
+  @Column({ type: 'varchar', length: 20, default: 'pending' })
+  status: string;
+
+  @Column({ name: 'approved_at', type: 'timestamptz', nullable: true })
+  approvedAt: Date | null;
+
+  @Column({ name: 'approved_by', type: 'uuid', nullable: true })
+  approvedBy: string | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'approved_by' })
+  approver: User | null;
+}
+
+export const EMPLOYEE_STATUS = ['pending', 'active', 'inactive'] as const;
+export type EmployeeStatus = (typeof EMPLOYEE_STATUS)[number];

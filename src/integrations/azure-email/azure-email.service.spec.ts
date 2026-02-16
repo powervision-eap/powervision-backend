@@ -1,0 +1,450 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { AzureEmailService } from './azure-email.service';
+import { EmailClient } from '@azure/communication-email';
+
+jest.mock('@azure/communication-email');
+
+describe('AzureEmailService', () => {
+  let service: AzureEmailService;
+  let mockConfigService: Partial<ConfigService>;
+  let mockEmailClient: jest.Mocked<EmailClient>;
+  let mockPoller: any;
+
+  beforeEach(async () => {
+    mockPoller = {
+      pollUntilDone: jest.fn().mockResolvedValue({ status: 'Succeeded' }),
+    };
+
+    mockEmailClient = {
+      beginSend: jest.fn().mockResolvedValue(mockPoller),
+    } as any;
+
+    // eslint-disable-next-line no-import-assign
+    (EmailClient as jest.Mock) = jest.fn().mockReturnValue(mockEmailClient);
+
+    mockConfigService = {
+      get: jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'development',
+          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+          'app.url': 'https://app.powervision.com',
+        };
+        return config[key];
+      }),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+    }).compile();
+
+    service = module.get<AzureEmailService>(AzureEmailService);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('constructor', () => {
+    it('should initialize in development mode', () => {
+      expect(mockConfigService.get).toHaveBeenCalledWith('app.nodeEnv');
+      expect(EmailClient).not.toHaveBeenCalled();
+    });
+
+    it('should initialize in production mode with connection string', async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'production',
+          'azure.communication.connectionString':
+            'endpoint=https://test.communication.azure.com/;accesskey=key',
+          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+        };
+        return config[key];
+      });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      module.get<AzureEmailService>(AzureEmailService);
+
+      expect(EmailClient).toHaveBeenCalledWith(
+        'endpoint=https://test.communication.azure.com/;accesskey=key',
+      );
+    });
+
+    it('should use default sender when AZURE_EMAIL_SENDER is not set', async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'development',
+          AZURE_EMAIL_SENDER: undefined,
+        };
+        return config[key];
+      });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      const svc = module.get<AzureEmailService>(AzureEmailService);
+      expect((svc as any).defaultSender).toBe('DoNotReply@powervision.com');
+    });
+
+    it('should warn when connection string is missing in production', async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'production',
+          'azure.communication.connectionString': undefined,
+          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+        };
+        return config[key];
+      });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      module.get<AzureEmailService>(AzureEmailService);
+
+      expect(EmailClient).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sendEmail - development mode', () => {
+    it('should log email to console', async () => {
+      const loggerSpy = jest.spyOn((service as any).logger, 'log');
+
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: 'Test Body',
+      });
+
+      expect(loggerSpy).toHaveBeenCalledWith('=== EMAIL (DEV MODE) ===');
+      expect(loggerSpy).toHaveBeenCalledWith('To: user@example.com');
+      expect(loggerSpy).toHaveBeenCalledWith('From: DoNotReply@powervision.com');
+      expect(loggerSpy).toHaveBeenCalledWith('Subject: Test Subject');
+      expect(loggerSpy).toHaveBeenCalledWith('Body (TEXT):');
+    });
+
+    it('should log HTML email in dev mode', async () => {
+      const loggerSpy = jest.spyOn((service as any).logger, 'log');
+
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: '<p>HTML Content</p>',
+        isHtml: true,
+      });
+
+      expect(loggerSpy).toHaveBeenCalledWith('Body (HTML):');
+    });
+
+    it('should handle multiple recipients in dev mode', async () => {
+      const loggerSpy = jest.spyOn((service as any).logger, 'log');
+
+      await service.sendEmail({
+        to: ['user1@example.com', 'user2@example.com'],
+        subject: 'Test Subject',
+        body: 'Test Body',
+      });
+
+      expect(loggerSpy).toHaveBeenCalledWith('To: user1@example.com, user2@example.com');
+    });
+
+    it('should use custom sender if provided', async () => {
+      const loggerSpy = jest.spyOn((service as any).logger, 'log');
+
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: 'Test Body',
+        from: 'custom@powervision.com',
+      });
+
+      expect(loggerSpy).toHaveBeenCalledWith('From: custom@powervision.com');
+    });
+  });
+
+  describe('sendEmail - production mode', () => {
+    beforeEach(async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'production',
+          'azure.communication.connectionString':
+            'endpoint=https://test.communication.azure.com/;accesskey=key',
+          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+        };
+        return config[key];
+      });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      service = module.get<AzureEmailService>(AzureEmailService);
+      (service as any).emailClient = mockEmailClient;
+    });
+
+    it('should send plain text email via Azure Communication Services', async () => {
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: 'Test Body',
+      });
+
+      expect(mockEmailClient.beginSend).toHaveBeenCalledWith({
+        senderAddress: 'DoNotReply@powervision.com',
+        content: {
+          subject: 'Test Subject',
+          plainText: 'Test Body',
+        },
+        recipients: {
+          to: [{ address: 'user@example.com' }],
+        },
+      });
+      expect(mockPoller.pollUntilDone).toHaveBeenCalled();
+    });
+
+    it('should send HTML email via Azure Communication Services', async () => {
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: '<p>HTML Content</p>',
+        isHtml: true,
+      });
+
+      expect(mockEmailClient.beginSend).toHaveBeenCalledWith({
+        senderAddress: 'DoNotReply@powervision.com',
+        content: {
+          subject: 'Test Subject',
+          html: '<p>HTML Content</p>',
+        },
+        recipients: {
+          to: [{ address: 'user@example.com' }],
+        },
+      });
+    });
+
+    it('should handle multiple recipients', async () => {
+      await service.sendEmail({
+        to: ['user1@example.com', 'user2@example.com'],
+        subject: 'Test Subject',
+        body: 'Test Body',
+      });
+
+      expect(mockEmailClient.beginSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipients: {
+            to: [{ address: 'user1@example.com' }, { address: 'user2@example.com' }],
+          },
+        }),
+      );
+    });
+
+    it('should use custom sender if provided', async () => {
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: 'Test Body',
+        from: 'custom@powervision.com',
+      });
+
+      expect(mockEmailClient.beginSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          senderAddress: 'custom@powervision.com',
+        }),
+      );
+    });
+
+    it('should handle send errors', async () => {
+      mockEmailClient.beginSend = jest.fn().mockRejectedValue(new Error('Send failed'));
+
+      await expect(
+        service.sendEmail({
+          to: 'user@example.com',
+          subject: 'Test Subject',
+          body: 'Test Body',
+        }),
+      ).rejects.toThrow('Send failed');
+    });
+
+    it('should return early if email client not initialized', async () => {
+      (service as any).emailClient = null;
+      const loggerSpy = jest.spyOn((service as any).logger, 'error');
+
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: 'Test Body',
+      });
+
+      expect(loggerSpy).toHaveBeenCalledWith('Email client not initialized');
+      expect(mockEmailClient.beginSend).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sendWelcomeEmail', () => {
+    it('should send welcome email with correct content', async () => {
+      const sendEmailSpy = jest.spyOn(service, 'sendEmail').mockResolvedValue();
+
+      await service.sendWelcomeEmail('user@example.com', 'John');
+
+      expect(sendEmailSpy).toHaveBeenCalledWith({
+        to: 'user@example.com',
+        subject: 'Welcome to PowerVision EAP',
+        body: expect.stringContaining('Hello John'),
+        isHtml: true,
+      });
+    });
+  });
+
+  describe('sendPasswordResetEmail', () => {
+    it('should send password reset email with correct content', async () => {
+      const sendEmailSpy = jest.spyOn(service, 'sendEmail').mockResolvedValue();
+
+      await service.sendPasswordResetEmail('user@example.com', 'reset-token-123');
+
+      expect(sendEmailSpy).toHaveBeenCalledWith({
+        to: 'user@example.com',
+        subject: 'Password Reset Request',
+        body: expect.stringContaining(
+          'https://app.powervision.com/reset-password?token=reset-token-123',
+        ),
+        isHtml: true,
+      });
+    });
+  });
+
+  describe('sendFromTemplate', () => {
+    it('should send email from template', async () => {
+      const sendEmailSpy = jest.spyOn(service, 'sendEmail').mockResolvedValue();
+
+      await service.sendFromTemplate(
+        'user@example.com',
+        'Template Subject',
+        '<p>Template HTML</p>',
+        'Template Text',
+      );
+
+      expect(sendEmailSpy).toHaveBeenCalledWith({
+        to: 'user@example.com',
+        subject: 'Template Subject',
+        body: '<p>Template HTML</p>',
+        isHtml: true,
+      });
+    });
+  });
+
+  describe('sendEmail - status logging', () => {
+    beforeEach(async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'production',
+          'azure.communication.connectionString':
+            'endpoint=https://test.communication.azure.com/;accesskey=key',
+          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+        };
+        return config[key];
+      });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      service = module.get<AzureEmailService>(AzureEmailService);
+      (service as any).emailClient = mockEmailClient;
+    });
+
+    it('should log status on successful send', async () => {
+      const loggerSpy = jest.spyOn((service as any).logger, 'log');
+      mockPoller.pollUntilDone = jest
+        .fn()
+        .mockResolvedValue({ status: 'Succeeded', id: 'msg-123' });
+      mockEmailClient.beginSend = jest.fn().mockResolvedValue(mockPoller);
+
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test',
+        body: 'Test Body',
+      });
+
+      expect(loggerSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Email sent to user@example.com — status: Succeeded'),
+      );
+    });
+
+    it('should log status for multiple recipients', async () => {
+      const loggerSpy = jest.spyOn((service as any).logger, 'log');
+      mockPoller.pollUntilDone = jest.fn().mockResolvedValue({ status: 'Queued', id: 'msg-456' });
+      mockEmailClient.beginSend = jest.fn().mockResolvedValue(mockPoller);
+
+      await service.sendEmail({
+        to: ['user1@example.com', 'user2@example.com'],
+        subject: 'Test',
+        body: 'Test Body',
+      });
+
+      expect(loggerSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Email sent to user1@example.com, user2@example.com — status: Queued',
+        ),
+      );
+    });
+
+    it('should handle beginSend timeout', async () => {
+      const errorSpy = jest.spyOn((service as any).logger, 'error');
+      mockEmailClient.beginSend = jest.fn().mockImplementation(
+        () =>
+          new Promise<never>((_, reject) => {
+            setTimeout(() => reject(new Error('Email beginSend timed out after 30 seconds')), 100);
+          }),
+      );
+
+      await expect(
+        service.sendEmail({
+          to: 'user@example.com',
+          subject: 'Test',
+          body: 'Test Body',
+        }),
+      ).rejects.toThrow('Email beginSend timed out after 30 seconds');
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Email beginSend timed out after 30 seconds'),
+      );
+    });
+
+    it('should handle pollUntilDone timeout', async () => {
+      jest.useFakeTimers();
+      const errorSpy = jest.spyOn((service as any).logger, 'error');
+
+      // Create a poller that hangs indefinitely
+      const hangingPoller = {
+        pollUntilDone: jest.fn().mockImplementation(() => new Promise(() => {})),
+      };
+      mockEmailClient.beginSend = jest.fn().mockResolvedValue(hangingPoller);
+
+      const sendPromise = service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test',
+        body: 'Test Body',
+      });
+
+      // Create a promise to catch the rejection when we advance timers
+      const errorPromise = sendPromise.catch((error) => error);
+
+      // Fast-forward past the 30-second timeout
+      await jest.advanceTimersByTimeAsync(30001);
+
+      const error = await errorPromise;
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toBe('Email pollUntilDone timed out after 30 seconds');
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Email pollUntilDone timed out after 30 seconds'),
+      );
+
+      jest.useRealTimers();
+    });
+  });
+});
