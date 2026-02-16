@@ -14,7 +14,7 @@ export class UsersService {
     private readonly auditService: AuditService,
   ) {}
 
-  async create(dto: CreateUserDto, actorId: string): Promise<User> {
+  async create(dto: CreateUserDto, actorId: string | null): Promise<User> {
     const existing = await this.userRepository.findOne({ where: { email: dto.email } });
     if (existing) {
       throw new ConflictException('Email already exists');
@@ -34,7 +34,7 @@ export class UsersService {
       action: 'CREATE',
       entityType: 'user',
       entityId: saved.id,
-      actorId,
+      actorId: actorId ?? saved.id,
       newValue: { ...saved, passwordHash: '[REDACTED]' },
     });
 

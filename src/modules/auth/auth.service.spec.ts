@@ -545,7 +545,7 @@ describe('AuthService', () => {
           firstName: 'John',
           lastName: 'Doe',
         }),
-        'entra-id',
+        null,
       );
       expect(auditService.log).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'LOGIN_ENTRA_ID' }),
@@ -599,7 +599,7 @@ describe('AuthService', () => {
           firstName: 'noname_user',
           lastName: '',
         }),
-        'entra-id',
+        null,
       );
     });
 

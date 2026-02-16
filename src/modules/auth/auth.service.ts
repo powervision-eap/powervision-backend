@@ -71,7 +71,7 @@ export class AuthService {
       throw new ConflictException('Email already exists');
     }
 
-    const user = await this.usersService.create({ ...dto, role: 'hr_poc' }, 'system');
+    const user = await this.usersService.create({ ...dto, role: 'hr_poc' }, null);
 
     return this.issueTokens(user);
   }
@@ -346,7 +346,7 @@ export class AuthService {
           lastName: nameParts.slice(1).join(' ') || '',
           role: 'consultant', // default, admin assigns proper role
         },
-        'entra-id',
+        null,
       );
     }
 
