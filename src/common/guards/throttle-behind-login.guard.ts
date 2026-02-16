@@ -7,8 +7,9 @@ import { ThrottlerGuard } from '@nestjs/throttler';
  */
 @Injectable()
 export class ThrottleBehindLoginGuard extends ThrottlerGuard {
-  protected getTracker(req: Record<string, any>): Promise<string> {
-    // Use user ID if authenticated, otherwise use IP
-    return Promise.resolve(req.user?.sub || req.ip);
+  protected getTracker(req: Record<string, unknown>): Promise<string> {
+    const user = req.user as { sub?: string } | undefined;
+    const ip = req.ip as string | undefined;
+    return Promise.resolve(user?.sub || ip || 'unknown');
   }
 }

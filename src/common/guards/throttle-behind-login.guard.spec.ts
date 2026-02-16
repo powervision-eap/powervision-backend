@@ -63,7 +63,7 @@ describe('ThrottleBehindLoginGuard', () => {
 
       const tracker = await guard['getTracker'](req);
 
-      expect(tracker).toBeUndefined();
+      expect(tracker).toBe('unknown');
     });
 
     it('should prefer user sub over IP when both are present', async () => {

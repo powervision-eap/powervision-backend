@@ -9,7 +9,7 @@ import { PaginatedResponseDto } from '@/common/dto';
  * @Get('users')
  * findAll() { ... }
  */
-export const ApiPaginated = <TModel extends Type<any>>(model: TModel) => {
+export const ApiPaginated = <TModel extends Type<unknown>>(model: TModel) => {
   return applyDecorators(
     ApiExtraModels(PaginatedResponseDto, model),
     ApiOkResponse({
