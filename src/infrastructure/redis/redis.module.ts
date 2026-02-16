@@ -1,33 +1,60 @@
-import { Module, Global, Logger } from '@nestjs/common';
+import { Module, Global, Logger, DynamicModule } from '@nestjs/common';
 import { CacheModule } from '@nestjs/cache-manager';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { getQueueToken } from '@nestjs/bullmq';
 import { redisStore } from 'cache-manager-ioredis-yet';
+
+/** All BullMQ queue names used across the app */
+const QUEUE_NAMES = ['email', 'notification', 'import', 'report', 'scheduled'];
+
+/** Whether Redis is available (checked once at module load time) */
+export const REDIS_ENABLED = !!process.env.REDIS_HOST;
+
+/** No-op Queue stub for when Redis is disabled */
+function createNullQueue(name: string) {
+  const logger = new Logger(`NullQueue:${name}`);
+  const noop = () => {
+    logger.warn(`Queue "${name}" unavailable (Redis disabled)`);
+  };
+  return {
+    name,
+    add: () => Promise.resolve(noop()),
+    addBulk: () => Promise.resolve([]),
+    getJobCounts: () => Promise.resolve({}),
+    upsertJobScheduler: () => Promise.resolve({}),
+    getRepeatableJobs: () => Promise.resolve([]),
+    removeRepeatableByKey: () => Promise.resolve(),
+    obliterate: () => Promise.resolve(),
+    close: () => Promise.resolve(),
+    on: () => ({}),
+  };
+}
 
 /**
  * Redis module - Global cache + BullMQ connection
  * Single Responsibility: Provides Redis connectivity for caching and job queues
  *
- * When REDIS_HOST is not set, falls back to in-memory cache (no BullMQ queues).
+ * When REDIS_HOST is not set, falls back to in-memory cache and provides
+ * no-op Queue stubs so @InjectQueue() still resolves (but jobs are dropped).
  * Uses Azure Cache for Redis in production (port 6380 with TLS).
  */
 @Global()
-@Module({
-  imports: [
-    // Cache store — Redis when available, in-memory fallback
-    CacheModule.registerAsync({
+@Module({})
+export class RedisModule {
+  static forRoot(): DynamicModule {
+    const logger = new Logger('RedisModule');
+
+    const cacheModule = CacheModule.registerAsync({
       isGlobal: true,
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: async (configService: ConfigService) => {
-        const enabled = configService.get<boolean>('redis.enabled');
         const host = configService.get<string>('redis.host');
         const port = configService.get<number>('redis.port');
 
-        if (!enabled || !host) {
-          new Logger('RedisModule').warn(
-            'REDIS_HOST not set — using in-memory cache (no BullMQ queues)',
-          );
+        if (!REDIS_ENABLED || !host) {
+          logger.warn('REDIS_HOST not set — using in-memory cache');
           return { ttl: 5 * 60 * 1000 };
         }
 
@@ -51,46 +78,48 @@ import { redisStore } from 'cache-manager-ioredis-yet';
           ttl: 5 * 60 * 1000,
         };
       },
-    }),
+    });
 
-    // BullMQ connection — only when Redis is available
-    BullModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const enabled = configService.get<boolean>('redis.enabled');
-        const host = configService.get<string>('redis.host');
-        const port = configService.get<number>('redis.port');
+    if (REDIS_ENABLED) {
+      return {
+        module: RedisModule,
+        global: true,
+        imports: [
+          cacheModule,
+          BullModule.forRootAsync({
+            imports: [ConfigModule],
+            inject: [ConfigService],
+            useFactory: (configService: ConfigService) => ({
+              connection: {
+                host: configService.get<string>('redis.host'),
+                port: configService.get<number>('redis.port'),
+                password: configService.get<string>('redis.password'),
+                tls: configService.get<boolean>('redis.tls')
+                  ? { rejectUnauthorized: configService.get<string>('app.nodeEnv') === 'production' }
+                  : undefined,
+                maxRetriesPerRequest: null,
+                enableReadyCheck: false,
+              },
+            }),
+          }),
+        ],
+        exports: [CacheModule, BullModule],
+      };
+    }
 
-        if (!enabled || !host) {
-          // Return a dummy connection that won't be used
-          // BullMQ queues will fail silently without Redis
-          return {
-            connection: {
-              host: 'localhost',
-              port: 6379,
-              maxRetriesPerRequest: 0,
-              retryStrategy: () => null,
-              lazyConnect: true,
-            },
-          };
-        }
+    // Redis disabled — provide null queue stubs for DI resolution
+    logger.warn('BullMQ disabled — background queues will drop jobs silently');
+    const nullProviders = QUEUE_NAMES.map((name) => ({
+      provide: getQueueToken(name),
+      useValue: createNullQueue(name),
+    }));
 
-        return {
-          connection: {
-            host,
-            port,
-            password: configService.get<string>('redis.password'),
-            tls: configService.get<boolean>('redis.tls')
-              ? { rejectUnauthorized: configService.get<string>('app.nodeEnv') === 'production' }
-              : undefined,
-            maxRetriesPerRequest: null,
-            enableReadyCheck: false,
-          },
-        };
-      },
-    }),
-  ],
-  exports: [CacheModule, BullModule],
-})
-export class RedisModule {}
+    return {
+      module: RedisModule,
+      global: true,
+      imports: [cacheModule],
+      providers: nullProviders,
+      exports: [CacheModule, ...nullProviders.map((p) => p.provide)],
+    };
+  }
+}

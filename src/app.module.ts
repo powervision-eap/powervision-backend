@@ -74,7 +74,7 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
     DatabaseModule,
 
     // Redis + Queues
-    RedisModule,
+    RedisModule.forRoot(),
     QueueModule,
 
     // Feature modules

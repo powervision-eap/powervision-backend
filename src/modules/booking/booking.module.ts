@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { BullModule } from '@nestjs/bullmq';
 import {
   Session,
   Case,
@@ -27,7 +26,6 @@ import { AuditModule } from '../audit/audit.module';
       ProgramScope,
       Employee,
     ]),
-    BullModule.registerQueue({ name: 'notification' }),
     AuditModule,
   ],
   controllers: [BookingController],

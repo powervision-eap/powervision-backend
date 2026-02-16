@@ -2,6 +2,7 @@ import { Module, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule, InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { REDIS_ENABLED } from '../redis/redis.module';
 import { EmailProcessor } from './processors/email.processor';
 import { NotificationProcessor } from './processors/notification.processor';
 import { ImportProcessor } from './processors/import.processor';
@@ -29,165 +30,84 @@ import {
   ImportJob,
 } from '@/database/entities';
 
+const ENTITIES = [
+  UserSession, Otp, PasswordResetToken, AuditLog, User, Session,
+  PushNotificationToken, Case, Account, Employee, HotlineLog, ImportJob,
+];
+
+const BULL_QUEUES = [
+  { name: 'email', defaultJobOptions: { attempts: 3, backoff: { type: 'exponential' as const, delay: 2000 }, removeOnComplete: 100, removeOnFail: 500 } },
+  { name: 'notification', defaultJobOptions: { attempts: 3, backoff: { type: 'exponential' as const, delay: 1000 }, removeOnComplete: 100, removeOnFail: 500 } },
+  { name: 'import', defaultJobOptions: { attempts: 1, removeOnComplete: 50, removeOnFail: 100 } },
+  { name: 'report', defaultJobOptions: { attempts: 2, backoff: { type: 'exponential' as const, delay: 5000 }, removeOnComplete: 50, removeOnFail: 100 } },
+  { name: 'scheduled', defaultJobOptions: { attempts: 2, backoff: { type: 'fixed' as const, delay: 10000 }, removeOnComplete: 10, removeOnFail: 50 } },
+];
+
 /**
- * Queue module - BullMQ job queues backed by Azure Redis
+ * Queue module - BullMQ job queues backed by Redis
  * Single Responsibility: Manages all background job queues and scheduled tasks
  *
- * Queues:
- * - email: Send emails via Azure Communication Services
- * - notification: Push notifications via Azure Notification Hubs
- * - import: Bulk CSV/XLSX employee imports
- * - report: PDF/Excel report generation
- * - scheduled: Repeatable tasks (session timeout, token cleanup, etc.)
+ * When Redis is disabled (no REDIS_HOST), processors are not registered
+ * and queues use null stubs provided by RedisModule.
  */
 @Module({
   imports: [
-    // Entities needed by processors
-    TypeOrmModule.forFeature([
-      // ScheduledProcessor entities
-      UserSession,
-      Otp,
-      PasswordResetToken,
-      AuditLog,
-      User,
-      Session,
-      PushNotificationToken,
-      // ReportProcessor entities
-      Case,
-      Account,
-      Employee,
-      HotlineLog,
-      // ImportProcessor entities
-      ImportJob,
-    ]),
-    BullModule.registerQueue(
-      {
-        name: 'email',
-        defaultJobOptions: {
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 2000 },
-          removeOnComplete: 100,
-          removeOnFail: 500,
-        },
-      },
-      {
-        name: 'notification',
-        defaultJobOptions: {
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 1000 },
-          removeOnComplete: 100,
-          removeOnFail: 500,
-        },
-      },
-      {
-        name: 'import',
-        defaultJobOptions: {
-          attempts: 1,
-          removeOnComplete: 50,
-          removeOnFail: 100,
-        },
-      },
-      {
-        name: 'report',
-        defaultJobOptions: {
-          attempts: 2,
-          backoff: { type: 'exponential', delay: 5000 },
-          removeOnComplete: 50,
-          removeOnFail: 100,
-        },
-      },
-      {
-        name: 'scheduled',
-        defaultJobOptions: {
-          attempts: 2,
-          backoff: { type: 'fixed', delay: 10000 },
-          removeOnComplete: 10,
-          removeOnFail: 50,
-        },
-      },
-    ),
-    // Azure service modules needed by processors
+    TypeOrmModule.forFeature(ENTITIES),
+    // Only register BullMQ queues when Redis is available
+    ...(REDIS_ENABLED ? [BullModule.registerQueue(...BULL_QUEUES)] : []),
     AzureBlobModule,
     AzureEmailModule,
     AzureNotificationHubsModule,
   ],
+  // Only register processors when Redis is available (they create Workers that need Redis)
   providers: [
-    EmailProcessor,
-    NotificationProcessor,
-    ImportProcessor,
-    ReportProcessor,
-    ScheduledProcessor,
+    ...(REDIS_ENABLED
+      ? [EmailProcessor, NotificationProcessor, ImportProcessor, ReportProcessor, ScheduledProcessor]
+      : []),
     DeadLetterService,
-    // Report generators used by ReportProcessor
     CsvReportGenerator,
     ExcelReportGenerator,
     PdfReportGenerator,
   ],
-  exports: [BullModule, DeadLetterService],
+  exports: [...(REDIS_ENABLED ? [BullModule] : []), DeadLetterService],
 })
 export class QueueModule implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(QueueModule.name);
 
   constructor(@InjectQueue('scheduled') private readonly scheduledQueue: Queue) {}
 
-  /**
-   * Register repeatable jobs on startup.
-   * BullMQ ensures only ONE worker processes each repeatable job across all AKS pods.
-   */
   async onModuleInit() {
+    if (!REDIS_ENABLED) {
+      this.logger.warn('Redis disabled — skipping repeatable job registration');
+      return;
+    }
     try {
       await this.registerRepeatableJobs();
     } catch (error) {
-      // Log error but don't crash the app - repeatable jobs can be registered on next pod restart
       const err = error instanceof Error ? error : new Error(String(error));
       this.logger.error(`Failed to register repeatable jobs: ${err.message}`, err.stack);
     }
   }
 
-  /**
-   * Graceful shutdown for AKS rolling deployments.
-   * BullMQ workers are managed by @nestjs/bullmq and closed automatically
-   * when the module is destroyed. This gives visibility during pod termination.
-   */
   onModuleDestroy() {
-    this.logger.log('Queue module shutting down, waiting for active jobs to complete...');
+    if (REDIS_ENABLED) {
+      this.logger.log('Queue module shutting down, waiting for active jobs to complete...');
+    }
   }
 
   private async registerRepeatableJobs() {
     const repeatableJobs = [
-      {
-        name: 'session-timeout-check',
-        pattern: '*/5 * * * *', // Every 5 minutes
-      },
-      {
-        name: 'token-cleanup',
-        pattern: '0 3 * * *', // Daily at 03:00 UTC
-      },
-      {
-        name: 'audit-retention',
-        pattern: '0 2 * * *', // Daily at 02:00 UTC
-      },
-      {
-        name: 'account-anonymization',
-        pattern: '0 4 * * *', // Daily at 04:00 UTC
-      },
-      {
-        name: 'appointment-reminder-24h',
-        pattern: '0 * * * *', // Every hour
-      },
-      {
-        name: 'appointment-reminder-1h',
-        pattern: '*/15 * * * *', // Every 15 minutes
-      },
+      { name: 'session-timeout-check', pattern: '*/5 * * * *' },
+      { name: 'token-cleanup', pattern: '0 3 * * *' },
+      { name: 'audit-retention', pattern: '0 2 * * *' },
+      { name: 'account-anonymization', pattern: '0 4 * * *' },
+      { name: 'appointment-reminder-24h', pattern: '0 * * * *' },
+      { name: 'appointment-reminder-1h', pattern: '*/15 * * * *' },
     ];
 
-    // Get current job names from config
     const currentJobNames = new Set(repeatableJobs.map((j) => j.name));
-
-    // Get existing repeatable jobs from Redis
     const existingJobs = await this.scheduledQueue.getRepeatableJobs();
 
-    // Remove orphaned jobs (no longer in current config)
     for (const existing of existingJobs) {
       if (!currentJobNames.has(existing.name ?? '')) {
         await this.scheduledQueue.removeRepeatableByKey(existing.key);
@@ -195,7 +115,6 @@ export class QueueModule implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    // Register current jobs
     for (const job of repeatableJobs) {
       await this.scheduledQueue.upsertJobScheduler(
         job.name,

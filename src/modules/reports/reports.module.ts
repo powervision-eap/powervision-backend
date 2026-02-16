@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { BullModule } from '@nestjs/bullmq';
 import { ReportsService } from './reports.service';
 import { ReportsController } from './reports.controller';
 import {
@@ -24,7 +23,6 @@ import {
       HotlineLog,
       CriticalCase,
     ]),
-    BullModule.registerQueue({ name: 'report' }),
   ],
   controllers: [ReportsController],
   providers: [ReportsService],
