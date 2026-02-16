@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
+import { plainToInstance } from 'class-transformer';
 import { AssessmentsService } from './assessments.service';
 import {
   AssessmentTemplate,
@@ -10,6 +11,25 @@ import {
 } from '@/database/entities';
 import { AuditService } from '@/modules/audit/audit.service';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
+import { SaveProgressDto } from './dto/save-progress.dto';
+
+describe('SaveProgressDto', () => {
+  it('should transform plain answers to AnswerDto instances via @Type decorator', () => {
+    const plain = {
+      answers: [
+        { questionId: 1, value: 2 },
+        { questionId: 2, value: 3 },
+      ],
+    };
+
+    const instance = plainToInstance(SaveProgressDto, plain);
+
+    expect(instance).toBeInstanceOf(SaveProgressDto);
+    expect(instance.answers).toHaveLength(2);
+    expect(instance.answers[0].questionId).toBe(1);
+    expect(instance.answers[0].value).toBe(2);
+  });
+});
 
 describe('AssessmentsService', () => {
   let service: AssessmentsService;

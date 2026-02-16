@@ -648,6 +648,30 @@ describe('BookingService', () => {
 
       await expect(service.getSessionById('session-1', 'emp-1')).rejects.toThrow(NotFoundException);
     });
+
+    it('should return null provider when session has no provider', async () => {
+      const session = {
+        id: 'session-1',
+        sessionNumber: 1,
+        scheduledAt: new Date('2025-06-16T10:00:00Z'),
+        completedAt: null,
+        duration: null,
+        status: 'scheduled',
+        sessionType: 'face_to_face',
+        attendance: null,
+        followUpRequired: false,
+        followUpNotes: null,
+        cancellationReason: null,
+        cancelledBy: null,
+        provider: null,
+        case: createCase({ id: 'case-1', employeeId: 'emp-1', caseNumber: 'CASE-001' }),
+      };
+      sessionRepo.findOne.mockResolvedValue(session);
+
+      const result = await service.getSessionById('session-1', 'emp-1');
+
+      expect(result.provider).toBeNull();
+    });
   });
 
   describe('recordConsent', () => {

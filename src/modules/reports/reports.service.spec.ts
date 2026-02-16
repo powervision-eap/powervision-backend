@@ -566,6 +566,44 @@ describe('ReportsService', () => {
 
       expect(result).toEqual([]);
     });
+
+    it('should default employeeCount and caseCount to 0 when account has no matching entries', async () => {
+      const mockAccounts = [createAccount({ id: 'account-orphan', name: 'Orphan Corp' })];
+
+      const mockQueryBuilder = (data: any[]) => ({
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        andWhereInIds: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        leftJoin: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue(data),
+        getMany: jest.fn().mockResolvedValue([]),
+        getOne: jest.fn().mockResolvedValue(null),
+        getCount: jest.fn().mockResolvedValue(0),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+        getRawOne: jest.fn().mockResolvedValue(null),
+      });
+
+      accountRepository.find.mockResolvedValue(mockAccounts);
+      // Return empty arrays — no employees or cases for this account
+      employeeRepository.createQueryBuilder.mockReturnValue(mockQueryBuilder([]));
+      caseRepository.createQueryBuilder.mockReturnValue(mockQueryBuilder([]));
+      contractRepository.createQueryBuilder.mockReturnValue(mockQueryBuilder([]));
+
+      const result = await service.getAccountsListing();
+
+      expect(result).toHaveLength(1);
+      expect(result[0].employeeCount).toBe(0);
+      expect(result[0].caseCount).toBe(0);
+      expect(result[0].activeContract).toBeNull();
+    });
   });
 
   describe('getHrDashboard', () => {

@@ -131,6 +131,7 @@
       "!**/data-source.ts",
       "!**/database/seeds/**",
       "!**/database/entities/**",
+      "!**/database/migrations/**",
       "!**/config/*.config.ts",
       "!**/dto/index.ts",
       "!**/index.ts",

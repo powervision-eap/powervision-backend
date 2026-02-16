@@ -30,10 +30,7 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
         lastName: 'Doe',
       };
 
-      const response = await request(server)
-        .post('/auth/register')
-        .send(registerDto)
-        .expect(201);
+      const response = await request(server).post('/auth/register').send(registerDto).expect(201);
 
       expect(response.body).toHaveProperty('id');
       expect(response.body).toHaveProperty('email', 'newuser@test.com');
@@ -49,10 +46,7 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
         lastName: 'Doe',
       };
 
-      const response = await request(server)
-        .post('/auth/register')
-        .send(registerDto)
-        .expect(400);
+      const response = await request(server).post('/auth/register').send(registerDto).expect(400);
 
       expect(response.body).toHaveProperty('error');
       expect(response.body).toHaveProperty('statusCode', 400);
@@ -66,10 +60,7 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
         lastName: 'Doe',
       };
 
-      const response = await request(server)
-        .post('/auth/register')
-        .send(registerDto)
-        .expect(400);
+      const response = await request(server).post('/auth/register').send(registerDto).expect(400);
 
       expect(response.body).toHaveProperty('error');
     });
@@ -83,16 +74,10 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
       };
 
       // First registration
-      await request(server)
-        .post('/auth/register')
-        .send(registerDto)
-        .expect(201);
+      await request(server).post('/auth/register').send(registerDto).expect(201);
 
       // Duplicate registration
-      const response = await request(server)
-        .post('/auth/register')
-        .send(registerDto)
-        .expect(400);
+      const response = await request(server).post('/auth/register').send(registerDto).expect(400);
 
       expect(response.body).toHaveProperty('error');
     });
@@ -252,10 +237,7 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
     });
 
     it('should reject refresh with missing refresh token', async () => {
-      const response = await request(server)
-        .post('/auth/refresh')
-        .send({})
-        .expect(400);
+      const response = await request(server).post('/auth/refresh').send({}).expect(400);
 
       expect(response.body).toHaveProperty('error');
     });
@@ -314,10 +296,7 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
     });
 
     it('should reject forgot password without email', async () => {
-      const response = await request(server)
-        .post('/auth/forgot-password')
-        .send({})
-        .expect(400);
+      const response = await request(server).post('/auth/forgot-password').send({}).expect(400);
 
       expect(response.body).toHaveProperty('error');
     });
@@ -369,9 +348,7 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
     });
 
     it('should reject profile request without token', async () => {
-      const response = await request(server)
-        .get('/auth/profile')
-        .expect(401);
+      const response = await request(server).get('/auth/profile').expect(401);
 
       expect(response.body).toHaveProperty('error');
     });

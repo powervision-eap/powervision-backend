@@ -229,7 +229,7 @@ describe('Booking E2E (GET /mobile/booking/available-slots, POST /mobile/booking
           request(server)
             .post('/mobile/booking')
             .set('Authorization', `Bearer ${employeeAccessToken}`)
-            .send(dto)
+            .send(dto),
         );
       }
 
@@ -536,7 +536,7 @@ describe('Booking E2E (GET /mobile/booking/available-slots, POST /mobile/booking
           request(server)
             .post('/mobile/booking')
             .set('Authorization', `Bearer ${employeeAccessToken}`)
-            .send(dto)
+            .send(dto),
         );
       }
 

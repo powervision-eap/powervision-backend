@@ -31,8 +31,18 @@ import {
 } from '@/database/entities';
 
 const ENTITIES = [
-  UserSession, Otp, PasswordResetToken, AuditLog, User, Session,
-  PushNotificationToken, Case, Account, Employee, HotlineLog, ImportJob,
+  UserSession,
+  Otp,
+  PasswordResetToken,
+  AuditLog,
+  User,
+  Session,
+  PushNotificationToken,
+  Case,
+  Account,
+  Employee,
+  HotlineLog,
+  ImportJob,
 ];
 
 /**
@@ -52,7 +62,13 @@ const ENTITIES = [
   // Only register processors when Redis is available (they create Workers that need Redis)
   providers: [
     ...(REDIS_ENABLED
-      ? [EmailProcessor, NotificationProcessor, ImportProcessor, ReportProcessor, ScheduledProcessor]
+      ? [
+          EmailProcessor,
+          NotificationProcessor,
+          ImportProcessor,
+          ReportProcessor,
+          ScheduledProcessor,
+        ]
       : []),
     DeadLetterService,
     CsvReportGenerator,

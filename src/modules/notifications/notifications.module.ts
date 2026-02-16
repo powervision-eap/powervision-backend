@@ -5,9 +5,7 @@ import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([PushNotificationToken, Session]),
-  ],
+  imports: [TypeOrmModule.forFeature([PushNotificationToken, Session])],
   controllers: [NotificationsController],
   providers: [NotificationsService],
   exports: [NotificationsService],

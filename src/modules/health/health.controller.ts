@@ -13,9 +13,7 @@ export class HealthController {
   @Get()
   @HealthCheck()
   check() {
-    return this.health.check([
-      () => this.db.pingCheck('database'),
-    ]);
+    return this.health.check([() => this.db.pingCheck('database')]);
   }
 
   /**
@@ -23,7 +21,7 @@ export class HealthController {
    * Shows that connection pooling is working correctly
    */
   @Get('db/pool')
-  async checkDatabasePool() {
+  checkDatabasePool() {
     const driver = this.dataSource.driver as any;
     const pool = driver.master;
 

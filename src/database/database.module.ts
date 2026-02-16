@@ -45,10 +45,12 @@ import { ALL_ENTITIES } from './entities';
           // ✅ CONNECTION POOLING (Azure Best Practice #1)
           // Reuses connections instead of creating new ones per request
           extra: {
-            max: configService.get<number>('database.pool.max'),                         // Maximum pool size (default: 20)
-            min: configService.get<number>('database.pool.min'),                         // Minimum pool size (default: 5)
+            max: configService.get<number>('database.pool.max'), // Maximum pool size (default: 20)
+            min: configService.get<number>('database.pool.min'), // Minimum pool size (default: 5)
             idleTimeoutMillis: configService.get<number>('database.pool.idleTimeoutMillis'), // Close idle connections after timeout
-            connectionTimeoutMillis: configService.get<number>('database.pool.connectionTimeoutMillis'), // Timeout for acquiring connection
+            connectionTimeoutMillis: configService.get<number>(
+              'database.pool.connectionTimeoutMillis',
+            ), // Timeout for acquiring connection
           },
         };
       },

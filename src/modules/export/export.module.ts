@@ -7,9 +7,7 @@ import { CsvReportGenerator } from '@/modules/reports/generators/csv-report.gene
 import { ExcelReportGenerator } from '@/modules/reports/generators/excel-report.generator';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Employee, Case]),
-  ],
+  imports: [TypeOrmModule.forFeature([Employee, Case])],
   controllers: [ExportController],
   providers: [ExportService, CsvReportGenerator, ExcelReportGenerator],
   exports: [ExportService],

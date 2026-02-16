@@ -11,7 +11,7 @@ import { catchError, mergeMap, retryWhen, scan } from 'rxjs/operators';
 
 /**
  * ✅ RETRY INTERCEPTOR (Azure Best Practice #2)
- * 
+ *
  * Automatically retries failed requests with exponential backoff
  * - Retry on transient errors (5xx, 408, 429)
  * - Exponential backoff: 1s, 2s, 4s

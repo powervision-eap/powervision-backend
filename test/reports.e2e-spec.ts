@@ -68,9 +68,7 @@ describe('Reports E2E (GET /reports/dashboard, /reports/utilization, /reports/ac
     });
 
     it('should reject dashboard request without authentication', async () => {
-      const response = await request(server)
-        .get('/reports/dashboard')
-        .expect(401);
+      const response = await request(server).get('/reports/dashboard').expect(401);
 
       expect(response.body).toHaveProperty('error');
     });
@@ -204,9 +202,7 @@ describe('Reports E2E (GET /reports/dashboard, /reports/utilization, /reports/ac
     });
 
     it('should reject utilization report without authentication', async () => {
-      const response = await request(server)
-        .get('/reports/utilization')
-        .expect(401);
+      const response = await request(server).get('/reports/utilization').expect(401);
 
       expect(response.body).toHaveProperty('error');
     });
@@ -317,9 +313,7 @@ describe('Reports E2E (GET /reports/dashboard, /reports/utilization, /reports/ac
     });
 
     it('should reject accounts listing without authentication', async () => {
-      const response = await request(server)
-        .get('/reports/accounts/listing')
-        .expect(401);
+      const response = await request(server).get('/reports/accounts/listing').expect(401);
 
       expect(response.body).toHaveProperty('error');
     });

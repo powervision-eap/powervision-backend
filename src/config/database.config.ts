@@ -18,9 +18,9 @@ export default registerAs('database', () => ({
 
   // ✅ CONNECTION POOLING CONFIGURATION (Azure Best Practice)
   pool: {
-    max: parseInt(process.env.DB_POOL_MAX || '20', 10),              // Maximum pool size (increased from 10 to 20)
-    min: parseInt(process.env.DB_POOL_MIN || '5', 10),               // Minimum pool size (increased from 0 to 5)
-    idleTimeoutMillis: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '30000', 10),  // Close idle connections after 30s
-    connectionTimeoutMillis: parseInt(process.env.DB_POOL_TIMEOUT || '2000', 10),  // Timeout for acquiring connection
+    max: parseInt(process.env.DB_POOL_MAX || '20', 10), // Maximum pool size (increased from 10 to 20)
+    min: parseInt(process.env.DB_POOL_MIN || '5', 10), // Minimum pool size (increased from 0 to 5)
+    idleTimeoutMillis: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '30000', 10), // Close idle connections after 30s
+    connectionTimeoutMillis: parseInt(process.env.DB_POOL_TIMEOUT || '2000', 10), // Timeout for acquiring connection
   },
 }));

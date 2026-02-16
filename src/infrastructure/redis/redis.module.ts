@@ -7,11 +7,43 @@ import { redisStore } from 'cache-manager-ioredis-yet';
 
 /** All BullMQ queue definitions used across the app */
 const BULL_QUEUES = [
-  { name: 'email', defaultJobOptions: { attempts: 3, backoff: { type: 'exponential' as const, delay: 2000 }, removeOnComplete: 100, removeOnFail: 500 } },
-  { name: 'notification', defaultJobOptions: { attempts: 3, backoff: { type: 'exponential' as const, delay: 1000 }, removeOnComplete: 100, removeOnFail: 500 } },
+  {
+    name: 'email',
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: { type: 'exponential' as const, delay: 2000 },
+      removeOnComplete: 100,
+      removeOnFail: 500,
+    },
+  },
+  {
+    name: 'notification',
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: { type: 'exponential' as const, delay: 1000 },
+      removeOnComplete: 100,
+      removeOnFail: 500,
+    },
+  },
   { name: 'import', defaultJobOptions: { attempts: 1, removeOnComplete: 50, removeOnFail: 100 } },
-  { name: 'report', defaultJobOptions: { attempts: 2, backoff: { type: 'exponential' as const, delay: 5000 }, removeOnComplete: 50, removeOnFail: 100 } },
-  { name: 'scheduled', defaultJobOptions: { attempts: 2, backoff: { type: 'fixed' as const, delay: 10000 }, removeOnComplete: 10, removeOnFail: 50 } },
+  {
+    name: 'report',
+    defaultJobOptions: {
+      attempts: 2,
+      backoff: { type: 'exponential' as const, delay: 5000 },
+      removeOnComplete: 50,
+      removeOnFail: 100,
+    },
+  },
+  {
+    name: 'scheduled',
+    defaultJobOptions: {
+      attempts: 2,
+      backoff: { type: 'fixed' as const, delay: 10000 },
+      removeOnComplete: 10,
+      removeOnFail: 50,
+    },
+  },
 ];
 const QUEUE_NAMES = BULL_QUEUES.map((q) => q.name);
 
@@ -102,7 +134,9 @@ export class RedisModule {
                 port: configService.get<number>('redis.port'),
                 password: configService.get<string>('redis.password'),
                 tls: configService.get<boolean>('redis.tls')
-                  ? { rejectUnauthorized: configService.get<string>('app.nodeEnv') === 'production' }
+                  ? {
+                      rejectUnauthorized: configService.get<string>('app.nodeEnv') === 'production',
+                    }
                   : undefined,
                 maxRetriesPerRequest: null,
                 enableReadyCheck: false,

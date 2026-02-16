@@ -66,7 +66,9 @@ describe('Profile E2E (GET /mobile/profile, PATCH /mobile/profile)', () => {
         expect(['M', 'F', 'Other', null].includes(response.body.gender)).toBe(true);
       }
       if ('civilStatus' in response.body) {
-        expect(['Single', 'Married', 'Widowed', null].includes(response.body.civilStatus)).toBe(true);
+        expect(['Single', 'Married', 'Widowed', null].includes(response.body.civilStatus)).toBe(
+          true,
+        );
       }
     });
 
@@ -91,14 +93,14 @@ describe('Profile E2E (GET /mobile/profile, PATCH /mobile/profile)', () => {
         .expect(200);
 
       if ('avatarUrl' in response.body) {
-        expect(response.body.avatarUrl === null || typeof response.body.avatarUrl === 'string').toBe(true);
+        expect(
+          response.body.avatarUrl === null || typeof response.body.avatarUrl === 'string',
+        ).toBe(true);
       }
     });
 
     it('should reject profile request without authentication', async () => {
-      const response = await request(server)
-        .get('/mobile/profile')
-        .expect(401);
+      const response = await request(server).get('/mobile/profile').expect(401);
 
       expect(response.body).toHaveProperty('error');
     });
@@ -132,7 +134,9 @@ describe('Profile E2E (GET /mobile/profile, PATCH /mobile/profile)', () => {
       expect(response.body).not.toHaveProperty('createdBy');
       expect(response.body).not.toHaveProperty('updatedBy');
       // Password should not be exposed
-      expect(Object.keys(response.body).every((k) => !k.toLowerCase().includes('password'))).toBe(true);
+      expect(Object.keys(response.body).every((k) => !k.toLowerCase().includes('password'))).toBe(
+        true,
+      );
     });
 
     it('should include department and position information', async () => {
@@ -263,10 +267,7 @@ describe('Profile E2E (GET /mobile/profile, PATCH /mobile/profile)', () => {
         firstName: 'Jane',
       };
 
-      const response = await request(server)
-        .patch('/mobile/profile')
-        .send(updateDto)
-        .expect(401);
+      const response = await request(server).patch('/mobile/profile').send(updateDto).expect(401);
 
       expect(response.body).toHaveProperty('error');
     });

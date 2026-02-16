@@ -475,6 +475,150 @@ describe('ChatService', () => {
       );
     });
 
+    it('should place conversations with unread before those without', async () => {
+      // 3 cases to force multiple sort comparisons and hit return -1 and return 1
+      const cases = [
+        createCase({ id: 'case-a', employeeId: 'emp-1', caseNumber: 'CASE-A', status: 'open' }),
+        createCase({ id: 'case-b', employeeId: 'emp-1', caseNumber: 'CASE-B', status: 'open' }),
+        createCase({ id: 'case-c', employeeId: 'emp-1', caseNumber: 'CASE-C', status: 'open' }),
+      ];
+
+      const caseQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(cases),
+      };
+      caseRepository.createQueryBuilder.mockReturnValue(caseQb as any);
+
+      // case-a: no message, case-b: has message, case-c: has message
+      chatMessageRepository.findOne
+        .mockResolvedValueOnce(null) // case-a: no lastMessage
+        .mockResolvedValueOnce({
+          id: 'msg-b',
+          content: 'Message B',
+          contentType: 'text',
+          senderType: 'provider',
+          createdAt: new Date('2026-02-12T10:00:00Z'),
+          isRead: false,
+        })
+        .mockResolvedValueOnce({
+          id: 'msg-c',
+          content: 'Message C',
+          contentType: 'text',
+          senderType: 'provider',
+          createdAt: new Date('2026-02-14T10:00:00Z'),
+          isRead: true,
+        });
+
+      // case-a: 0 unread, case-b: 5 unread, case-c: 0 unread
+      const msgQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getCount: jest
+          .fn()
+          .mockResolvedValueOnce(0) // case-a unread
+          .mockResolvedValueOnce(5) // case-b unread
+          .mockResolvedValueOnce(0), // case-c unread
+      };
+      chatMessageRepository.createQueryBuilder.mockReturnValue(msgQb as any);
+
+      const result = await service.getConversations('emp-1', 'employee');
+
+      expect(result.conversations).toHaveLength(3);
+      // case-b should come first (has unread)
+      expect(result.conversations[0].caseId).toBe('case-b');
+      expect(result.conversations[0].unreadCount).toBe(5);
+      // case-c and case-a should follow sorted by date
+      // case-c has a message from 2026-02-14, case-a has no message (Date(0))
+      expect(result.conversations[1].caseId).toBe('case-c');
+      expect(result.conversations[2].caseId).toBe('case-a');
+    });
+
+    it('should sort by date when both conversations have unread messages', async () => {
+      const cases = [
+        createCase({ id: 'case-1', employeeId: 'emp-1', caseNumber: 'CASE-001', status: 'open' }),
+        createCase({ id: 'case-2', employeeId: 'emp-1', caseNumber: 'CASE-002', status: 'open' }),
+      ];
+
+      const caseQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(cases),
+      };
+      caseRepository.createQueryBuilder.mockReturnValue(caseQb as any);
+
+      // Both conversations have messages
+      chatMessageRepository.findOne
+        .mockResolvedValueOnce({
+          id: 'msg-1',
+          content: 'Older message',
+          contentType: 'text',
+          senderType: 'provider',
+          createdAt: new Date('2026-02-10T10:00:00Z'),
+          isRead: false,
+        })
+        .mockResolvedValueOnce({
+          id: 'msg-2',
+          content: 'Newer message',
+          contentType: 'text',
+          senderType: 'provider',
+          createdAt: new Date('2026-02-14T10:00:00Z'),
+          isRead: false,
+        });
+
+      const msgQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getCount: jest
+          .fn()
+          .mockResolvedValueOnce(3) // case-1 unread
+          .mockResolvedValueOnce(1), // case-2 unread
+      };
+      chatMessageRepository.createQueryBuilder.mockReturnValue(msgQb as any);
+
+      const result = await service.getConversations('emp-1', 'employee');
+
+      expect(result.conversations).toHaveLength(2);
+      // Both have unread, so sort falls through to date comparison
+      // case-2 has newer message, should come first
+      expect(result.conversations[0].caseId).toBe('case-2');
+      expect(result.conversations[1].caseId).toBe('case-1');
+    });
+
+    it('should sort conversations with null lastMessage using new Date(0) fallback', async () => {
+      const cases = [
+        createCase({ id: 'case-1', employeeId: 'emp-1', caseNumber: 'CASE-001', status: 'open' }),
+        createCase({ id: 'case-2', employeeId: 'emp-1', caseNumber: 'CASE-002', status: 'open' }),
+      ];
+
+      const caseQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(cases),
+      };
+      caseRepository.createQueryBuilder.mockReturnValue(caseQb as any);
+
+      // Both conversations have no messages (lastMessage = null)
+      chatMessageRepository.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+
+      const msgQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getCount: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(0),
+      };
+      chatMessageRepository.createQueryBuilder.mockReturnValue(msgQb as any);
+
+      const result = await service.getConversations('emp-1', 'employee');
+
+      expect(result.conversations).toHaveLength(2);
+      // Both have null lastMessage, so the || new Date(0) fallback is exercised
+      expect(result.conversations[0].lastMessage).toBeNull();
+      expect(result.conversations[1].lastMessage).toBeNull();
+    });
+
     it('should use provider_id field for provider sender type', async () => {
       const caseQb = {
         where: jest.fn().mockReturnThis(),

@@ -6,10 +6,7 @@ import { CriticalCase, RiskFactor, SafetyPlan } from '@/database/entities';
 import { AuditModule } from '../audit/audit.module';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([CriticalCase, RiskFactor, SafetyPlan]),
-    AuditModule,
-  ],
+  imports: [TypeOrmModule.forFeature([CriticalCase, RiskFactor, SafetyPlan]), AuditModule],
   controllers: [CriticalCasesController],
   providers: [CriticalCasesService],
   exports: [CriticalCasesService],

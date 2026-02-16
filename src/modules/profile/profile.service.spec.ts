@@ -567,6 +567,26 @@ describe('ProfileService', () => {
       expect(result.notificationPreferences).toEqual({ chatMessages: false });
     });
 
+    it('should update assessmentReminders and generalAnnouncements when provided', async () => {
+      const employee = createEmployee({
+        id: 'emp-1',
+        notificationPreferences: { chatMessages: true },
+      });
+      employeeRepo.findOne.mockResolvedValue(employee);
+      employeeRepo.save.mockResolvedValue(employee);
+
+      const result = await service.updateNotificationPreferences('emp-1', {
+        assessmentReminders: true,
+        generalAnnouncements: false,
+      });
+
+      expect(result.notificationPreferences).toEqual({
+        chatMessages: true,
+        assessmentReminders: true,
+        generalAnnouncements: false,
+      });
+    });
+
     it('should throw NotFoundException if employee not found', async () => {
       employeeRepo.findOne.mockResolvedValue(null);
 
