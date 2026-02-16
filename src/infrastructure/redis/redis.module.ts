@@ -3,7 +3,7 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { getQueueToken } from '@nestjs/bullmq';
-import { redisStore } from 'cache-manager-ioredis-yet';
+import KeyvRedis from '@keyv/redis';
 
 /** All BullMQ queue definitions used across the app */
 const BULL_QUEUES = [
@@ -88,7 +88,7 @@ export class RedisModule {
       isGlobal: true,
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: async (configService: ConfigService) => {
+      useFactory: (configService: ConfigService) => {
         const host = configService.get<string>('redis.host');
         const port = configService.get<number>('redis.port');
 
@@ -97,23 +97,14 @@ export class RedisModule {
           return { ttl: 5 * 60 * 1000 };
         }
 
+        const password = configService.get<string>('redis.password');
+        const useTls = configService.get<boolean>('redis.tls');
+        const protocol = useTls ? 'rediss' : 'redis';
+        const auth = password ? `:${password}@` : '';
+        const url = `${protocol}://${auth}${host}:${port}`;
+
         return {
-          store: await redisStore({
-            host,
-            port,
-            password: configService.get<string>('redis.password'),
-            tls: configService.get<boolean>('redis.tls')
-              ? { rejectUnauthorized: configService.get<string>('app.nodeEnv') === 'production' }
-              : undefined,
-            db: configService.get<number>('redis.db'),
-            retryStrategy: (times: number) => {
-              if (times > 3) {
-                return null;
-              }
-              const delay = Math.min(Math.pow(2, times) * 100, 3000);
-              return delay;
-            },
-          }),
+          stores: [new KeyvRedis(url)],
           ttl: 5 * 60 * 1000,
         };
       },
