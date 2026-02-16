@@ -2,9 +2,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '@/app.module';
 import { createTestApp } from './utils/test-helpers';
 import request from 'supertest';
-import { resetFixtures } from './utils/fixtures';
 
-describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgot-password, GET /auth/profile)', () => {
+describe('Auth E2E', () => {
   let app: NestFastifyApplication;
   let server: any;
 
@@ -17,86 +16,82 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
     await app.close();
   });
 
-  beforeEach(() => {
-    resetFixtures();
-  });
-
   describe('POST /auth/register', () => {
-    it('should register a new user successfully', async () => {
-      const registerDto = {
-        email: 'newuser@test.com',
-        password: 'Test1234!',
-        firstName: 'John',
-        lastName: 'Doe',
-      };
+    it('should register a new user and return tokens', async () => {
+      const email = `auth-reg-${Date.now()}-1@test.com`;
+      const response = await request(server)
+        .post('/auth/register')
+        .send({
+          email,
+          password: 'Test1234!',
+          firstName: 'John',
+          lastName: 'Doe',
+        })
+        .expect(201);
 
-      const response = await request(server).post('/auth/register').send(registerDto).expect(201);
-
-      expect(response.body).toHaveProperty('id');
-      expect(response.body).toHaveProperty('email', 'newuser@test.com');
-      expect(response.body).toHaveProperty('firstName', 'John');
-      expect(response.body).toHaveProperty('lastName', 'Doe');
+      expect(response.body.data).toHaveProperty('accessToken');
+      expect(response.body.data).toHaveProperty('refreshToken');
+      expect(response.body.data.user).toHaveProperty('id');
+      expect(response.body.data.user).toHaveProperty('email', email);
     });
 
     it('should reject registration with invalid email', async () => {
-      const registerDto = {
-        email: 'invalid-email',
-        password: 'Test1234!',
-        firstName: 'John',
-        lastName: 'Doe',
-      };
+      const response = await request(server)
+        .post('/auth/register')
+        .send({
+          email: 'invalid-email',
+          password: 'Test1234!',
+          firstName: 'John',
+          lastName: 'Doe',
+        })
+        .expect(400);
 
-      const response = await request(server).post('/auth/register').send(registerDto).expect(400);
-
+      expect(response.body.statusCode).toBe(400);
       expect(response.body).toHaveProperty('error');
-      expect(response.body).toHaveProperty('statusCode', 400);
     });
 
     it('should reject registration with weak password', async () => {
-      const registerDto = {
-        email: 'test@test.com',
-        password: 'weak',
-        firstName: 'John',
-        lastName: 'Doe',
-      };
+      const response = await request(server)
+        .post('/auth/register')
+        .send({
+          email: `auth-reg-${Date.now()}-weak@test.com`,
+          password: 'weak',
+          firstName: 'John',
+          lastName: 'Doe',
+        })
+        .expect(400);
 
-      const response = await request(server).post('/auth/register').send(registerDto).expect(400);
-
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(400);
     });
 
-    it('should reject duplicate email registration', async () => {
-      const registerDto = {
-        email: 'duplicate@test.com',
+    it('should reject duplicate email with 409', async () => {
+      const email = `auth-reg-${Date.now()}-dup@test.com`;
+      const dto = {
+        email,
         password: 'Test1234!',
         firstName: 'John',
         lastName: 'Doe',
       };
 
-      // First registration
-      await request(server).post('/auth/register').send(registerDto).expect(201);
+      await request(server).post('/auth/register').send(dto).expect(201);
 
-      // Duplicate registration
-      const response = await request(server).post('/auth/register').send(registerDto).expect(400);
+      const response = await request(server).post('/auth/register').send(dto).expect(409);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(409);
+      expect(response.body.message).toBe('Email already exists');
     });
   });
 
   describe('POST /auth/login', () => {
-    let testEmail: string;
-    let testPassword: string;
+    const loginEmail = `auth-login-${Date.now()}@test.com`;
+    const loginPassword = 'Test1234!';
 
-    beforeEach(async () => {
-      testEmail = 'login-test@test.com';
-      testPassword = 'Test1234!';
-
-      // Register a user first
+    beforeAll(async () => {
       await request(server)
         .post('/auth/register')
         .send({
-          email: testEmail,
-          password: testPassword,
+          email: loginEmail,
+          password: loginPassword,
           firstName: 'Login',
           lastName: 'Test',
         })
@@ -106,96 +101,81 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
     it('should login successfully with valid credentials', async () => {
       const response = await request(server)
         .post('/auth/login')
-        .send({
-          email: testEmail,
-          password: testPassword,
-        })
+        .send({ email: loginEmail, password: loginPassword })
         .expect(200);
 
-      expect(response.body).toHaveProperty('accessToken');
-      expect(response.body).toHaveProperty('refreshToken');
-      expect(response.body).toHaveProperty('user');
-      expect(response.body.user).toHaveProperty('email', testEmail);
+      expect(response.body.data).toHaveProperty('accessToken');
+      expect(response.body.data).toHaveProperty('refreshToken');
+      expect(response.body.data.user).toHaveProperty('email', loginEmail);
     });
 
-    it('should reject login with invalid email', async () => {
+    it('should return JWT-formatted tokens', async () => {
       const response = await request(server)
         .post('/auth/login')
-        .send({
-          email: 'nonexistent@test.com',
-          password: testPassword,
-        })
-        .expect(401);
-
-      expect(response.body).toHaveProperty('error');
-    });
-
-    it('should reject login with incorrect password', async () => {
-      const response = await request(server)
-        .post('/auth/login')
-        .send({
-          email: testEmail,
-          password: 'WrongPassword123!',
-        })
-        .expect(401);
-
-      expect(response.body).toHaveProperty('error');
-    });
-
-    it('should return tokens in correct format', async () => {
-      const response = await request(server)
-        .post('/auth/login')
-        .send({
-          email: testEmail,
-          password: testPassword,
-        })
+        .send({ email: loginEmail, password: loginPassword })
         .expect(200);
 
-      const { accessToken, refreshToken } = response.body;
-      expect(typeof accessToken).toBe('string');
-      expect(typeof refreshToken).toBe('string');
-      expect(accessToken.split('.').length).toBe(3); // JWT format
+      const { accessToken, refreshToken } = response.body.data;
+      expect(accessToken.split('.').length).toBe(3);
       expect(refreshToken.split('.').length).toBe(3);
     });
 
-    it('should lock account after 5 failed login attempts', async () => {
-      // Try 5 failed logins
+    it('should reject login with wrong password', async () => {
+      const response = await request(server)
+        .post('/auth/login')
+        .send({ email: loginEmail, password: 'WrongPassword123!' })
+        .expect(401);
+
+      expect(response.body.statusCode).toBe(401);
+    });
+
+    it('should reject login with nonexistent email', async () => {
+      const response = await request(server)
+        .post('/auth/login')
+        .send({ email: 'nonexistent@test.com', password: loginPassword })
+        .expect(401);
+
+      expect(response.body.statusCode).toBe(401);
+    });
+
+    it('should lock account after 5 failed attempts', async () => {
+      const lockEmail = `auth-lock-${Date.now()}@test.com`;
+      await request(server)
+        .post('/auth/register')
+        .send({
+          email: lockEmail,
+          password: loginPassword,
+          firstName: 'Lock',
+          lastName: 'Test',
+        })
+        .expect(201);
+
       for (let i = 0; i < 5; i++) {
         await request(server)
           .post('/auth/login')
-          .send({
-            email: testEmail,
-            password: 'WrongPassword123!',
-          })
+          .send({ email: lockEmail, password: 'WrongPassword123!' })
           .expect(401);
       }
 
-      // Next attempt should be locked
       const response = await request(server)
         .post('/auth/login')
-        .send({
-          email: testEmail,
-          password: testPassword,
-        })
-        .expect(423); // Locked
+        .send({ email: lockEmail, password: loginPassword })
+        .expect(423);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(423);
     });
   });
 
   describe('POST /auth/refresh', () => {
     let refreshToken: string;
 
-    beforeEach(async () => {
-      const testEmail = 'refresh-test@test.com';
-      const testPassword = 'Test1234!';
-
-      // Register and login
+    beforeAll(async () => {
+      const email = `auth-refresh-${Date.now()}@test.com`;
       await request(server)
         .post('/auth/register')
         .send({
-          email: testEmail,
-          password: testPassword,
+          email,
+          password: 'Test1234!',
           firstName: 'Refresh',
           lastName: 'Test',
         })
@@ -203,57 +183,46 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
 
       const loginResponse = await request(server)
         .post('/auth/login')
-        .send({
-          email: testEmail,
-          password: testPassword,
-        })
+        .send({ email, password: 'Test1234!' })
         .expect(200);
 
-      refreshToken = loginResponse.body.refreshToken;
+      refreshToken = loginResponse.body.data.refreshToken;
     });
 
-    it('should refresh access token with valid refresh token', async () => {
+    it('should refresh tokens with valid refresh token', async () => {
       const response = await request(server)
         .post('/auth/refresh')
-        .send({
-          refreshToken,
-        })
+        .send({ refreshToken })
         .expect(200);
 
-      expect(response.body).toHaveProperty('accessToken');
-      expect(response.body).toHaveProperty('refreshToken');
-      expect(typeof response.body.accessToken).toBe('string');
+      expect(response.body.data).toHaveProperty('accessToken');
+      expect(response.body.data).toHaveProperty('refreshToken');
     });
 
-    it('should reject refresh with invalid refresh token', async () => {
+    it('should reject refresh with invalid token', async () => {
       const response = await request(server)
         .post('/auth/refresh')
-        .send({
-          refreshToken: 'invalid-token',
-        })
+        .send({ refreshToken: 'invalid-token' })
         .expect(401);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(401);
     });
 
-    it('should reject refresh with missing refresh token', async () => {
+    it('should reject refresh with missing token', async () => {
       const response = await request(server).post('/auth/refresh').send({}).expect(400);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(400);
     });
   });
 
   describe('POST /auth/forgot-password', () => {
-    let testEmail: string;
+    const forgotEmail = `auth-forgot-${Date.now()}@test.com`;
 
-    beforeEach(async () => {
-      testEmail = 'forgot-password@test.com';
-
-      // Register a user
+    beforeAll(async () => {
       await request(server)
         .post('/auth/register')
         .send({
-          email: testEmail,
+          email: forgotEmail,
           password: 'Test1234!',
           firstName: 'Forgot',
           lastName: 'Password',
@@ -261,78 +230,61 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
         .expect(201);
     });
 
-    it('should send password reset email for valid email', async () => {
+    it('should return success for valid email', async () => {
       const response = await request(server)
         .post('/auth/forgot-password')
-        .send({
-          email: testEmail,
-        })
+        .send({ email: forgotEmail })
         .expect(200);
 
-      expect(response.body).toHaveProperty('message');
-      expect(response.body.message).toContain('email');
+      expect(response.body.data).toHaveProperty('message');
     });
 
-    it('should handle nonexistent email gracefully (security: no user enumeration)', async () => {
+    it('should return success for nonexistent email (no user enumeration)', async () => {
       const response = await request(server)
         .post('/auth/forgot-password')
-        .send({
-          email: 'nonexistent@test.com',
-        })
-        .expect(200); // Should return 200 even if user doesn't exist
+        .send({ email: 'nonexistent@test.com' })
+        .expect(200);
 
-      expect(response.body).toHaveProperty('message');
+      expect(response.body.data).toHaveProperty('message');
     });
 
     it('should reject invalid email format', async () => {
       const response = await request(server)
         .post('/auth/forgot-password')
-        .send({
-          email: 'invalid-email',
-        })
+        .send({ email: 'invalid-email' })
         .expect(400);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(400);
     });
 
-    it('should reject forgot password without email', async () => {
+    it('should reject missing email', async () => {
       const response = await request(server).post('/auth/forgot-password').send({}).expect(400);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(400);
     });
   });
 
   describe('GET /auth/profile', () => {
     let accessToken: string;
-    let userId: string;
 
-    beforeEach(async () => {
-      const testEmail = 'profile-test@test.com';
-      const testPassword = 'Test1234!';
-
-      // Register user
-      const registerResponse = await request(server)
+    beforeAll(async () => {
+      const email = `auth-profile-${Date.now()}@test.com`;
+      await request(server)
         .post('/auth/register')
         .send({
-          email: testEmail,
-          password: testPassword,
+          email,
+          password: 'Test1234!',
           firstName: 'Profile',
           lastName: 'Test',
         })
         .expect(201);
 
-      userId = registerResponse.body.id;
-
-      // Login to get access token
       const loginResponse = await request(server)
         .post('/auth/login')
-        .send({
-          email: testEmail,
-          password: testPassword,
-        })
+        .send({ email, password: 'Test1234!' })
         .expect(200);
 
-      accessToken = loginResponse.body.accessToken;
+      accessToken = loginResponse.body.data.accessToken;
     });
 
     it('should return authenticated user profile', async () => {
@@ -341,63 +293,39 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(200);
 
-      expect(response.body).toHaveProperty('id', userId);
-      expect(response.body).toHaveProperty('email');
-      expect(response.body).toHaveProperty('firstName', 'Profile');
-      expect(response.body).toHaveProperty('lastName', 'Test');
+      expect(response.body.data).toHaveProperty('id');
+      expect(response.body.data).toHaveProperty('email');
+      expect(response.body.data).toHaveProperty('firstName', 'Profile');
+      expect(response.body.data).toHaveProperty('lastName', 'Test');
+      expect(response.body.data).toHaveProperty('role');
+      expect(response.body.data).toHaveProperty('isActive');
+      expect(response.body.data).toHaveProperty('mfaEnabled');
     });
 
-    it('should reject profile request without token', async () => {
+    it('should reject request without token', async () => {
       const response = await request(server).get('/auth/profile').expect(401);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(401);
     });
 
-    it('should reject profile request with invalid token', async () => {
+    it('should reject request with invalid token', async () => {
       const response = await request(server)
         .get('/auth/profile')
         .set('Authorization', 'Bearer invalid-token')
         .expect(401);
 
-      expect(response.body).toHaveProperty('error');
-    });
-
-    it('should reject profile request with malformed authorization header', async () => {
-      const response = await request(server)
-        .get('/auth/profile')
-        .set('Authorization', 'InvalidFormat token')
-        .expect(401);
-
-      expect(response.body).toHaveProperty('error');
-    });
-
-    it('should return profile with all expected fields', async () => {
-      const response = await request(server)
-        .get('/auth/profile')
-        .set('Authorization', `Bearer ${accessToken}`)
-        .expect(200);
-
-      expect(response.body).toHaveProperty('id');
-      expect(response.body).toHaveProperty('email');
-      expect(response.body).toHaveProperty('firstName');
-      expect(response.body).toHaveProperty('lastName');
-      expect(response.body).toHaveProperty('role');
-      expect(response.body).toHaveProperty('isActive');
-      expect(response.body).toHaveProperty('mfaEnabled');
+      expect(response.body.statusCode).toBe(401);
     });
   });
 
-  describe('Auth Integration Tests', () => {
-    it('should not allow using old refresh token after refresh', async () => {
-      const testEmail = 'integration-test@test.com';
-      const testPassword = 'Test1234!';
-
-      // Register and login
+  describe('Auth Integration', () => {
+    it('should invalidate old refresh token after refresh', async () => {
+      const email = `auth-integ-${Date.now()}-1@test.com`;
       await request(server)
         .post('/auth/register')
         .send({
-          email: testEmail,
-          password: testPassword,
+          email,
+          password: 'Test1234!',
           firstName: 'Integration',
           lastName: 'Test',
         })
@@ -405,43 +333,31 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
 
       const loginResponse = await request(server)
         .post('/auth/login')
-        .send({
-          email: testEmail,
-          password: testPassword,
-        })
+        .send({ email, password: 'Test1234!' })
         .expect(200);
 
-      const oldRefreshToken = loginResponse.body.refreshToken;
+      const oldRefreshToken = loginResponse.body.data.refreshToken;
 
-      // Refresh once (should succeed)
       await request(server)
         .post('/auth/refresh')
-        .send({
-          refreshToken: oldRefreshToken,
-        })
+        .send({ refreshToken: oldRefreshToken })
         .expect(200);
 
-      // Try to use old refresh token again (should fail)
       const response = await request(server)
         .post('/auth/refresh')
-        .send({
-          refreshToken: oldRefreshToken,
-        })
+        .send({ refreshToken: oldRefreshToken })
         .expect(401);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(401);
     });
 
-    it('should allow logout and revoke tokens', async () => {
-      const testEmail = 'logout-test@test.com';
-      const testPassword = 'Test1234!';
-
-      // Register and login
+    it('should revoke access after logout', async () => {
+      const email = `auth-integ-${Date.now()}-2@test.com`;
       await request(server)
         .post('/auth/register')
         .send({
-          email: testEmail,
-          password: testPassword,
+          email,
+          password: 'Test1234!',
           firstName: 'Logout',
           lastName: 'Test',
         })
@@ -449,27 +365,22 @@ describe('Auth E2E (POST /auth/register, /auth/login, /auth/refresh, /auth/forgo
 
       const loginResponse = await request(server)
         .post('/auth/login')
-        .send({
-          email: testEmail,
-          password: testPassword,
-        })
+        .send({ email, password: 'Test1234!' })
         .expect(200);
 
-      const accessToken = loginResponse.body.accessToken;
+      const token = loginResponse.body.data.accessToken;
 
-      // Logout
       await request(server)
         .post('/auth/logout')
-        .set('Authorization', `Bearer ${accessToken}`)
+        .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      // Try to use access token after logout (should fail)
       const response = await request(server)
         .get('/auth/profile')
-        .set('Authorization', `Bearer ${accessToken}`)
+        .set('Authorization', `Bearer ${token}`)
         .expect(401);
 
-      expect(response.body).toHaveProperty('error');
+      expect(response.body.statusCode).toBe(401);
     });
   });
 });

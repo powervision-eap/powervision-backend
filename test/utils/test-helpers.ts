@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Type, ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import request from 'supertest';
 
 /**
  * Create a NestJS test module with the given module class.
@@ -97,6 +98,51 @@ export function createMockJwtService() {
     verifyAsync: jest
       .fn()
       .mockResolvedValue({ sub: 'user-uuid', email: 'test@test.com', role: 'admin' }),
+  };
+}
+
+/**
+ * Register a user and return tokens.
+ * Used by E2E tests that need authenticated requests.
+ *
+ * Note: The TransformInterceptor wraps success responses in { data }.
+ * Register returns { data: { accessToken, refreshToken, user: { id, ... } } }.
+ * Login returns { data: { accessToken, refreshToken, user: { id, ... } } }.
+ * The registered user gets role 'hr_poc'.
+ */
+export async function registerAndLogin(
+  server: any,
+  overrides: { email?: string; password?: string; firstName?: string; lastName?: string } = {},
+): Promise<{ accessToken: string; refreshToken: string; userId: string }> {
+  const email = overrides.email || `e2e-${Date.now()}@test.com`;
+  const password = overrides.password || 'Test1234!';
+
+  const registerResponse = await request(server)
+    .post('/auth/register')
+    .send({
+      email,
+      password,
+      firstName: overrides.firstName || 'E2E',
+      lastName: overrides.lastName || 'Test',
+    });
+
+  // Register returns tokens directly (via issueTokens), wrapped in { data }
+  if (registerResponse.status === 201) {
+    const data = registerResponse.body.data;
+    return {
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+      userId: data.user?.id,
+    };
+  }
+
+  // If registration fails (e.g. duplicate), try login
+  const loginResponse = await request(server).post('/auth/login').send({ email, password });
+  const data = loginResponse.body.data;
+  return {
+    accessToken: data.accessToken,
+    refreshToken: data.refreshToken,
+    userId: data.user?.id,
   };
 }
 
