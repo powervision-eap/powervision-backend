@@ -114,6 +114,7 @@ jobs:
     name: Build & Push Image
     needs: [check-version, ci-gate]
     runs-on: ubuntu-latest
+    environment: dev
     steps:
       - uses: actions/checkout@v4
 
