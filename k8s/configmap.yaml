@@ -17,8 +17,9 @@ data:
   DB_POOL_IDLE_TIMEOUT: "30000"
   DB_POOL_TIMEOUT: "2000"
 
-  # Redis: Not deployed on AKS dev. Backend uses in-memory cache fallback.
-  # Set REDIS_HOST to enable Redis (e.g., for production with Azure Cache for Redis).
+  # Redis
+  REDIS_HOST: "redis.powervision.svc.cluster.local"
+  REDIS_PORT: "6379"
 
   # CORS
   ALLOWED_ORIGINS: "http://localhost:3001,https://powervision.com"

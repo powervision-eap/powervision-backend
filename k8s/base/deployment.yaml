@@ -62,6 +62,11 @@ spec:
                 secretKeyRef:
                   name: backend-secrets
                   key: AZURE_STORAGE_CONNECTION_STRING
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: REDIS_PASSWORD
           livenessProbe:
             httpGet:
               path: /health
