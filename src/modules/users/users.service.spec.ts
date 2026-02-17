@@ -69,6 +69,29 @@ describe('UsersService', () => {
       expect(result.id).toBe('new-uuid');
     });
 
+    it('should use saved user ID as actorId when actorId is null (self-registration)', async () => {
+      const dto = {
+        email: 'self@test.com',
+        password: 'Pass@123!',
+        firstName: 'Self',
+        lastName: 'Register',
+        role: 'hr_poc',
+      };
+
+      userRepo.findOne.mockResolvedValue(null);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$hashed');
+      userRepo.save.mockResolvedValue({ id: 'self-uuid', ...dto, passwordHash: '$2b$10$hashed' });
+
+      await service.create(dto as any, null);
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          actorId: 'self-uuid',
+        }),
+      );
+    });
+
     it('should throw ConflictException if email already exists', async () => {
       userRepo.findOne.mockResolvedValue(createUser({ email: 'existing@test.com' }));
 
