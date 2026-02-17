@@ -192,7 +192,7 @@ jobs:
             --query value -o tsv)
           STORAGE_CONN=$(az keyvault secret show \
             --vault-name ${{ env.KEY_VAULT }} \
-            --name azure-storage-connection-string \
+            --name azure-storage-key \
             --query value -o tsv)
 
           kubectl create secret generic backend-secrets \
@@ -309,7 +309,7 @@ jobs:
             --query value -o tsv)
           STORAGE_CONN=$(az keyvault secret show \
             --vault-name ${{ env.KEY_VAULT }} \
-            --name azure-storage-connection-string \
+            --name azure-storage-key \
             --query value -o tsv)
 
           kubectl create secret generic backend-secrets \
@@ -409,7 +409,7 @@ jobs:
             --query value -o tsv)
           STORAGE_CONN=$(az keyvault secret show \
             --vault-name ${{ env.KEY_VAULT }} \
-            --name azure-storage-connection-string \
+            --name azure-storage-key \
             --query value -o tsv)
 
           kubectl create secret generic backend-secrets \
