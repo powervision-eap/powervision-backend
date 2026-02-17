@@ -39,7 +39,7 @@ spec:
               secretProviderClass: "azure-keyvault-secrets"
       containers:
         - name: backend
-          image: pvisionacr.azurecr.io/powervision-backend:latest
+          image: powervisiondevacr.azurecr.io/powervision-backend:latest
           imagePullPolicy: Always
           ports:
             - name: http
