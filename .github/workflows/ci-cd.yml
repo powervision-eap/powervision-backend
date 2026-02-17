@@ -1,10 +1,10 @@
-name: CD Backend
+name: CI/CD
 
 on:
   push:
-    branches:
-      - develop
-      - "release/**"
+    branches: [main, develop, "release/**"]
+  pull_request:
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -13,16 +13,142 @@ permissions:
   actions: read
 
 env:
+  NODE_VERSION: "24"
   ACR_REGISTRY: powervisiondevacr.azurecr.io
   IMAGE_NAME: powervision-backend
   NAMESPACE: powervision
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # 1. Check if package.json version changed (skip deploy if not)
-  # ---------------------------------------------------------------------------
+  # ===========================================================================
+  # CI — Runs on every push and PR
+  # ===========================================================================
+  lint:
+    name: Lint & Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Format check
+        run: npm run format:check
+
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run tests with coverage
+        run: npm run test:cov
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+
+  e2e:
+    name: E2E Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: powervision_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: testpass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: powervision_test
+      DB_USER: postgres
+      DB_PASSWORD: testpass
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      JWT_SECRET: test-jwt-secret-for-ci
+      TYPEORM_SYNCHRONIZE: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run E2E tests
+        run: npm run test:e2e -- --passWithNoTests
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: [lint, test, e2e]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  # ===========================================================================
+  # CD — Only runs on push to develop/release branches (not PRs)
+  # ===========================================================================
   check-version:
     name: Check Version
+    needs: [build]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.current.outputs.version }}
@@ -65,60 +191,12 @@ jobs:
         run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------------
-  # 2. Wait for CI workflow to pass on the same commit
+  # Build Docker image and push to ACR
   # ---------------------------------------------------------------------------
-  ci-gate:
-    name: CI Gate
-    needs: check-version
-    if: needs.check-version.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Wait for CI to pass
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const sha = context.sha;
-            const maxAttempts = 30;   // 30 x 20s = 10 min max wait
-            const delayMs = 20_000;
-
-            for (let i = 0; i < maxAttempts; i++) {
-              const { data: { workflow_runs } } =
-                await github.rest.actions.listWorkflowRunsForRepo({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  head_sha: sha,
-                });
-
-              const ciRun = workflow_runs.find(r => r.name === 'CI');
-
-              if (ciRun) {
-                if (ciRun.status === 'completed') {
-                  if (ciRun.conclusion === 'success') {
-                    core.info(`CI passed (run #${ciRun.run_number})`);
-                    return;
-                  }
-                  core.setFailed(`CI failed: ${ciRun.conclusion} (run #${ciRun.run_number})`);
-                  return;
-                }
-                core.info(`Attempt ${i + 1}/${maxAttempts}: CI in progress (${ciRun.status})...`);
-              } else {
-                core.info(`Attempt ${i + 1}/${maxAttempts}: CI not started yet...`);
-              }
-
-              await new Promise(r => setTimeout(r, delayMs));
-            }
-
-            core.setFailed(
-              'Timed out waiting for CI (10 min). ' +
-              'Ensure CI workflow triggers on release/** branches.'
-            );
-
-  # ---------------------------------------------------------------------------
-  # 3. Build Docker image and push to ACR
-  # ---------------------------------------------------------------------------
-  build:
+  docker-push:
     name: Build & Push Image
-    needs: [check-version, ci-gate]
+    needs: [check-version]
+    if: needs.check-version.outputs.changed == 'true'
     runs-on: ubuntu-latest
     environment: dev
     steps:
@@ -149,11 +227,11 @@ jobs:
           cache-to: type=gha,mode=max
 
   # ---------------------------------------------------------------------------
-  # 4. Deploy to dev AKS
+  # Deploy to dev AKS
   # ---------------------------------------------------------------------------
   deploy-dev:
     name: Deploy to Dev
-    needs: [check-version, build]
+    needs: [check-version, docker-push]
     runs-on: ubuntu-latest
     environment: dev
     env:
@@ -252,13 +330,13 @@ jobs:
           echo "| Cluster | ${{ env.AKS_CLUSTER }} |" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
-  # 5. Deploy to staging AKS (requires approval via GitHub Environment)
-  #    DISABLED: Enable when staging Azure resources are provisioned
+  # Deploy to staging AKS (requires approval via GitHub Environment)
+  # DISABLED: Enable when staging Azure resources are provisioned
   # ---------------------------------------------------------------------------
   deploy-staging:
     name: Deploy to Staging
     needs: [check-version, deploy-dev]
-    if: false  # Enable when powervision-staging-rg exists
+    if: false # Enable when powervision-staging-rg exists
     runs-on: ubuntu-latest
     environment: staging
     env:
@@ -327,13 +405,13 @@ jobs:
           echo "| Cluster | ${{ env.AKS_CLUSTER }} |" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
-  # 6. Deploy to production AKS (requires approval via GitHub Environment)
-  #    DISABLED: Enable when production Azure resources are provisioned
+  # Deploy to production AKS (requires approval via GitHub Environment)
+  # DISABLED: Enable when production Azure resources are provisioned
   # ---------------------------------------------------------------------------
   deploy-prod:
     name: Deploy to Production
     needs: [check-version, deploy-staging]
-    if: false  # Enable when powervision-prod-rg exists
+    if: false # Enable when powervision-prod-rg exists
     runs-on: ubuntu-latest
     environment: production
     env:
