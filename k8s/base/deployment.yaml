@@ -30,13 +30,6 @@ spec:
         runAsNonRoot: true
         runAsUser: 1001
         fsGroup: 1001
-      volumes:
-        - name: secrets-store
-          csi:
-            driver: secrets-store.csi.k8s.io
-            readOnly: true
-            volumeAttributes:
-              secretProviderClass: "azure-keyvault-secrets"
       containers:
         - name: backend
           image: powervisiondevacr.azurecr.io/powervision-backend:latest
@@ -69,10 +62,6 @@ spec:
                 secretKeyRef:
                   name: backend-secrets
                   key: AZURE_STORAGE_CONNECTION_STRING
-          volumeMounts:
-            - name: secrets-store
-              mountPath: "/mnt/secrets-store"
-              readOnly: true
           livenessProbe:
             httpGet:
               path: /health
