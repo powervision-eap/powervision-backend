@@ -12,5 +12,6 @@ export class LoginDto {
   @ApiProperty()
   @IsString()
   @MinLength(8)
+  @MaxLength(128)
   password: string;
 }

@@ -1,0 +1,28 @@
+name: Sync Key Vault Secrets
+description: Fetch secrets from Azure Key Vault and create K8s secret
+
+inputs:
+  key-vault-name:
+    description: Azure Key Vault name
+    required: true
+  namespace:
+    description: Kubernetes namespace
+    required: true
+  secret-name:
+    description: Kubernetes secret name
+    required: false
+    default: backend-secrets
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        kubectl create secret generic ${{ inputs.secret-name }} \
+          --namespace=${{ inputs.namespace }} \
+          --from-literal=DB_PASSWORD=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name DATABASE-PASSWORD --query value -o tsv) \
+          --from-literal=JWT_SECRET=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name jwt-secret --query value -o tsv) \
+          --from-literal=SESSION_SECRET=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name session-secret --query value -o tsv) \
+          --from-literal=AZURE_STORAGE_CONNECTION_STRING=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name azure-storage-key --query value -o tsv) \
+          --from-literal=REDIS_PASSWORD=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name REDIS-PASSWORD --query value -o tsv) \
+          --dry-run=client -o yaml | kubectl apply -f -

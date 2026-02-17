@@ -91,9 +91,18 @@ export class EmailTemplatesService {
   }
 
   renderTemplate(bodyHtml: string, variables: Record<string, string>): string {
+    // Strip dangerous HTML patterns before compilation:
+    // 1. Remove <script> tags and their contents
+    // 2. Remove on* event handlers (onclick, onerror, etc.)
+    // 3. Remove {{{triple-stash}}} raw blocks that bypass Handlebars escaping
+    const sanitized = bodyHtml
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+      .replace(/\bon\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, '')
+      .replace(/\{\{\{(.+?)\}\}\}/g, '{{$1}}');
+
     // Compile with default Handlebars escaping (noEscape: false enables HTML escaping)
     // All template variables are automatically HTML-escaped to prevent XSS
-    const compiled = Handlebars.compile(bodyHtml, { noEscape: false });
+    const compiled = Handlebars.compile(sanitized, { noEscape: false });
     return compiled(variables);
   }
 }

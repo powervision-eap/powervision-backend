@@ -8,6 +8,7 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { ThrottleBehindLoginGuard } from './common/guards/throttle-behind-login.guard';
+import { SessionActivityGuard } from './common/guards/session-activity.guard';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { DatabaseModule } from './database/database.module';
@@ -44,6 +45,8 @@ import { AzureBlobModule } from './integrations/azure-blob/azure-blob.module';
 import { AzureEmailModule } from './integrations/azure-email/azure-email.module';
 import { AzureSignalRModule } from './integrations/azure-signalr/azure-signalr.module';
 import { AzureNotificationHubsModule } from './integrations/azure-notification-hubs/azure-notification-hubs.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { UserSession } from './database/entities';
 import { OutlookModule } from './integrations/outlook/outlook.module';
 
 @Module({
@@ -72,6 +75,7 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
 
     // Database
     DatabaseModule,
+    TypeOrmModule.forFeature([UserSession]),
 
     // Redis + Queues
     RedisModule.forRoot(),
@@ -122,6 +126,7 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: ThrottleBehindLoginGuard },
+    { provide: APP_GUARD, useClass: SessionActivityGuard },
     // Global interceptors — consistent response format and logging
     { provide: APP_INTERCEPTOR, useClass: CacheInterceptor },
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },

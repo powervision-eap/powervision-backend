@@ -21,17 +21,20 @@ spec:
         runAsNonRoot: true
         runAsUser: 999
         fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: redis
           image: redis:7-alpine
+          command: ["sh", "-c"]
           args:
-            - redis-server
-            - --requirepass
-            - $(REDIS_PASSWORD)
-            - --maxmemory
-            - 64mb
-            - --maxmemory-policy
-            - allkeys-lru
+            - |
+              cat > /tmp/redis.conf << EOF
+              requirepass ${REDIS_PASSWORD}
+              maxmemory 64mb
+              maxmemory-policy allkeys-lru
+              EOF
+              redis-server /tmp/redis.conf
           ports:
             - containerPort: 6379
               protocol: TCP
@@ -60,10 +63,21 @@ spec:
             periodSeconds: 5
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # For production, replace emptyDir with a PersistentVolumeClaim
+        - name: redis-data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

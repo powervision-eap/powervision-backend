@@ -18,6 +18,23 @@ export class AuditService {
     private readonly auditRepository: Repository<AuditLog>,
   ) {}
 
+  private static readonly SENSITIVE_FIELDS = [
+    'passwordHash',
+    'refreshToken',
+    'password',
+    'resetToken',
+    'otpSecret',
+  ];
+
+  private stripSensitive(obj: any): any {
+    if (!obj || typeof obj !== 'object') return obj;
+    const cleaned = { ...obj };
+    for (const field of AuditService.SENSITIVE_FIELDS) {
+      if (field in cleaned) cleaned[field] = '[REDACTED]';
+    }
+    return cleaned;
+  }
+
   /**
    * Log an audit entry (create, update, delete, view)
    * This is called by all services after mutations
@@ -25,8 +42,8 @@ export class AuditService {
   async log(dto: CreateAuditLogDto): Promise<AuditLog> {
     const auditLog = this.auditRepository.create({
       ...dto,
-      oldValue: dto.oldValue ? JSON.stringify(dto.oldValue) : null,
-      newValue: dto.newValue ? JSON.stringify(dto.newValue) : null,
+      oldValue: dto.oldValue ? JSON.stringify(this.stripSensitive(dto.oldValue)) : null,
+      newValue: dto.newValue ? JSON.stringify(this.stripSensitive(dto.newValue)) : null,
     });
 
     return this.auditRepository.save(auditLog);

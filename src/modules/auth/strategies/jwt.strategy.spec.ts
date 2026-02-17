@@ -17,6 +17,13 @@ describe('JwtStrategy', () => {
         };
         return config[key];
       }),
+      getOrThrow: jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.jwtSecret': 'test-secret-key',
+        };
+        if (config[key] === undefined) throw new Error(`Missing: ${key}`);
+        return config[key];
+      }),
     };
 
     mockUsersService = {
@@ -40,23 +47,26 @@ describe('JwtStrategy', () => {
 
   describe('constructor', () => {
     it('should initialize with JWT secret from config', () => {
-      expect(mockConfigService.get).toHaveBeenCalledWith('app.jwtSecret');
+      expect(mockConfigService.getOrThrow).toHaveBeenCalledWith('app.jwtSecret');
     });
 
-    it('should use default secret if JWT_SECRET not set', async () => {
-      mockConfigService.get = jest.fn(() => undefined);
+    it('should throw if JWT_SECRET not set (no fallback)', async () => {
+      const noSecretConfigService = {
+        get: jest.fn(() => undefined),
+        getOrThrow: jest.fn(() => {
+          throw new Error('Missing required config: app.jwtSecret');
+        }),
+      };
 
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [
-          JwtStrategy,
-          { provide: ConfigService, useValue: mockConfigService },
-          { provide: UsersService, useValue: mockUsersService },
-        ],
-      }).compile();
-
-      const strategyWithDefault = module.get<JwtStrategy>(JwtStrategy);
-
-      expect(strategyWithDefault).toBeDefined();
+      await expect(
+        Test.createTestingModule({
+          providers: [
+            JwtStrategy,
+            { provide: ConfigService, useValue: noSecretConfigService },
+            { provide: UsersService, useValue: mockUsersService },
+          ],
+        }).compile(),
+      ).rejects.toThrow();
     });
   });
 

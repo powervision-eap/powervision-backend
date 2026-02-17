@@ -79,20 +79,23 @@ export class AzureBlobService implements OnModuleInit {
     containerName = 'default',
     contentType?: string,
   ): Promise<string> {
+    const safeName = path.basename(fileName);
+    const safeContainer = path.basename(containerName);
+
     if (this.isDevelopment) {
-      const filePath = path.join(this.localUploadDir, containerName, fileName);
+      const filePath = path.join(this.localUploadDir, safeContainer, safeName);
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       await fs.writeFile(filePath, fileContent);
       this.logger.log(`File uploaded locally: ${filePath}`);
-      return `local://${containerName}/${fileName}`;
+      return `local://${safeContainer}/${safeName}`;
     }
 
     if (!this.blobServiceClient) {
       throw new Error('Blob Storage not configured');
     }
 
-    const containerClient = await this.getContainerClient(containerName);
-    const blockBlobClient = containerClient.getBlockBlobClient(fileName);
+    const containerClient = await this.getContainerClient(safeContainer);
+    const blockBlobClient = containerClient.getBlockBlobClient(safeName);
 
     await blockBlobClient.upload(fileContent, fileContent.length, {
       blobHTTPHeaders: {
@@ -100,7 +103,7 @@ export class AzureBlobService implements OnModuleInit {
       },
     });
 
-    this.logger.log(`File uploaded to Azure: ${containerName}/${fileName}`);
+    this.logger.log(`File uploaded to Azure: ${safeContainer}/${safeName}`);
     return blockBlobClient.url;
   }
 
@@ -112,16 +115,19 @@ export class AzureBlobService implements OnModuleInit {
     containerName: string,
     expiresInMinutes = 60,
   ): Promise<string> {
+    const safeName = path.basename(fileName);
+    const safeContainer = path.basename(containerName);
+
     if (this.isDevelopment) {
-      return `local://${containerName}/${fileName}`;
+      return `local://${safeContainer}/${safeName}`;
     }
 
     if (!this.blobServiceClient) {
       throw new Error('Blob Storage not configured');
     }
 
-    const containerClient = await this.getContainerClient(containerName);
-    const blobClient = containerClient.getBlobClient(fileName);
+    const containerClient = await this.getContainerClient(safeContainer);
+    const blobClient = containerClient.getBlobClient(safeName);
 
     const startsOn = new Date();
     const expiresOn = new Date(startsOn.getTime() + expiresInMinutes * 60 * 1000);
@@ -141,8 +147,11 @@ export class AzureBlobService implements OnModuleInit {
    * Download file from blob storage
    */
   async downloadFile(fileName: string, containerName = 'default'): Promise<Buffer | null> {
+    const safeName = path.basename(fileName);
+    const safeContainer = path.basename(containerName);
+
     if (this.isDevelopment) {
-      const filePath = path.join(this.localUploadDir, containerName, fileName);
+      const filePath = path.join(this.localUploadDir, safeContainer, safeName);
       try {
         return await fs.readFile(filePath);
       } catch {
@@ -156,8 +165,8 @@ export class AzureBlobService implements OnModuleInit {
     }
 
     try {
-      const containerClient = await this.getContainerClient(containerName);
-      const blobClient = containerClient.getBlobClient(fileName);
+      const containerClient = await this.getContainerClient(safeContainer);
+      const blobClient = containerClient.getBlobClient(safeName);
       const downloadResponse = await blobClient.download(0);
 
       if (!downloadResponse.readableStreamBody) {
@@ -181,10 +190,10 @@ export class AzureBlobService implements OnModuleInit {
       return Buffer.concat(chunks);
     } catch (error) {
       if ((error as Error).message.includes('exceeds maximum buffer size')) {
-        this.logger.error(`${containerName}/${fileName}: ${(error as Error).message}`);
+        this.logger.error(`${safeContainer}/${safeName}: ${(error as Error).message}`);
         throw error;
       }
-      this.logger.warn(`Failed to download: ${containerName}/${fileName}`);
+      this.logger.warn(`Failed to download: ${safeContainer}/${safeName}`);
       return null;
     }
   }
@@ -193,8 +202,11 @@ export class AzureBlobService implements OnModuleInit {
    * Delete file from blob storage
    */
   async deleteFile(fileName: string, containerName = 'default'): Promise<void> {
+    const safeName = path.basename(fileName);
+    const safeContainer = path.basename(containerName);
+
     if (this.isDevelopment) {
-      const filePath = path.join(this.localUploadDir, containerName, fileName);
+      const filePath = path.join(this.localUploadDir, safeContainer, safeName);
       try {
         await fs.unlink(filePath);
         this.logger.log(`File deleted locally: ${filePath}`);
@@ -209,10 +221,10 @@ export class AzureBlobService implements OnModuleInit {
     }
 
     try {
-      const containerClient = await this.getContainerClient(containerName);
-      const blobClient = containerClient.getBlobClient(fileName);
+      const containerClient = await this.getContainerClient(safeContainer);
+      const blobClient = containerClient.getBlobClient(safeName);
       await blobClient.deleteIfExists();
-      this.logger.log(`File deleted from Azure: ${containerName}/${fileName}`);
+      this.logger.log(`File deleted from Azure: ${safeContainer}/${safeName}`);
     } catch (error) {
       this.logger.error(`Failed to delete blob: ${(error as Error).message}`);
     }
@@ -222,8 +234,10 @@ export class AzureBlobService implements OnModuleInit {
    * List blobs in a container with optional prefix
    */
   async listBlobs(containerName: string, prefix?: string): Promise<string[]> {
+    const safeContainer = path.basename(containerName);
+
     if (this.isDevelopment) {
-      const dir = path.join(this.localUploadDir, containerName, prefix || '');
+      const dir = path.join(this.localUploadDir, safeContainer, prefix || '');
       try {
         const files = await fs.readdir(dir);
         return files.map((f) => (prefix ? `${prefix}/${f}` : f));
@@ -236,7 +250,7 @@ export class AzureBlobService implements OnModuleInit {
       throw new Error('Blob Storage not configured');
     }
 
-    const containerClient = await this.getContainerClient(containerName);
+    const containerClient = await this.getContainerClient(safeContainer);
     const blobs: string[] = [];
     for await (const blob of containerClient.listBlobsFlat({ prefix })) {
       blobs.push(blob.name);

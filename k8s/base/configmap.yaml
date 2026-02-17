@@ -1,0 +1,32 @@
+# PowerVision Backend - ConfigMap
+# Non-sensitive configuration (base defaults, overlays patch per environment)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+data:
+  # Application
+  NODE_ENV: "production"
+  PORT: "3000"
+  APP_URL: "http://backend.powervision.svc.cluster.local"
+
+  # Connection Pool Settings (Azure Best Practice)
+  DB_POOL_MAX: "20"
+  DB_POOL_MIN: "5"
+  DB_POOL_IDLE_TIMEOUT: "30000"
+  DB_POOL_TIMEOUT: "2000"
+
+  # Redis
+  REDIS_HOST: "redis.powervision.svc.cluster.local"
+  REDIS_PORT: "6379"
+
+  # CORS (override per environment via overlay configmap patches)
+  ALLOWED_ORIGINS: "https://powervision.com"
+
+  # Rate Limiting
+  THROTTLE_TTL: "60000"
+  THROTTLE_LIMIT: "100"
+
+  # JWT Expiry
+  JWT_ACCESS_EXPIRY: "15m"
+  JWT_REFRESH_EXPIRY: "7d"

@@ -6,7 +6,7 @@ metadata:
     app: powervision
     component: backend
 spec:
-  revisionHistoryLimit: 2
+  revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -22,6 +22,7 @@ spec:
         app: powervision
         component: backend
       annotations:
+        # NOTE: /metrics endpoint requires prom-client or @willsoto/nestjs-prometheus to be installed
         prometheus.io/scrape: "true"
         prometheus.io/port: "3000"
         prometheus.io/path: "/metrics"
@@ -31,9 +32,11 @@ spec:
         runAsNonRoot: true
         runAsUser: 1001
         fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: backend
-          image: powervisiondevacr.azurecr.io/powervision-backend:latest
+          image: powervisiondevacr.azurecr.io/powervision-backend:IMAGE_TAG
           imagePullPolicy: Always
           ports:
             - name: http
@@ -68,6 +71,13 @@ spec:
                 secretKeyRef:
                   name: backend-secrets
                   key: REDIS_PASSWORD
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
           livenessProbe:
             httpGet:
               path: /health
@@ -94,13 +104,19 @@ spec:
             failureThreshold: 30
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
+            readOnlyRootFilesystem: true
             runAsNonRoot: true
             runAsUser: 1001
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       terminationGracePeriodSeconds: 30
+      volumes:
+        - name: tmp
+          emptyDir: {}
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:

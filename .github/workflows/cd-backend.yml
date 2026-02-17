@@ -177,41 +177,10 @@ jobs:
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Sync Key Vault secrets
-        run: |
-          DB_PASSWORD=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name DATABASE-PASSWORD \
-            --query value -o tsv)
-          JWT_SECRET=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name jwt-secret \
-            --query value -o tsv)
-          SESSION_SECRET=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name session-secret \
-            --query value -o tsv)
-          STORAGE_CONN=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name azure-storage-key \
-            --query value -o tsv)
-          REDIS_PASSWORD=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name REDIS-PASSWORD \
-            --query value -o tsv)
-
-          kubectl create secret generic backend-secrets \
-            --namespace=${{ env.NAMESPACE }} \
-            --from-literal=DB_PASSWORD="$DB_PASSWORD" \
-            --from-literal=JWT_SECRET="$JWT_SECRET" \
-            --from-literal=SESSION_SECRET="$SESSION_SECRET" \
-            --from-literal=AZURE_STORAGE_CONNECTION_STRING="$STORAGE_CONN" \
-            --from-literal=REDIS_PASSWORD="$REDIS_PASSWORD" \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Apply supporting resources
-        run: |
-          kubectl apply -f k8s/configmap.yaml
-          kubectl apply -f k8s/serviceaccount.yaml
+        uses: ./.github/actions/sync-keyvault-secrets
+        with:
+          key-vault-name: ${{ env.KEY_VAULT }}
+          namespace: ${{ env.NAMESPACE }}
 
       - name: Migrate legacy deployment
         run: |
@@ -313,41 +282,10 @@ jobs:
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Sync Key Vault secrets
-        run: |
-          DB_PASSWORD=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name DATABASE-PASSWORD \
-            --query value -o tsv)
-          JWT_SECRET=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name jwt-secret \
-            --query value -o tsv)
-          SESSION_SECRET=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name session-secret \
-            --query value -o tsv)
-          STORAGE_CONN=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name azure-storage-key \
-            --query value -o tsv)
-          REDIS_PASSWORD=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name REDIS-PASSWORD \
-            --query value -o tsv)
-
-          kubectl create secret generic backend-secrets \
-            --namespace=${{ env.NAMESPACE }} \
-            --from-literal=DB_PASSWORD="$DB_PASSWORD" \
-            --from-literal=JWT_SECRET="$JWT_SECRET" \
-            --from-literal=SESSION_SECRET="$SESSION_SECRET" \
-            --from-literal=AZURE_STORAGE_CONNECTION_STRING="$STORAGE_CONN" \
-            --from-literal=REDIS_PASSWORD="$REDIS_PASSWORD" \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Apply supporting resources
-        run: |
-          kubectl apply -f k8s/configmap.yaml
-          kubectl apply -f k8s/serviceaccount.yaml
+        uses: ./.github/actions/sync-keyvault-secrets
+        with:
+          key-vault-name: ${{ env.KEY_VAULT }}
+          namespace: ${{ env.NAMESPACE }}
 
       - name: Deploy with Kustomize
         run: |
@@ -419,41 +357,10 @@ jobs:
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Sync Key Vault secrets
-        run: |
-          DB_PASSWORD=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name DATABASE-PASSWORD \
-            --query value -o tsv)
-          JWT_SECRET=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name jwt-secret \
-            --query value -o tsv)
-          SESSION_SECRET=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name session-secret \
-            --query value -o tsv)
-          STORAGE_CONN=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name azure-storage-key \
-            --query value -o tsv)
-          REDIS_PASSWORD=$(az keyvault secret show \
-            --vault-name ${{ env.KEY_VAULT }} \
-            --name REDIS-PASSWORD \
-            --query value -o tsv)
-
-          kubectl create secret generic backend-secrets \
-            --namespace=${{ env.NAMESPACE }} \
-            --from-literal=DB_PASSWORD="$DB_PASSWORD" \
-            --from-literal=JWT_SECRET="$JWT_SECRET" \
-            --from-literal=SESSION_SECRET="$SESSION_SECRET" \
-            --from-literal=AZURE_STORAGE_CONNECTION_STRING="$STORAGE_CONN" \
-            --from-literal=REDIS_PASSWORD="$REDIS_PASSWORD" \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Apply supporting resources
-        run: |
-          kubectl apply -f k8s/configmap.yaml
-          kubectl apply -f k8s/serviceaccount.yaml
+        uses: ./.github/actions/sync-keyvault-secrets
+        with:
+          key-vault-name: ${{ env.KEY_VAULT }}
+          namespace: ${{ env.NAMESPACE }}
 
       - name: Deploy with Kustomize
         run: |

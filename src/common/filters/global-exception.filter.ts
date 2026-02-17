@@ -49,7 +49,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       statusCode: status,
       message: isDevelopment ? message : status >= 500 ? 'Internal server error' : message,
       error:
-        typeof errorResponse === 'object' && errorResponse !== null ? errorResponse : undefined,
+        isDevelopment && typeof errorResponse === 'object' && errorResponse !== null
+          ? errorResponse
+          : undefined,
       timestamp: new Date().toISOString(),
       path: request.url,
       requestId: request.id,

@@ -10,12 +10,13 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
-import { PasswordResetToken, UserSession } from '@/database/entities';
+import { PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
 import {
   createMockRepository,
   createMockAuditService,
@@ -34,6 +35,7 @@ describe('AuthService', () => {
   let entraIdStrategy: Partial<EntraIdStrategy>;
   let resetTokenRepo: ReturnType<typeof createMockRepository>;
   let sessionRepo: ReturnType<typeof createMockRepository>;
+  let passwordHistoryRepo: ReturnType<typeof createMockRepository>;
   let cacheManager: any;
 
   const testUser = createUser({
@@ -49,6 +51,7 @@ describe('AuthService', () => {
     auditService = createMockAuditService();
     resetTokenRepo = createMockRepository();
     sessionRepo = createMockRepository();
+    passwordHistoryRepo = createMockRepository();
 
     cacheManager = {
       get: jest.fn(),
@@ -99,6 +102,7 @@ describe('AuthService', () => {
         },
         { provide: getRepositoryToken(PasswordResetToken), useValue: resetTokenRepo },
         { provide: getRepositoryToken(UserSession), useValue: sessionRepo },
+        { provide: getRepositoryToken(PasswordHistory), useValue: passwordHistoryRepo },
         { provide: CACHE_MANAGER, useValue: cacheManager },
       ],
     }).compile();
@@ -185,13 +189,14 @@ describe('AuthService', () => {
   });
 
   describe('login', () => {
-    it('should return tokens for user without MFA and not first login', async () => {
+    it('should return tokens with mfaEnrollmentRequired for user without MFA', async () => {
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
       const result = await service.login(testUser as any);
 
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
+      expect(result).toHaveProperty('mfaEnrollmentRequired', true);
       expect(auditService.log).toHaveBeenCalled();
     });
 
@@ -219,8 +224,18 @@ describe('AuthService', () => {
     it('should change password when current password is valid', async () => {
       (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(testUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      // First call: compare current password (true), subsequent: password history checks (false)
+      (bcrypt.compare as jest.Mock)
+        .mockResolvedValueOnce(true) // current password valid
+        .mockResolvedValue(false); // no history match
       (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$newhash');
       (usersService.update as jest.Mock).mockResolvedValue(testUser);
+      passwordHistoryRepo.find.mockResolvedValue([]);
+      passwordHistoryRepo.create.mockReturnValue({
+        userId: 'user-1',
+        passwordHash: '$2b$10$hashedpassword',
+      });
+      passwordHistoryRepo.save.mockResolvedValue({ id: 'ph-1' });
 
       const result = await service.changePassword('user-1', 'oldPass', 'NewPass@1!');
 
@@ -230,6 +245,7 @@ describe('AuthService', () => {
         expect.objectContaining({ isFirstLogin: false }),
         'user-1',
       );
+      expect(passwordHistoryRepo.save).toHaveBeenCalled();
     });
 
     it('should throw BadRequestException on wrong current password', async () => {
@@ -238,6 +254,20 @@ describe('AuthService', () => {
 
       await expect(service.changePassword('user-1', 'wrong', 'NewPass@1!')).rejects.toThrow(
         BadRequestException,
+      );
+    });
+
+    it('should throw ConflictException if password was recently used', async () => {
+      (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(testUser);
+      (bcrypt.compare as jest.Mock)
+        .mockResolvedValueOnce(true) // current password valid
+        .mockResolvedValueOnce(true); // history match found
+      passwordHistoryRepo.find.mockResolvedValue([
+        { id: 'ph-1', userId: 'user-1', passwordHash: '$2b$10$oldhash' },
+      ]);
+
+      await expect(service.changePassword('user-1', 'oldPass', 'ReusedPass@1!')).rejects.toThrow(
+        ConflictException,
       );
     });
   });
@@ -385,11 +415,19 @@ describe('AuthService', () => {
         expiresAt: new Date(Date.now() + 10000),
       };
       resetTokenRepo.findOne.mockResolvedValue(resetToken);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (bcrypt.compare as jest.Mock)
+        .mockResolvedValueOnce(true) // token hash match
+        .mockResolvedValue(false); // no password history match
       (bcrypt.hash as jest.Mock).mockResolvedValue('new-hashed-password');
-      (usersService.findById as jest.Mock).mockResolvedValue(testUser);
+      (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(testUser);
       (usersService.update as jest.Mock).mockResolvedValue(testUser);
       resetTokenRepo.update.mockResolvedValue(undefined);
+      passwordHistoryRepo.find.mockResolvedValue([]);
+      passwordHistoryRepo.create.mockReturnValue({
+        userId: 'user-1',
+        passwordHash: '$2b$10$hashedpassword',
+      });
+      passwordHistoryRepo.save.mockResolvedValue({ id: 'ph-1' });
 
       const result = await service.resetPassword('raw-token01234567abcdef', 'NewPass@123!');
 
@@ -400,6 +438,7 @@ describe('AuthService', () => {
         'user-1',
       );
       expect(resetTokenRepo.update).toHaveBeenCalledWith('token-1', { isUsed: true });
+      expect(passwordHistoryRepo.save).toHaveBeenCalled();
       expect(auditService.log).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'PASSWORD_RESET_COMPLETED' }),
       );
@@ -444,11 +483,19 @@ describe('AuthService', () => {
         expiresAt: new Date(Date.now() + 10000),
       };
       resetTokenRepo.findOne.mockResolvedValue(resetToken);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (bcrypt.compare as jest.Mock)
+        .mockResolvedValueOnce(true) // token hash match
+        .mockResolvedValue(false); // no password history match
       (bcrypt.hash as jest.Mock).mockResolvedValue('new-hashed-password');
-      (usersService.findById as jest.Mock).mockResolvedValue(lockedUser);
+      (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(lockedUser);
       (usersService.update as jest.Mock).mockResolvedValue(lockedUser);
       resetTokenRepo.update.mockResolvedValue(undefined);
+      passwordHistoryRepo.find.mockResolvedValue([]);
+      passwordHistoryRepo.create.mockReturnValue({
+        userId: 'user-1',
+        passwordHash: '$2b$10$hashedpassword',
+      });
+      passwordHistoryRepo.save.mockResolvedValue({ id: 'ph-1' });
 
       await service.resetPassword('raw-token01234567abcdef', 'NewPass@123!');
 
@@ -462,16 +509,18 @@ describe('AuthService', () => {
 
   describe('refreshToken', () => {
     it('should return new tokens with valid refresh token', async () => {
+      const rawToken = 'valid-refresh-token';
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const payload = { sub: 'user-1', email: 'test@test.com', role: 'hr_poc' };
-      const userWithToken = { ...testUser, refreshToken: 'valid-refresh-token' };
+      const userWithToken = { ...testUser, refreshToken: tokenHash };
       jwtService.verify.mockReturnValue(payload);
       cacheManager.get.mockResolvedValue(null); // Not blacklisted
       (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(userWithToken);
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.refreshToken('valid-refresh-token');
+      const result = await service.refreshToken(rawToken);
 
-      expect(cacheManager.get).toHaveBeenCalledWith(expect.stringContaining('blacklist:refresh:'));
+      expect(cacheManager.get).toHaveBeenCalledWith(`blacklist:refresh:${tokenHash}`);
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
     });
@@ -638,6 +687,48 @@ describe('AuthService', () => {
         'user-1',
         { failedLoginAttempts: 0 },
         'user-1',
+      );
+    });
+  });
+
+  describe('issueTokens - NC1 refresh token hashing', () => {
+    it('should store SHA-256 hash of refresh token, not the raw token', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      (usersService.create as jest.Mock).mockResolvedValue(testUser);
+      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
+
+      await service.register({
+        email: 'new@test.com',
+        password: 'Pass@123!',
+        firstName: 'New',
+        lastName: 'User',
+      });
+
+      // The mock jwtService.sign returns 'mock-jwt-token'
+      const expectedHash = crypto.createHash('sha256').update('mock-jwt-token').digest('hex');
+      expect(usersService.updateRefreshToken).toHaveBeenCalledWith(
+        expect.any(String),
+        expectedHash,
+      );
+    });
+  });
+
+  describe('validateEntraState', () => {
+    it('should validate and consume a valid state nonce', async () => {
+      cacheManager.get.mockResolvedValue('1');
+      cacheManager.del.mockResolvedValue(undefined);
+
+      await expect(service.validateEntraState('valid-state')).resolves.toBeUndefined();
+
+      expect(cacheManager.get).toHaveBeenCalledWith('entra:state:valid-state');
+      expect(cacheManager.del).toHaveBeenCalledWith('entra:state:valid-state');
+    });
+
+    it('should throw UnauthorizedException for invalid state', async () => {
+      cacheManager.get.mockResolvedValue(null);
+
+      await expect(service.validateEntraState('invalid-state')).rejects.toThrow(
+        UnauthorizedException,
       );
     });
   });

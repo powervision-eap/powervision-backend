@@ -11,7 +11,13 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { SessionsService } from './sessions.service';
-import { CreateSessionDto, UpdateSessionDto, CompleteSessionDto, RecordAttendanceDto } from './dto';
+import {
+  CreateSessionDto,
+  UpdateSessionDto,
+  CompleteSessionDto,
+  RecordAttendanceDto,
+  AssignProviderDto,
+} from './dto';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
@@ -143,13 +149,13 @@ export class SessionsController {
   @ApiOperation({ summary: 'Assign provider to session' })
   async assignProvider(
     @Param('id', ParseUuidPipe) id: string,
-    @Body() body: { providerId: string; scheduledAt?: string },
+    @Body() dto: AssignProviderDto,
     @CurrentUser('sub') actorId: string,
   ) {
     return this.sessionsService.assignProvider(
       id,
-      body.providerId,
-      body.scheduledAt || null,
+      dto.providerId,
+      dto.scheduledAt || null,
       actorId,
     );
   }

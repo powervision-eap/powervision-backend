@@ -1,5 +1,7 @@
 # Code Patterns
 
+> Quick reference for code templates. For detailed explanations, see [development.md](development.md).
+
 ## New Entity
 
 ```typescript

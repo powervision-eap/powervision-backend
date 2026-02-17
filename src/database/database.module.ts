@@ -31,7 +31,9 @@ import { ALL_ENTITIES } from './entities';
           username: configService.get<string>('database.username'),
           password: configService.get<string>('database.password'),
           entities: ALL_ENTITIES,
-          synchronize: process.env.TYPEORM_SYNCHRONIZE === 'true',
+          synchronize:
+            configService.get<string>('app.nodeEnv') === 'development' &&
+            process.env.TYPEORM_SYNCHRONIZE === 'true',
           logging:
             configService.get<string>('app.nodeEnv') === 'development'
               ? ['error', 'warn', 'migration']

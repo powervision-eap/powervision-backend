@@ -1,6 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, TypeOrmHealthIndicator } from '@nestjs/terminus';
 import { DataSource } from 'typeorm';
+import { Public } from '@/common/decorators/public.decorator';
+import { Roles } from '@/common/decorators/roles.decorator';
 
 @Controller('health')
 export class HealthController {
@@ -11,6 +13,7 @@ export class HealthController {
   ) {}
 
   @Get()
+  @Public()
   @HealthCheck()
   check() {
     return this.health.check([() => this.db.pingCheck('database')]);
@@ -21,6 +24,7 @@ export class HealthController {
    * Shows that connection pooling is working correctly
    */
   @Get('db/pool')
+  @Roles('admin')
   checkDatabasePool() {
     const driver = this.dataSource.driver as any;
     const pool = driver.master;

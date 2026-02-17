@@ -26,6 +26,10 @@ describe('AuditService', () => {
     service = module.get<AuditService>(AuditService);
   });
 
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
@@ -107,6 +111,81 @@ describe('AuditService', () => {
         oldValue: null,
         newValue: JSON.stringify(newValue),
       });
+    });
+
+    it('should strip sensitive fields from oldValue and newValue', async () => {
+      const oldValue = { id: '123', passwordHash: 'hashed', refreshToken: 'token123' };
+      const newValue = { id: '123', password: 'plain', otpSecret: 'secret', resetToken: 'reset' };
+      const dto = {
+        action: 'UPDATE' as const,
+        entityType: 'user',
+        entityId: '123',
+        actorId: '456',
+        oldValue,
+        newValue,
+      };
+
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockRepository.create.mockReturnValue(auditLog);
+      mockRepository.save.mockResolvedValue(auditLog);
+
+      await service.log(dto);
+
+      const createCall = mockRepository.create.mock.calls[0][0];
+      // oldValue and newValue are JSON strings after stripSensitive + JSON.stringify
+      expect(createCall.oldValue).toContain('[REDACTED]');
+      expect(createCall.oldValue).toContain('"id":"123"');
+      expect(createCall.oldValue).not.toContain('hashed');
+      expect(createCall.oldValue).not.toContain('token123');
+      expect(createCall.newValue).toContain('[REDACTED]');
+      expect(createCall.newValue).toContain('"id":"123"');
+      expect(createCall.newValue).not.toContain('plain');
+      expect(createCall.newValue).not.toContain('secret');
+    });
+
+    it('should handle non-object values in stripSensitive gracefully', async () => {
+      // Pass a string as oldValue — triggers stripSensitive with non-object
+      const dto = {
+        action: 'UPDATE' as const,
+        entityType: 'user',
+        entityId: '123',
+        actorId: '456',
+        oldValue: 'plain-string' as any,
+      };
+
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockRepository.create.mockReturnValue(auditLog);
+      mockRepository.save.mockResolvedValue(auditLog);
+
+      await service.log(dto);
+
+      const createCall = mockRepository.create.mock.calls[0][0];
+      // stripSensitive returns the string as-is, then JSON.stringify wraps it
+      expect(createCall.oldValue).toBe('"plain-string"');
+    });
+
+    it('should handle null/undefined values without stripping', async () => {
+      const dto = {
+        action: 'DELETE' as const,
+        entityType: 'user',
+        entityId: '123',
+        actorId: '456',
+        oldValue: null as any,
+        newValue: undefined as any,
+      };
+
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockRepository.create.mockReturnValue(auditLog);
+      mockRepository.save.mockResolvedValue(auditLog);
+
+      await service.log(dto);
+
+      expect(mockRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          oldValue: null,
+          newValue: null,
+        }),
+      );
     });
 
     it('should stringify both oldValue and newValue when provided', async () => {

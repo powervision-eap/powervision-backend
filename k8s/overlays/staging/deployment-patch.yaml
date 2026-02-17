@@ -16,10 +16,10 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 128Mi
+              memory: 256Mi
             limits:
               cpu: 300m
-              memory: 256Mi
+              memory: 384Mi
           env:
             - name: DB_HOST
               value: "powervision-staging-postgres.postgres.database.azure.com"
@@ -27,6 +27,7 @@ spec:
               value: "5432"
             - name: DB_NAME
               value: "powervision"
+            # TODO: Create dedicated least-privilege DB user per environment
             - name: DB_USER
               value: "pgadmin"
             - name: DB_SSL

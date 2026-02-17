@@ -1,6 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { ConfidentialClientApplication } from '@azure/msal-node';
+import * as crypto from 'crypto';
 
 export interface EntraIdTokenPayload {
   oid: string; // Azure object ID
@@ -20,7 +23,10 @@ export class EntraIdStrategy {
   private readonly redirectUri: string;
   private readonly scopes = ['openid', 'profile', 'email', 'User.Read'];
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {
     const clientId = this.configService.get<string>('AZURE_AD_CLIENT_ID');
     const clientSecret = this.configService.get<string>('AZURE_AD_CLIENT_SECRET');
     const tenantId = this.configService.get<string>('AZURE_AD_TENANT_ID');
@@ -51,9 +57,14 @@ export class EntraIdStrategy {
       throw new Error('Entra ID not configured');
     }
 
+    // Generate CSRF state nonce and cache with 5-min TTL
+    const state = crypto.randomBytes(32).toString('hex');
+    await this.cacheManager.set(`entra:state:${state}`, '1', 300_000);
+
     return this.msalClient.getAuthCodeUrl({
       scopes: this.scopes,
       redirectUri: this.redirectUri,
+      state,
     });
   }
 

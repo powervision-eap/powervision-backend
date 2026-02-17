@@ -80,7 +80,7 @@ export class UsersService {
   async update(id: string, dto: UpdateUserDto, actorId: string): Promise<User> {
     const user = await this.findById(id);
 
-    const oldUser = { ...user };
+    const oldUser = structuredClone(user);
 
     const updateData: any = { ...dto };
     if (dto.password) {

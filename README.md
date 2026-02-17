@@ -12,7 +12,7 @@ Employee Assistance Program (EAP) case management system - REST API
 | Database | PostgreSQL 16 |
 | Cache/Queue | Redis 7 + BullMQ |
 | Auth | JWT + MFA/OTP, Entra ID SSO (CMS) |
-| Cloud | Microsoft Azure (20 services) |
+| Cloud | Microsoft Azure (16 services) |
 | Container | Docker + Azure Kubernetes Service |
 | CI/CD | GitHub Actions |
 | Runtime | Node.js 24.11.1 |
@@ -46,7 +46,7 @@ npm run build                  # Production build
 npm run start:prod             # Production server
 
 # Testing
-npm test                       # 1,287 unit tests, 84 suites
+npm test                       # Run all unit tests
 npm run test:cov               # Coverage report (100% enforced)
 npm run test:e2e               # 101+ E2E tests (5 suites)
 
@@ -73,18 +73,18 @@ npm run migration:revert       # Revert last migration
 ```
 src/
 ├── main.ts                  # Fastify bootstrap + Swagger + Helmet + CORS
-├── app.module.ts            # Root module (26 feature modules)
+├── app.module.ts            # Root module (26 modules)
 ├── config/                  # registerAs('namespace') config pattern
 │   ├── app.config.ts        # JWT, throttle, CORS, env
 │   ├── database.config.ts   # PostgreSQL connection
 │   ├── redis.config.ts      # Redis connection
 │   └── azure.config.ts      # Azure service credentials
 ├── database/
-│   ├── entities/            # 42 TypeORM entities (31 extend BaseEntity)
+│   ├── entities/            # 40 entities (39 domain + BaseEntity)
 │   ├── migrations/          # TypeORM migrations (FK + UNIQUE constraints)
 │   ├── seeds/               # Role, permission, category seed data
 │   └── data-source.ts       # TypeORM data source for migrations
-├── modules/                 # 26 feature modules
+├── modules/                 # 26 modules
 │   ├── auth/                # CMS auth (JWT + MFA + Entra ID SSO)
 │   ├── mobile-auth/         # Mobile auth (JWT + OTP)
 │   ├── users/               # System user management
@@ -135,7 +135,7 @@ src/
 
 | Type | Count | Coverage |
 |------|-------|----------|
-| Unit Tests | 1,287 tests (84 suites) | 100% statements, branches, functions, lines |
+| Unit Tests | ~1,200 tests | 100% statements, branches, functions, lines |
 | E2E Tests | 101+ tests (5 suites) | Auth, booking, reports, profile, files |
 | Load Tests | 4 k6 scripts | Dashboard, booking, reports, auth |
 
@@ -193,7 +193,7 @@ npm run load-test:all          # Load tests (requires k6)
 - [Setup Guide](docs/GUIDES/setup.md) - Installation and configuration
 - [Development Guide](docs/GUIDES/development.md) - Coding patterns and workflows
 - [Architecture](docs/CODEMAPS/INDEX.md) - System architecture and entity map
-- [API Reference](docs/API/endpoints.md) - 167 endpoints documented
+- [API Reference](docs/API/endpoints.md) - 182 endpoints documented
 - [Migration Guide](docs/GUIDES/MIGRATION_GUIDE.md) - Database migration and rollback procedures
 - Swagger UI at `/docs` when running
 
@@ -289,7 +289,7 @@ Backend runs in `powervision` namespace with nginx ingress at `http://20.43.157.
 
 ```bash
 curl http://20.43.157.128/api/health
-# {"data":{"status":"healthy","version":"0.1.0",...}}
+# {"data":{"status":"healthy","version":"0.2.1",...}}
 ```
 
 ## Docker

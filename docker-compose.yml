@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_DB: powervision
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: localdev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
     ports:
       - "5432:5432"
     volumes:
@@ -49,7 +49,7 @@ services:
       DB_PORT: "5432"
       DB_NAME: powervision
       DB_USER: postgres
-      DB_PASSWORD: localdev
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
       DB_SSL: "false"
       TYPEORM_SYNCHRONIZE: "true"
       REDIS_HOST: redis

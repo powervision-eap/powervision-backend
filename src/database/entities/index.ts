@@ -53,6 +53,9 @@ export { PushNotificationToken } from './push-notification-token.entity';
 export { Faq } from './faq.entity';
 export { ChatMessage } from './chat-message.entity';
 
+// Phase 13 entities (security audit)
+export { PasswordHistory } from './password-history.entity';
+
 // Import entity classes for array
 import { User } from './user.entity';
 import { Account } from './account.entity';
@@ -92,6 +95,7 @@ import { SatisfactionSurvey } from './satisfaction-survey.entity';
 import { PushNotificationToken } from './push-notification-token.entity';
 import { Faq } from './faq.entity';
 import { ChatMessage } from './chat-message.entity';
+import { PasswordHistory } from './password-history.entity';
 
 /**
  * Shared entity array for TypeORM configuration
@@ -136,6 +140,7 @@ export const ALL_ENTITIES = [
   PushNotificationToken,
   Faq,
   ChatMessage,
+  PasswordHistory,
 ];
 
 // Re-export enums and types for convenience

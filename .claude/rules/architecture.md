@@ -5,8 +5,8 @@
 ```
 src/config/           # registerAs('namespace') pattern
 src/common/           # Decorators, guards, interceptors, pipes, filters, DTOs
-src/database/entities/ # 39 entities (extend BaseEntity) — barrel: entities/index.ts
-src/modules/          # 25 feature modules (controller + service + DTOs)
+src/database/entities/ # 40 entities (extend BaseEntity) — barrel: entities/index.ts
+src/modules/          # 26 feature modules (controller + service + DTOs)
 src/integrations/     # 6 Azure SDK wrappers (dev stubs + prod)
 src/infrastructure/   # Redis cache + BullMQ queues (5 queues, 5 processors)
 ```
@@ -21,7 +21,7 @@ src/infrastructure/   # Redis cache + BullMQ queues (5 queues, 5 processors)
 ## Global Providers (no @UseGuards needed)
 
 - APP_GUARD: JwtAuthGuard, RolesGuard, ThrottleBehindLoginGuard
-- APP_INTERCEPTOR: TransformInterceptor, LoggingInterceptor
+- APP_INTERCEPTOR: TransformInterceptor, LoggingInterceptor, CacheInterceptor
 - APP_FILTER: GlobalExceptionFilter
 - All endpoints require auth by default. Use `@Public()` to opt out.
 

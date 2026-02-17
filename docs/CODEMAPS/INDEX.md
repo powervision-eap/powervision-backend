@@ -54,7 +54,7 @@ The backend serves both via a single NestJS REST API.
 |-------|-----------|---------|
 | Framework | NestJS 11 + Fastify | Enterprise-grade API, 2-3x faster than Express |
 | Language | TypeScript 5.4 (strict) | Type safety, decorators |
-| ORM | TypeORM 0.3.x | 38 entities, PostgreSQL, migrations |
+| ORM | TypeORM 0.3.x | 40 entities (39 domain + BaseEntity), PostgreSQL, migrations |
 | Database | PostgreSQL 16 | Primary relational store |
 | Cache | Redis (ioredis) | Session store, query cache |
 | Queue | BullMQ (via Redis) | Background jobs, repeatable scheduling |
@@ -108,6 +108,7 @@ All background processing uses BullMQ backed by Redis. No `@nestjs/schedule` —
 | `notification` | Push via Azure Notification Hubs | 10/pod | 3x |
 | `import` | Bulk CSV/XLSX employee imports | 1/pod | 1x manual |
 | `report` | PDF/Excel report generation | 2/pod | 2x |
+| `scheduled` | Session timeout checks, recurring cleanup tasks | 1/pod | 2x |
 
 ### Repeatable Jobs (Scheduled Tasks)
 
@@ -122,9 +123,9 @@ All background processing uses BullMQ backed by Redis. No `@nestjs/schedule` —
 
 Failed jobs (all retries exhausted) are serialized to Azure Queue Storage as dead letters.
 
-## Entity Map (38 Entities + BaseEntity)
+## Entity Map (39 Entities + BaseEntity)
 
-31 entities extend `BaseEntity` (UUID `id`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`). 7 standalone entities have custom schemas (AuditLog, HeadcountHistory, ImportJob, Otp, PasswordResetToken, RolePermission, UserSession).
+32 entities extend `BaseEntity` (UUID `id`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`). 7 standalone entities have custom schemas (AuditLog, HeadcountHistory, ImportJob, Otp, PasswordResetToken, RolePermission, UserSession).
 
 ### Core System
 
@@ -137,6 +138,7 @@ Failed jobs (all retries exhausted) are serialized to Azure Queue Storage as dea
 | OTP | otps | code, type, expiresAt, attempts, isUsed |
 | PasswordResetToken | password_reset_tokens | token (hashed), expiresAt |
 | UserSession | user_sessions | refreshTokenHash, ipAddress, lastActivityAt, isRevoked |
+| PasswordHistory | password_history | userId, passwordHash *(last 5 passwords, extends BaseEntity)* |
 
 ### Account Management
 
@@ -214,7 +216,7 @@ Failed jobs (all retries exhausted) are serialized to Azure Queue Storage as dea
 |--------|-------|-------------|
 | ImportJob | import_jobs | accountId, type, status, fileName, totalRows, processedRows, errors (JSON) |
 
-## Module Map (25 Modules)
+## Module Map (26 Modules)
 
 ### CMS Modules
 

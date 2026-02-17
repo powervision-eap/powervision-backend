@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Param, Query, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
+import { QueueReportExportDto } from './dto';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 
@@ -87,9 +88,7 @@ export class ReportsController {
   @Post('export')
   @Roles('admin', 'manager')
   @ApiOperation({ summary: 'Queue a report export (PDF/CSV/XLSX)' })
-  async queueExport(
-    @Body() body: { type: string; format: string; filters?: Record<string, string> },
-  ) {
-    return this.reportsService.queueExport(body.type, body.format, body.filters || {});
+  async queueExport(@Body() dto: QueueReportExportDto) {
+    return this.reportsService.queueExport(dto.type, dto.format, dto.filters || {});
   }
 }

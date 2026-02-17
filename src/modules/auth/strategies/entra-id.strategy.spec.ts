@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { EntraIdStrategy } from './entra-id.strategy';
 import { ConfidentialClientApplication } from '@azure/msal-node';
 
@@ -9,6 +10,7 @@ describe('EntraIdStrategy', () => {
   let strategy: EntraIdStrategy;
   let mockConfigService: Partial<ConfigService>;
   let mockMsalClient: jest.Mocked<ConfidentialClientApplication>;
+  let mockCacheManager: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
 
   beforeEach(async () => {
     mockMsalClient = {
@@ -18,6 +20,12 @@ describe('EntraIdStrategy', () => {
 
     // eslint-disable-next-line no-import-assign
     (ConfidentialClientApplication as jest.Mock) = jest.fn().mockReturnValue(mockMsalClient);
+
+    mockCacheManager = {
+      get: jest.fn(),
+      set: jest.fn(),
+      del: jest.fn(),
+    };
 
     mockConfigService = {
       get: jest.fn((key: string) => {
@@ -32,7 +40,11 @@ describe('EntraIdStrategy', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+      providers: [
+        EntraIdStrategy,
+        { provide: ConfigService, useValue: mockConfigService },
+        { provide: CACHE_MANAGER, useValue: mockCacheManager },
+      ],
     }).compile();
 
     strategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -60,7 +72,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -87,7 +103,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -114,7 +134,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -140,7 +164,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -152,10 +180,18 @@ describe('EntraIdStrategy', () => {
 
       const result = await configuredStrategy.getAuthorizationUrl();
 
-      expect(mockMsalClient.getAuthCodeUrl).toHaveBeenCalledWith({
-        scopes: ['openid', 'profile', 'email', 'User.Read'],
-        redirectUri: 'https://app.powervision.com/auth/callback',
-      });
+      expect(mockMsalClient.getAuthCodeUrl).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scopes: ['openid', 'profile', 'email', 'User.Read'],
+          redirectUri: 'https://app.powervision.com/auth/callback',
+          state: expect.any(String),
+        }),
+      );
+      expect(mockCacheManager.set).toHaveBeenCalledWith(
+        expect.stringMatching(/^entra:state:/),
+        '1',
+        300_000,
+      );
       expect(result).toBe(mockAuthUrl);
     });
   });
@@ -179,7 +215,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -222,7 +262,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -255,7 +299,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -288,7 +336,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);
@@ -320,7 +372,11 @@ describe('EntraIdStrategy', () => {
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [EntraIdStrategy, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          EntraIdStrategy,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: CACHE_MANAGER, useValue: mockCacheManager },
+        ],
       }).compile();
 
       const configuredStrategy = module.get<EntraIdStrategy>(EntraIdStrategy);

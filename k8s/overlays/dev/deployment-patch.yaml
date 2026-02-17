@@ -6,6 +6,8 @@ metadata:
     environment: dev
 spec:
   replicas: 1
+  # Dev strategy: kills old pod before creating new (brief downtime acceptable in dev)
+  # This avoids scheduling deadlocks on resource-constrained dev node (B2s_v2)
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -32,6 +34,7 @@ spec:
               value: "5432"
             - name: DB_NAME
               value: "powervision"
+            # TODO: Create dedicated least-privilege DB user per environment
             - name: DB_USER
               value: "pgadmin"
             - name: DB_SSL

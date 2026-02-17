@@ -4,7 +4,7 @@
 
 ```
 Development: http://localhost:3000
-Swagger UI:  http://localhost:3000/api/docs
+Swagger UI:  http://localhost:3000/docs
 ```
 
 ## Authentication

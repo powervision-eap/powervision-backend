@@ -20,7 +20,7 @@ Follow CLAUDE.md for critical rules. Key principles:
 ### 3. Test and Lint
 
 ```bash
-npm test                         # Must pass all 1,180+ tests
+npm test                         # All tests must pass
 npm run test:cov                 # Must maintain 100% coverage
 npm run lint                     # ESLint
 npm run typecheck                # tsc --noEmit
@@ -53,6 +53,8 @@ src/modules/my-feature/
     ├── create-my-feature.dto.ts  # Create validation
     └── update-my-feature.dto.ts  # Update validation (PartialType)
 ```
+
+> For a compact template reference, see [patterns.md](patterns.md).
 
 ## Entity Pattern (TypeORM + PostgreSQL)
 
@@ -177,18 +179,16 @@ export class MyFeatureService {
 // src/modules/my-feature/my-feature.controller.ts
 import {
   Controller, Get, Post, Patch, Delete,
-  Body, Param, Query, UseGuards,
+  Body, Param, Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
-import { RolesGuard } from '@/common/guards/roles.guard';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { PaginationDto } from '@/common/dto/pagination.dto';
 
+// Guards (JWT, Roles, Throttle) are global — no @UseGuards needed
 @ApiTags('my-feature')
 @Controller('my-feature')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class MyFeatureController {
   constructor(private readonly service: MyFeatureService) {}
 

@@ -140,7 +140,7 @@ npm run migration:revert
 ## Testing
 
 ```bash
-npm test                   # All 1,180 tests
+npm test                   # All tests should pass
 npm run test:cov           # Coverage report (100% enforced)
 npm test -- --watch        # Watch mode
 npm test -- --testPathPattern=users  # Run specific module tests

@@ -1,4 +1,5 @@
 import { Controller, Post, Get, Body, Ip } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Public } from '@/common/decorators/public.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
@@ -9,6 +10,7 @@ import {
   MobileVerifyOtpDto,
   MobileRefreshTokenDto,
   RegisterDependentDto,
+  AcceptConsentDto,
 } from './dto';
 
 @ApiTags('Mobile Auth')
@@ -18,6 +20,7 @@ export class MobileAuthController {
 
   @Post('register')
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Employee self-registration via company code' })
   async register(@Body() dto: MobileRegisterDto, @Ip() ip: string) {
     return this.mobileAuthService.register(dto, ip);
@@ -25,6 +28,7 @@ export class MobileAuthController {
 
   @Post('login')
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Employee login with company code + employee number' })
   async login(@Body() dto: MobileLoginDto) {
     return this.mobileAuthService.login(dto);
@@ -32,6 +36,7 @@ export class MobileAuthController {
 
   @Post('verify-otp')
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Verify OTP for mobile login/registration' })
   async verifyOtp(@Body() dto: MobileVerifyOtpDto) {
     return this.mobileAuthService.verifyOtp(dto.tempToken, dto.code);
@@ -39,6 +44,7 @@ export class MobileAuthController {
 
   @Post('refresh')
   @Public()
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Refresh mobile access token' })
   async refreshToken(@Body() dto: MobileRefreshTokenDto) {
     return this.mobileAuthService.refreshToken(dto.refreshToken);
@@ -48,10 +54,10 @@ export class MobileAuthController {
   @ApiOperation({ summary: 'Accept data privacy consent' })
   async acceptConsent(
     @CurrentUser('sub') employeeId: string,
-    @Body() body: { version: string; consentText: string },
+    @Body() dto: AcceptConsentDto,
     @Ip() ip: string,
   ) {
-    return this.mobileAuthService.acceptConsent(employeeId, body.version, body.consentText, ip);
+    return this.mobileAuthService.acceptConsent(employeeId, dto.version, dto.consentText, ip);
   }
 
   @Get('consent')

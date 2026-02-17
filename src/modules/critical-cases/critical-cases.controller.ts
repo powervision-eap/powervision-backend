@@ -16,6 +16,9 @@ import {
   UpdateCriticalCaseDto,
   CreateRiskFactorDto,
   CreateSafetyPlanDto,
+  NotifyCriticalCaseDto,
+  ReviewCriticalCaseDto,
+  ResolveCriticalCaseDto,
 } from './dto';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
@@ -122,10 +125,10 @@ export class CriticalCasesController {
   @ApiOperation({ summary: 'Send notification for a critical case' })
   async notify(
     @Param('id', ParseUuidPipe) id: string,
-    @Body() body: { recipients: string[] },
+    @Body() dto: NotifyCriticalCaseDto,
     @CurrentUser('sub') actorId: string,
   ) {
-    return this.criticalCasesService.notify(id, body.recipients, actorId);
+    return this.criticalCasesService.notify(id, dto.recipients, actorId);
   }
 
   @Patch(':id/review')
@@ -133,10 +136,10 @@ export class CriticalCasesController {
   @ApiOperation({ summary: 'Mark critical case as reviewed' })
   async review(
     @Param('id', ParseUuidPipe) id: string,
-    @Body() body: { resolutionNotes?: string },
+    @Body() dto: ReviewCriticalCaseDto,
     @CurrentUser('sub') actorId: string,
   ) {
-    return this.criticalCasesService.review(id, body.resolutionNotes || null, actorId);
+    return this.criticalCasesService.review(id, dto.resolutionNotes || null, actorId);
   }
 
   @Patch(':id/resolve')
@@ -144,10 +147,10 @@ export class CriticalCasesController {
   @ApiOperation({ summary: 'Resolve a critical case' })
   async resolve(
     @Param('id', ParseUuidPipe) id: string,
-    @Body() body: { resolutionNotes: string },
+    @Body() dto: ResolveCriticalCaseDto,
     @CurrentUser('sub') actorId: string,
   ) {
-    return this.criticalCasesService.resolve(id, body.resolutionNotes, actorId);
+    return this.criticalCasesService.resolve(id, dto.resolutionNotes, actorId);
   }
 
   @Patch(':id')

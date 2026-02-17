@@ -2,9 +2,9 @@
 # Optimized for Azure Container Apps
 
 # ============================================
-# Stage 1: Dependencies
+# Stage 1: Builder
 # ============================================
-FROM node:24.11.1-alpine AS deps
+FROM node:24.11.1-alpine AS builder
 
 WORKDIR /app
 
@@ -14,31 +14,17 @@ RUN apk add --no-cache libc6-compat
 # Copy package files
 COPY package.json package-lock.json* ./
 
-# Install production dependencies only (ignore scripts to skip husky)
-RUN npm ci --only=production --ignore-scripts && npm cache clean --force
-
-# ============================================
-# Stage 2: Builder
-# ============================================
-FROM node:24.11.1-alpine AS builder
-
-WORKDIR /app
-
-# Copy dependencies from deps stage
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-
 # Install all dependencies (including devDependencies for build)
 RUN npm ci
+
+# Copy source
+COPY . .
 
 # Build the application
 RUN npm run build
 
-# Remove devDependencies after build
-RUN npm prune --production
-
 # ============================================
-# Stage 3: Production Runner
+# Stage 2: Production Runner
 # ============================================
 FROM node:24.11.1-alpine AS runner
 
@@ -52,10 +38,12 @@ RUN addgroup --system --gid 1001 nodejs && \
 # Port (NODE_ENV set via K8s deployment env vars)
 ENV PORT=3000
 
-# Copy only necessary files from builder
+# Copy package files and install production-only dependencies
+COPY package.json package-lock.json* ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+
+# Copy built application from builder
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
-COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
-COPY --from=builder --chown=nestjs:nodejs /app/package.json ./package.json
 
 # Switch to non-root user
 USER nestjs

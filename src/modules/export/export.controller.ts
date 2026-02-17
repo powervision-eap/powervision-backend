@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger'
 import { FastifyReply } from 'fastify';
 import { Roles } from '@/common/decorators';
 import { ExportService } from './export.service';
+import { QueueExportDto } from './dto';
 
 @ApiTags('Export')
 @Controller('export')
@@ -49,9 +50,7 @@ export class ExportController {
   @Post('queue')
   @Roles('admin', 'super_admin')
   @ApiOperation({ summary: 'Queue large export for background processing' })
-  async queueExport(
-    @Body() body: { type: string; format: string; filters?: Record<string, string> },
-  ) {
-    return this.exportService.queueExport(body.type, body.format, body.filters || {});
+  async queueExport(@Body() dto: QueueExportDto) {
+    return this.exportService.queueExport(dto.type, dto.format, dto.filters || {});
   }
 }

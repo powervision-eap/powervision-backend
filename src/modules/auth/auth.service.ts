@@ -18,7 +18,7 @@ import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { RegisterDto } from './dto';
-import { User, PasswordResetToken, UserSession } from '@/database/entities';
+import { User, PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
 
 @Injectable()
 export class AuthService {
@@ -33,6 +33,8 @@ export class AuthService {
     private readonly resetTokenRepository: Repository<PasswordResetToken>,
     @InjectRepository(UserSession)
     private readonly sessionRepository: Repository<UserSession>,
+    @InjectRepository(PasswordHistory)
+    private readonly passwordHistoryRepository: Repository<PasswordHistory>,
     @Inject(CACHE_MANAGER)
     private readonly cacheManager: Cache,
   ) {}
@@ -106,7 +108,11 @@ export class AuthService {
       return { requiresPasswordChange: true, tempToken };
     }
 
-    return this.issueTokens(user);
+    const tokens = await this.issueTokens(user);
+
+    // NI3: Nudge users without MFA to enroll (non-breaking — clients still get tokens)
+    // Note: This point is only reached when mfaEnabled=false (mfaEnabled=true returns early above)
+    return { ...tokens, mfaEnrollmentRequired: true };
   }
 
   async verifyMfa(tempToken: string, code: string) {
@@ -156,7 +162,7 @@ export class AuthService {
       userId: user.id,
       tokenHash,
       tokenPrefix,
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour (OWASP recommendation for healthcare)
     });
     await this.resetTokenRepository.save(resetToken);
 
@@ -198,9 +204,22 @@ export class AuthService {
       throw new BadRequestException('Invalid or expired reset token');
     }
 
+    // NI2: Check password history (last 5)
+    const user = await this.usersService.findByIdWithSecrets(resetToken.userId);
+    await this.checkPasswordHistory(user.id, newPassword);
+
+    // Save old password hash to history before changing
+    if (user.passwordHash) {
+      await this.passwordHistoryRepository.save(
+        this.passwordHistoryRepository.create({
+          userId: user.id,
+          passwordHash: user.passwordHash,
+        }),
+      );
+    }
+
     // Update password
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    const user = await this.usersService.findById(resetToken.userId);
 
     await this.usersService.update(
       user.id,
@@ -239,6 +258,17 @@ export class AuthService {
       throw new BadRequestException('Current password is incorrect');
     }
 
+    // NI2: Check password history (last 5)
+    await this.checkPasswordHistory(userId, newPassword);
+
+    // Save old password hash to history before changing
+    await this.passwordHistoryRepository.save(
+      this.passwordHistoryRepository.create({
+        userId,
+        passwordHash: user.passwordHash,
+      }),
+    );
+
     const passwordHash = await bcrypt.hash(newPassword, 10);
 
     await this.usersService.update(
@@ -265,16 +295,18 @@ export class AuthService {
     try {
       const payload = this.jwtService.verify(token);
 
+      // NC1: Hash incoming token for comparison (stored token is SHA-256 hash)
+      const incomingHash = crypto.createHash('sha256').update(token).digest('hex');
+
       // Check if token is blacklisted
-      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-      const isBlacklisted = await this.cacheManager.get(`blacklist:refresh:${tokenHash}`);
+      const isBlacklisted = await this.cacheManager.get(`blacklist:refresh:${incomingHash}`);
       if (isBlacklisted) {
         throw new UnauthorizedException('Token has been revoked');
       }
 
       const user = await this.usersService.findByIdWithSecrets(payload.sub);
 
-      if (!user || user.refreshToken !== token) {
+      if (!user || user.refreshToken !== incomingHash) {
         throw new UnauthorizedException('Invalid refresh token');
       }
 
@@ -288,10 +320,9 @@ export class AuthService {
     // Get the user's refresh token before nullifying it
     const user = await this.usersService.findByIdWithSecrets(userId);
 
-    // Blacklist the refresh token if it exists
+    // Blacklist the refresh token if it exists (stored value is already SHA-256 hash)
     if (user.refreshToken) {
-      const tokenHash = crypto.createHash('sha256').update(user.refreshToken).digest('hex');
-      const blacklistKey = `blacklist:refresh:${tokenHash}`;
+      const blacklistKey = `blacklist:refresh:${user.refreshToken}`;
 
       // TTL = 7 days (refresh token expiry) in milliseconds
       const ttl = 7 * 24 * 60 * 60 * 1000;
@@ -382,7 +413,9 @@ export class AuthService {
       expiresIn: this.configService.get('app.jwtRefreshExpiry'),
     });
 
-    await this.usersService.updateRefreshToken(user.id, refreshToken);
+    // NC1: Hash refresh token with SHA-256 before DB storage
+    const refreshTokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+    await this.usersService.updateRefreshToken(user.id, refreshTokenHash);
 
     await this.auditService.log({
       action: 'LOGIN',
@@ -415,5 +448,39 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
+  }
+
+  /**
+   * NI2: Check new password against last 5 passwords in history.
+   * Throws ConflictException if the new password matches any recent hash.
+   */
+  private async checkPasswordHistory(userId: string, newPassword: string) {
+    const recentPasswords = await this.passwordHistoryRepository.find({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+      take: 5,
+    });
+
+    for (const entry of recentPasswords) {
+      const isReused = await bcrypt.compare(newPassword, entry.passwordHash);
+      if (isReused) {
+        throw new ConflictException(
+          'This password was recently used. Please choose a different password.',
+        );
+      }
+    }
+  }
+
+  /**
+   * NC2: Validate CSRF state parameter for Entra ID OAuth flow.
+   * Checks cache and deletes state nonce after validation.
+   */
+  async validateEntraState(state: string): Promise<void> {
+    const cacheKey = `entra:state:${state}`;
+    const stored = await this.cacheManager.get(cacheKey);
+    if (!stored) {
+      throw new UnauthorizedException('Invalid or expired OAuth state');
+    }
+    await this.cacheManager.del(cacheKey);
   }
 }

@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { PasswordResetToken, UserSession } from '@/database/entities';
+import { PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -15,7 +15,7 @@ import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([PasswordResetToken, UserSession]),
+    TypeOrmModule.forFeature([PasswordResetToken, UserSession, PasswordHistory]),
     UsersModule,
     OtpModule,
     AuditModule,
@@ -27,6 +27,7 @@ import { AuditModule } from '../audit/audit.module';
         secret: configService.get('app.jwtSecret'),
         signOptions: {
           expiresIn: configService.get('app.jwtAccessExpiry'),
+          algorithm: 'HS256' as const,
         },
       }),
     }),

@@ -7,10 +7,16 @@ metadata:
     component: backend
     environment: staging
   annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
   ingressClassName: nginx
+  tls:
+    - secretName: backend-staging-tls
+      hosts:
+        - api-staging.powervision.com
   rules:
     - host: api-staging.powervision.com
       http:

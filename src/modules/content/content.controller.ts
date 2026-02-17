@@ -53,7 +53,6 @@ export class ContentController {
   }
 
   @Get('eap-scope/:accountId')
-  @Public()
   @ApiOperation({ summary: 'Get EAP scope info for an account' })
   async getEapScope(@Param('accountId', ParseUuidPipe) accountId: string) {
     return this.contentService.getEapScope(accountId);

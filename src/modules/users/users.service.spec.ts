@@ -198,6 +198,19 @@ describe('UsersService', () => {
   });
 
   describe('update', () => {
+    it('should use structuredClone for audit old value', async () => {
+      const existing = createUser({ id: 'update-id' });
+      userRepo.findOne.mockResolvedValue(existing);
+      userRepo.save.mockResolvedValue({ ...existing, firstName: 'Updated' });
+
+      await service.update('update-id', { firstName: 'Updated' } as any, 'actor');
+
+      // Verify audit log was called with old value that is a deep clone (not same reference)
+      const auditCall = auditService.log.mock.calls[0][0];
+      expect(auditCall.oldValue).not.toBe(existing);
+      expect(auditCall.oldValue.id).toBe('update-id');
+    });
+
     it('should update user and log audit', async () => {
       const existing = createUser({ id: 'update-id' });
       userRepo.findOne.mockResolvedValue(existing);

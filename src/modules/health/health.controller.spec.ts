@@ -70,6 +70,14 @@ describe('HealthController (modules/health)', () => {
     });
   });
 
+  describe('check (public endpoint)', () => {
+    it('should be accessible without auth (@Public)', async () => {
+      const result = await controller.check();
+      expect(result).toBeDefined();
+      expect(result.status).toBe('ok');
+    });
+  });
+
   describe('checkDatabasePool', () => {
     it('should return pool status', () => {
       const result = controller.checkDatabasePool();

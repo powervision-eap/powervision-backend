@@ -1,5 +1,6 @@
 import { Controller, Post, Get, Body, Query, UnauthorizedException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import {
   RegisterDto,
@@ -20,6 +21,7 @@ export class AuthController {
 
   @Public()
   @Post('register')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Register new user' })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
@@ -27,6 +29,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Login with email and password' })
   async login(@Body() dto: LoginDto) {
     const user = (await this.authService.validateUser(dto.email, dto.password)) as User | null;
@@ -38,6 +41,7 @@ export class AuthController {
 
   @Public()
   @Post('verify-mfa')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Verify MFA code after login' })
   verifyMfa(@Body() dto: VerifyMfaDto) {
     return this.authService.verifyMfa(dto.tempToken, dto.code);
@@ -45,6 +49,7 @@ export class AuthController {
 
   @Public()
   @Post('forgot-password')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   @ApiOperation({ summary: 'Request password reset' })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto.email);
@@ -52,6 +57,7 @@ export class AuthController {
 
   @Public()
   @Post('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Reset password with token' })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto.token, dto.newPassword);
@@ -66,6 +72,7 @@ export class AuthController {
 
   @Public()
   @Post('refresh')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Refresh access token' })
   refresh(@Body() dto: RefreshTokenDto) {
     return this.authService.refreshToken(dto.refreshToken);
@@ -97,7 +104,12 @@ export class AuthController {
   @Public()
   @Get('entra/callback')
   @ApiOperation({ summary: 'Entra ID SSO callback' })
-  entraCallback(@Query('code') code: string) {
+  async entraCallback(@Query('code') code: string, @Query('state') state: string) {
+    // Validate CSRF state parameter
+    if (!state) {
+      throw new UnauthorizedException('Missing OAuth state parameter');
+    }
+    await this.authService.validateEntraState(state);
     return this.authService.handleEntraCallback(code);
   }
 }

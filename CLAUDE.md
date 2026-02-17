@@ -8,7 +8,7 @@ EAP case management backend. NestJS 11 + Fastify + TypeORM + PostgreSQL.
 nvm use                         # Node 24.11.1
 npm run start:dev               # Dev server (watch mode, auto-sync DB)
 npm run build && npm run start:prod
-npm test                        # 1,180 tests, 81 suites
+npm test                        # Run all unit tests
 npm run test:cov                # Must maintain 100% coverage
 npm run lint                    # ESLint (pre-commit hook runs this automatically)
 npm run db:seed                 # Seed roles, permissions, categories
@@ -35,7 +35,7 @@ npm run migration:run           # Run pending migrations
 
 - **ORM**: TypeORM 0.3.x (NOT Drizzle) — **Database**: PostgreSQL (NOT MSSQL)
 - **Cache/Queue**: Redis + BullMQ — **Auth**: JWT + MFA/OTP + Entra ID SSO
-- **39 entities**, **25 modules**, **6 Azure integrations**, **5 BullMQ queues**
+- **40 entities**, **26 modules**, **6 Azure integrations**, **5 BullMQ queues**
 - Guards (JWT, Roles, Throttle) and interceptors are global — no `@UseGuards` on controllers
 - Swagger at `/docs` (not `/api/docs`)
 
@@ -68,5 +68,5 @@ SOC 2 Type II, HIPAA, Philippine Data Privacy Act (RA 10173):
 - Architecture + entity map: docs/CODEMAPS/INDEX.md
 - Development patterns: docs/GUIDES/development.md
 - Setup + env vars: docs/GUIDES/setup.md
-- API endpoints (167): docs/API/endpoints.md
+- API endpoints (182): docs/API/endpoints.md
 - Code templates (entity/service/controller/module/test): docs/GUIDES/patterns.md

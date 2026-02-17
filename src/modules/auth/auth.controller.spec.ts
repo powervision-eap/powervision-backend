@@ -17,6 +17,7 @@ describe('AuthController', () => {
     getProfile: jest.Mock;
     getEntraLoginUrl: jest.Mock;
     handleEntraCallback: jest.Mock;
+    validateEntraState: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -33,6 +34,7 @@ describe('AuthController', () => {
       getProfile: jest.fn(),
       getEntraLoginUrl: jest.fn(),
       handleEntraCallback: jest.fn(),
+      validateEntraState: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -179,13 +181,23 @@ describe('AuthController', () => {
   });
 
   describe('entraCallback', () => {
-    it('should handle Entra ID SSO callback', async () => {
+    it('should handle Entra ID SSO callback with valid state', async () => {
       const code = 'auth-code';
+      const state = 'valid-state-nonce';
       const result = { accessToken: 'token', refreshToken: 'refresh' };
+      service.validateEntraState.mockResolvedValue(undefined);
       service.handleEntraCallback.mockResolvedValue(result as any);
 
-      expect(await controller.entraCallback(code)).toEqual(result);
+      expect(await controller.entraCallback(code, state)).toEqual(result);
+      expect(service.validateEntraState).toHaveBeenCalledWith(state);
       expect(service.handleEntraCallback).toHaveBeenCalledWith(code);
+    });
+
+    it('should throw UnauthorizedException when state is missing', async () => {
+      const code = 'auth-code';
+      await expect(controller.entraCallback(code, undefined as any)).rejects.toThrow(
+        'Missing OAuth state parameter',
+      );
     });
   });
 });
