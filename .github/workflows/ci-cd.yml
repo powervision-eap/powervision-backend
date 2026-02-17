@@ -18,6 +18,17 @@ env:
   IMAGE_NAME: powervision-backend
   NAMESPACE: powervision
 
+# ===========================================================================
+# Pipeline overview:
+#
+#   PR / main push     → lint, test, e2e, build (CI only)
+#   develop push       → lint, test, e2e, build → docker push → deploy dev
+#   workflow_dispatch  → lint, test, e2e, build → docker push → deploy dev
+#
+# Future (when staging/prod Azure resources are provisioned):
+#   release/** push    → lint, test, e2e, build → docker push → deploy staging → deploy prod
+# ===========================================================================
+
 jobs:
   # ===========================================================================
   # CI — Runs on every push and PR
@@ -143,60 +154,30 @@ jobs:
           retention-days: 7
 
   # ===========================================================================
-  # CD — Only runs on push to develop/release branches (not PRs)
+  # CD — Only runs on push to develop or manual dispatch
   # ===========================================================================
-  check-version:
-    name: Check Version
+  prepare:
+    name: Prepare Release
     needs: [build]
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/develop')
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.current.outputs.version }}
-      changed: ${{ steps.check.outputs.changed }}
-      short-sha: ${{ steps.sha.outputs.short }}
+      version: ${{ steps.meta.outputs.version }}
+      short-sha: ${{ steps.meta.outputs.short-sha }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
 
-      - name: Get current version
-        id: current
-        run: echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
-
-      - name: Check version change
-        id: check
+      - name: Release metadata
+        id: meta
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Manual trigger — skipping version comparison"
-            exit 0
-          fi
-          if [ "${{ github.ref }}" = "refs/heads/develop" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Develop branch — skipping version comparison"
-            exit 0
-          fi
-          PREV=$(git show HEAD~1:package.json 2>/dev/null | jq -r .version 2>/dev/null || echo "")
-          CURR=$(jq -r .version package.json)
-          if [ "$CURR" != "$PREV" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Version changed: $PREV -> $CURR"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Version unchanged: $CURR"
-          fi
+          echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
+          echo "short-sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Short SHA
-        id: sha
-        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-  # ---------------------------------------------------------------------------
-  # Build Docker image and push to ACR
-  # ---------------------------------------------------------------------------
   docker-push:
     name: Build & Push Image
-    needs: [check-version]
-    if: needs.check-version.outputs.changed == 'true'
+    needs: [prepare]
     runs-on: ubuntu-latest
     environment: dev
     steps:
@@ -221,17 +202,14 @@ jobs:
           context: .
           push: true
           tags: |
-            ${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}
-            ${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${{ needs.check-version.outputs.short-sha }}
+            ${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.version }}
+            ${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${{ needs.prepare.outputs.short-sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # ---------------------------------------------------------------------------
-  # Deploy to dev AKS
-  # ---------------------------------------------------------------------------
   deploy-dev:
     name: Deploy to Dev
-    needs: [check-version, docker-push]
+    needs: [prepare, docker-push]
     runs-on: ubuntu-latest
     environment: dev
     env:
@@ -268,8 +246,6 @@ jobs:
 
       - name: Migrate legacy deployment
         run: |
-          # Old deployment used selector {app: backend}, new uses {app: powervision, component: backend}
-          # Kubernetes doesn't allow changing selectors, so delete the old one if it exists
           CURRENT=$(kubectl get deployment backend -n ${{ env.NAMESPACE }} \
             -o jsonpath='{.spec.selector.matchLabels}' 2>/dev/null || echo "")
           if echo "$CURRENT" | grep -q '"app":"backend"' && ! echo "$CURRENT" | grep -q '"component"'; then
@@ -283,7 +259,7 @@ jobs:
         run: |
           cd k8s/overlays/dev
           kustomize edit set image \
-            powervisiondevacr.azurecr.io/powervision-backend=${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}
+            powervisiondevacr.azurecr.io/powervision-backend=${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.version }}
           kustomize build . | kubectl apply -f -
 
       - name: Wait for rollout
@@ -319,162 +295,12 @@ jobs:
       - name: Deployment summary
         if: always()
         run: |
-          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "## 🚀 Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "| Key | Value |" >> "$GITHUB_STEP_SUMMARY"
           echo "|-----|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Version | \`${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Image | \`${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Commit | \`${{ needs.check-version.outputs.short-sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Environment | dev |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Cluster | ${{ env.AKS_CLUSTER }} |" >> "$GITHUB_STEP_SUMMARY"
-
-  # ---------------------------------------------------------------------------
-  # Deploy to staging AKS (requires approval via GitHub Environment)
-  # DISABLED: Enable when staging Azure resources are provisioned
-  # ---------------------------------------------------------------------------
-  deploy-staging:
-    name: Deploy to Staging
-    needs: [check-version, deploy-dev]
-    if: false # Enable when powervision-staging-rg exists
-    runs-on: ubuntu-latest
-    environment: staging
-    env:
-      AKS_CLUSTER: powervision-staging-aks
-      AKS_RESOURCE_GROUP: powervision-staging-rg
-      KEY_VAULT: powervision-staging-kv
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Azure Login
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Get AKS credentials
-        run: |
-          az aks get-credentials \
-            --resource-group ${{ env.AKS_RESOURCE_GROUP }} \
-            --name ${{ env.AKS_CLUSTER }} \
-            --overwrite-existing
-
-      - name: Create namespace
-        run: |
-          kubectl create namespace ${{ env.NAMESPACE }} \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Sync Key Vault secrets
-        uses: ./.github/actions/sync-keyvault-secrets
-        with:
-          key-vault-name: ${{ env.KEY_VAULT }}
-          namespace: ${{ env.NAMESPACE }}
-
-      - name: Deploy with Kustomize
-        run: |
-          cd k8s/overlays/staging
-          kustomize edit set image \
-            powervisiondevacr.azurecr.io/powervision-backend=${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}
-          kustomize build . | kubectl apply -f -
-
-      - name: Wait for rollout
-        run: |
-          kubectl rollout status deployment/backend \
-            --namespace=${{ env.NAMESPACE }} \
-            --timeout=300s
-
-      - name: Health check
-        run: |
-          kubectl wait --for=condition=ready pod \
-            -l app=powervision,component=backend \
-            --namespace=${{ env.NAMESPACE }} \
-            --timeout=120s
-
-      - name: Deployment summary
-        if: always()
-        run: |
-          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Key | Value |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|-----|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Version | \`${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Image | \`${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Commit | \`${{ needs.check-version.outputs.short-sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Environment | staging |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Cluster | ${{ env.AKS_CLUSTER }} |" >> "$GITHUB_STEP_SUMMARY"
-
-  # ---------------------------------------------------------------------------
-  # Deploy to production AKS (requires approval via GitHub Environment)
-  # DISABLED: Enable when production Azure resources are provisioned
-  # ---------------------------------------------------------------------------
-  deploy-prod:
-    name: Deploy to Production
-    needs: [check-version, deploy-staging]
-    if: false # Enable when powervision-prod-rg exists
-    runs-on: ubuntu-latest
-    environment: production
-    env:
-      AKS_CLUSTER: powervision-prod-aks
-      AKS_RESOURCE_GROUP: powervision-prod-rg
-      KEY_VAULT: powervision-prod-kv
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Azure Login
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Get AKS credentials
-        run: |
-          az aks get-credentials \
-            --resource-group ${{ env.AKS_RESOURCE_GROUP }} \
-            --name ${{ env.AKS_CLUSTER }} \
-            --overwrite-existing
-
-      - name: Create namespace
-        run: |
-          kubectl create namespace ${{ env.NAMESPACE }} \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Sync Key Vault secrets
-        uses: ./.github/actions/sync-keyvault-secrets
-        with:
-          key-vault-name: ${{ env.KEY_VAULT }}
-          namespace: ${{ env.NAMESPACE }}
-
-      - name: Deploy with Kustomize
-        run: |
-          cd k8s/overlays/prod
-          kustomize edit set image \
-            powervisiondevacr.azurecr.io/powervision-backend=${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}
-          kustomize build . | kubectl apply -f -
-
-      - name: Wait for rollout
-        run: |
-          kubectl rollout status deployment/backend \
-            --namespace=${{ env.NAMESPACE }} \
-            --timeout=300s
-
-      - name: Health check
-        run: |
-          kubectl wait --for=condition=ready pod \
-            -l app=powervision,component=backend \
-            --namespace=${{ env.NAMESPACE }} \
-            --timeout=120s
-
-      - name: Deployment summary
-        if: always()
-        run: |
-          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Key | Value |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|-----|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Version | \`${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Image | \`${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Commit | \`${{ needs.check-version.outputs.short-sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Environment | production |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Version | \`${{ needs.prepare.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Image | \`${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Commit | \`${{ needs.prepare.outputs.short-sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Environment | **dev** |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Cluster | ${{ env.AKS_CLUSTER }} |" >> "$GITHUB_STEP_SUMMARY"
