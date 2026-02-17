@@ -208,6 +208,19 @@ jobs:
           kubectl apply -f k8s/configmap.yaml
           kubectl apply -f k8s/serviceaccount.yaml
 
+      - name: Migrate legacy deployment
+        run: |
+          # Old deployment used selector {app: backend}, new uses {app: powervision, component: backend}
+          # Kubernetes doesn't allow changing selectors, so delete the old one if it exists
+          CURRENT=$(kubectl get deployment backend -n ${{ env.NAMESPACE }} \
+            -o jsonpath='{.spec.selector.matchLabels}' 2>/dev/null || echo "")
+          if echo "$CURRENT" | grep -q '"app":"backend"' && ! echo "$CURRENT" | grep -q '"component"'; then
+            echo "Legacy deployment detected (selector: app=backend). Deleting for migration..."
+            kubectl delete deployment backend -n ${{ env.NAMESPACE }} --wait=true
+          else
+            echo "No migration needed"
+          fi
+
       - name: Deploy with Kustomize
         run: |
           cd k8s/overlays/dev
