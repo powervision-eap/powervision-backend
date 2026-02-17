@@ -278,10 +278,12 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # 5. Deploy to staging AKS (requires approval via GitHub Environment)
+  #    DISABLED: Enable when staging Azure resources are provisioned
   # ---------------------------------------------------------------------------
   deploy-staging:
     name: Deploy to Staging
     needs: [check-version, deploy-dev]
+    if: false  # Enable when powervision-staging-rg exists
     runs-on: ubuntu-latest
     environment: staging
     env:
@@ -382,10 +384,12 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # 6. Deploy to production AKS (requires approval via GitHub Environment)
+  #    DISABLED: Enable when production Azure resources are provisioned
   # ---------------------------------------------------------------------------
   deploy-prod:
     name: Deploy to Production
     needs: [check-version, deploy-staging]
+    if: false  # Enable when powervision-prod-rg exists
     runs-on: ubuntu-latest
     environment: production
     env:

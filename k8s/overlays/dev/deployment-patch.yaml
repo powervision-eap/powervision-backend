@@ -21,10 +21,10 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 128Mi
+              memory: 256Mi
             limits:
               cpu: 300m
-              memory: 256Mi
+              memory: 384Mi
           env:
             - name: DB_HOST
               value: "powervision-dev-postgres.postgres.database.azure.com"
