@@ -3,6 +3,7 @@ name: CD Backend
 on:
   push:
     branches:
+      - develop
       - "release/**"
   workflow_dispatch:
 
@@ -42,6 +43,11 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "Manual trigger — skipping version comparison"
+            exit 0
+          fi
+          if [ "${{ github.ref }}" = "refs/heads/develop" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Develop branch — skipping version comparison"
             exit 0
           fi
           PREV=$(git show HEAD~1:package.json 2>/dev/null | jq -r .version 2>/dev/null || echo "")
