@@ -1,0 +1,459 @@
+name: CD Backend
+
+on:
+  push:
+    branches:
+      - "release/**"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  actions: read
+
+env:
+  ACR_REGISTRY: pvisionacr.azurecr.io
+  IMAGE_NAME: powervision-backend
+  NAMESPACE: powervision
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Check if package.json version changed (skip deploy if not)
+  # ---------------------------------------------------------------------------
+  check-version:
+    name: Check Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.current.outputs.version }}
+      changed: ${{ steps.check.outputs.changed }}
+      short-sha: ${{ steps.sha.outputs.short }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Get current version
+        id: current
+        run: echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Check version change
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Manual trigger — skipping version comparison"
+            exit 0
+          fi
+          PREV=$(git show HEAD~1:package.json 2>/dev/null | jq -r .version 2>/dev/null || echo "")
+          CURR=$(jq -r .version package.json)
+          if [ "$CURR" != "$PREV" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Version changed: $PREV -> $CURR"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Version unchanged: $CURR"
+          fi
+
+      - name: Short SHA
+        id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # 2. Wait for CI workflow to pass on the same commit
+  # ---------------------------------------------------------------------------
+  ci-gate:
+    name: CI Gate
+    needs: check-version
+    if: needs.check-version.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for CI to pass
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const sha = context.sha;
+            const maxAttempts = 30;   // 30 x 20s = 10 min max wait
+            const delayMs = 20_000;
+
+            for (let i = 0; i < maxAttempts; i++) {
+              const { data: { workflow_runs } } =
+                await github.rest.actions.listWorkflowRunsForRepo({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  head_sha: sha,
+                });
+
+              const ciRun = workflow_runs.find(r => r.name === 'CI');
+
+              if (ciRun) {
+                if (ciRun.status === 'completed') {
+                  if (ciRun.conclusion === 'success') {
+                    core.info(`CI passed (run #${ciRun.run_number})`);
+                    return;
+                  }
+                  core.setFailed(`CI failed: ${ciRun.conclusion} (run #${ciRun.run_number})`);
+                  return;
+                }
+                core.info(`Attempt ${i + 1}/${maxAttempts}: CI in progress (${ciRun.status})...`);
+              } else {
+                core.info(`Attempt ${i + 1}/${maxAttempts}: CI not started yet...`);
+              }
+
+              await new Promise(r => setTimeout(r, delayMs));
+            }
+
+            core.setFailed(
+              'Timed out waiting for CI (10 min). ' +
+              'Ensure CI workflow triggers on release/** branches.'
+            );
+
+  # ---------------------------------------------------------------------------
+  # 3. Build Docker image and push to ACR
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build & Push Image
+    needs: [check-version, ci-gate]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to ACR
+        run: az acr login --name pvisionacr
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}
+            ${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${{ needs.check-version.outputs.short-sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ---------------------------------------------------------------------------
+  # 4. Deploy to dev AKS
+  # ---------------------------------------------------------------------------
+  deploy-dev:
+    name: Deploy to Dev
+    needs: [check-version, build]
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      AKS_CLUSTER: powervision-dev-aks
+      AKS_RESOURCE_GROUP: powervision-dev-rg
+      KEY_VAULT: powervision-dev-kv
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get AKS credentials
+        run: |
+          az aks get-credentials \
+            --resource-group ${{ env.AKS_RESOURCE_GROUP }} \
+            --name ${{ env.AKS_CLUSTER }} \
+            --overwrite-existing
+
+      - name: Create namespace
+        run: |
+          kubectl create namespace ${{ env.NAMESPACE }} \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Sync Key Vault secrets
+        run: |
+          DB_PASSWORD=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name postgres-admin-password \
+            --query value -o tsv)
+          JWT_SECRET=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name jwt-secret \
+            --query value -o tsv)
+          SESSION_SECRET=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name session-secret \
+            --query value -o tsv)
+          STORAGE_CONN=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name azure-storage-connection-string \
+            --query value -o tsv)
+
+          kubectl create secret generic backend-secrets \
+            --namespace=${{ env.NAMESPACE }} \
+            --from-literal=DB_PASSWORD="$DB_PASSWORD" \
+            --from-literal=JWT_SECRET="$JWT_SECRET" \
+            --from-literal=SESSION_SECRET="$SESSION_SECRET" \
+            --from-literal=AZURE_STORAGE_CONNECTION_STRING="$STORAGE_CONN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply supporting resources
+        run: |
+          kubectl apply -f k8s/configmap.yaml
+          kubectl apply -f k8s/serviceaccount.yaml
+          kubectl apply -f k8s/secret.yaml
+
+      - name: Deploy with Kustomize
+        run: |
+          cd k8s/overlays/dev
+          kustomize edit set image \
+            pvisionacr.azurecr.io/powervision-backend=${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}
+          kustomize build . | kubectl apply -f -
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/backend \
+            --namespace=${{ env.NAMESPACE }} \
+            --timeout=300s
+
+      - name: Health check
+        run: |
+          kubectl wait --for=condition=ready pod \
+            -l app=powervision,component=backend \
+            --namespace=${{ env.NAMESPACE }} \
+            --timeout=120s
+
+          POD=$(kubectl get pod \
+            -l app=powervision,component=backend \
+            --namespace=${{ env.NAMESPACE }} \
+            -o jsonpath='{.items[0].metadata.name}')
+
+          kubectl exec "$POD" --namespace=${{ env.NAMESPACE }} -- \
+            node -e "
+              require('http').get('http://localhost:3000/health', (r) => {
+                let d = '';
+                r.on('data', c => d += c);
+                r.on('end', () => {
+                  console.log('Status:', r.statusCode, d);
+                  process.exit(r.statusCode === 200 ? 0 : 1);
+                });
+              }).on('error', e => { console.error(e); process.exit(1); });
+            "
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Key | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-----|-------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Version | \`${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Image | \`${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Commit | \`${{ needs.check-version.outputs.short-sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Environment | dev |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Cluster | ${{ env.AKS_CLUSTER }} |" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # 5. Deploy to staging AKS (requires approval via GitHub Environment)
+  # ---------------------------------------------------------------------------
+  deploy-staging:
+    name: Deploy to Staging
+    needs: [check-version, deploy-dev]
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      AKS_CLUSTER: powervision-staging-aks
+      AKS_RESOURCE_GROUP: powervision-staging-rg
+      KEY_VAULT: powervision-staging-kv
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get AKS credentials
+        run: |
+          az aks get-credentials \
+            --resource-group ${{ env.AKS_RESOURCE_GROUP }} \
+            --name ${{ env.AKS_CLUSTER }} \
+            --overwrite-existing
+
+      - name: Create namespace
+        run: |
+          kubectl create namespace ${{ env.NAMESPACE }} \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Sync Key Vault secrets
+        run: |
+          DB_PASSWORD=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name postgres-admin-password \
+            --query value -o tsv)
+          JWT_SECRET=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name jwt-secret \
+            --query value -o tsv)
+          SESSION_SECRET=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name session-secret \
+            --query value -o tsv)
+          STORAGE_CONN=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name azure-storage-connection-string \
+            --query value -o tsv)
+
+          kubectl create secret generic backend-secrets \
+            --namespace=${{ env.NAMESPACE }} \
+            --from-literal=DB_PASSWORD="$DB_PASSWORD" \
+            --from-literal=JWT_SECRET="$JWT_SECRET" \
+            --from-literal=SESSION_SECRET="$SESSION_SECRET" \
+            --from-literal=AZURE_STORAGE_CONNECTION_STRING="$STORAGE_CONN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply supporting resources
+        run: |
+          kubectl apply -f k8s/configmap.yaml
+          kubectl apply -f k8s/serviceaccount.yaml
+          kubectl apply -f k8s/secret.yaml
+
+      - name: Deploy with Kustomize
+        run: |
+          cd k8s/overlays/staging
+          kustomize edit set image \
+            pvisionacr.azurecr.io/powervision-backend=${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}
+          kustomize build . | kubectl apply -f -
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/backend \
+            --namespace=${{ env.NAMESPACE }} \
+            --timeout=300s
+
+      - name: Health check
+        run: |
+          kubectl wait --for=condition=ready pod \
+            -l app=powervision,component=backend \
+            --namespace=${{ env.NAMESPACE }} \
+            --timeout=120s
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Key | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-----|-------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Version | \`${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Image | \`${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Commit | \`${{ needs.check-version.outputs.short-sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Environment | staging |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Cluster | ${{ env.AKS_CLUSTER }} |" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # 6. Deploy to production AKS (requires approval via GitHub Environment)
+  # ---------------------------------------------------------------------------
+  deploy-prod:
+    name: Deploy to Production
+    needs: [check-version, deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AKS_CLUSTER: powervision-prod-aks
+      AKS_RESOURCE_GROUP: powervision-prod-rg
+      KEY_VAULT: powervision-prod-kv
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get AKS credentials
+        run: |
+          az aks get-credentials \
+            --resource-group ${{ env.AKS_RESOURCE_GROUP }} \
+            --name ${{ env.AKS_CLUSTER }} \
+            --overwrite-existing
+
+      - name: Create namespace
+        run: |
+          kubectl create namespace ${{ env.NAMESPACE }} \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Sync Key Vault secrets
+        run: |
+          DB_PASSWORD=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name postgres-admin-password \
+            --query value -o tsv)
+          JWT_SECRET=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name jwt-secret \
+            --query value -o tsv)
+          SESSION_SECRET=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name session-secret \
+            --query value -o tsv)
+          STORAGE_CONN=$(az keyvault secret show \
+            --vault-name ${{ env.KEY_VAULT }} \
+            --name azure-storage-connection-string \
+            --query value -o tsv)
+
+          kubectl create secret generic backend-secrets \
+            --namespace=${{ env.NAMESPACE }} \
+            --from-literal=DB_PASSWORD="$DB_PASSWORD" \
+            --from-literal=JWT_SECRET="$JWT_SECRET" \
+            --from-literal=SESSION_SECRET="$SESSION_SECRET" \
+            --from-literal=AZURE_STORAGE_CONNECTION_STRING="$STORAGE_CONN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply supporting resources
+        run: |
+          kubectl apply -f k8s/configmap.yaml
+          kubectl apply -f k8s/serviceaccount.yaml
+          kubectl apply -f k8s/secret.yaml
+
+      - name: Deploy with Kustomize
+        run: |
+          cd k8s/overlays/prod
+          kustomize edit set image \
+            pvisionacr.azurecr.io/powervision-backend=${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}
+          kustomize build . | kubectl apply -f -
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/backend \
+            --namespace=${{ env.NAMESPACE }} \
+            --timeout=300s
+
+      - name: Health check
+        run: |
+          kubectl wait --for=condition=ready pod \
+            -l app=powervision,component=backend \
+            --namespace=${{ env.NAMESPACE }} \
+            --timeout=120s
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Key | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-----|-------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Version | \`${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Image | \`${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.check-version.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Commit | \`${{ needs.check-version.outputs.short-sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Environment | production |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Cluster | ${{ env.AKS_CLUSTER }} |" >> "$GITHUB_STEP_SUMMARY"

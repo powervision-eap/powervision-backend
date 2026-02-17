@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    environment: staging
+spec:
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        environment: staging
+    spec:
+      containers:
+        - name: backend
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          env:
+            - name: DB_HOST
+              value: "powervision-staging-postgres.postgres.database.azure.com"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "powervision"
+            - name: DB_USER
+              value: "pgadmin"
+            - name: DB_SSL
+              value: "true"
+            - name: AZURE_KEY_VAULT_URL
+              value: "https://powervision-staging-kv.vault.azure.net"

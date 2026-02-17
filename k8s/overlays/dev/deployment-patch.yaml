@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    environment: dev
+spec:
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        environment: dev
+    spec:
+      containers:
+        - name: backend
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          env:
+            - name: DB_HOST
+              value: "powervision-dev-postgres.postgres.database.azure.com"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "powervision"
+            - name: DB_USER
+              value: "pgadmin"
+            - name: DB_SSL
+              value: "true"
+            - name: AZURE_KEY_VAULT_URL
+              value: "https://powervision-dev-kv.vault.azure.net"
