@@ -12,7 +12,7 @@ describe('Reports E2E', () => {
     app = await createTestApp(AppModule);
     server = app.getHttpServer();
 
-    const auth = await registerAndLogin(server, { email: 'reports-e2e@test.com' });
+    const auth = await registerAndLogin(server, { email: `reports-e2e-${Date.now()}@test.com` });
     accessToken = auth.accessToken;
   });
 
@@ -103,7 +103,7 @@ describe('Reports E2E', () => {
 
     it('GET /reports/account/:accountId', async () => {
       const res = await request(server)
-        .get('/reports/account/00000000-0000-0000-0000-000000000001')
+        .get('/reports/account/a1111111-1111-4111-a111-111111111111')
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(403);
 
@@ -116,7 +116,7 @@ describe('Reports E2E', () => {
   describe('GET /reports/hr-dashboard/:accountId (hr_poc allowed)', () => {
     it('should not return 401 or 403 for hr_poc user', async () => {
       const res = await request(server)
-        .get('/reports/hr-dashboard/00000000-0000-0000-0000-000000000001')
+        .get('/reports/hr-dashboard/a1111111-1111-4111-a111-111111111111')
         .set('Authorization', `Bearer ${accessToken}`);
 
       // hr_poc is allowed — expect 200 (success) or 404 (account not found), never 401/403
@@ -125,7 +125,7 @@ describe('Reports E2E', () => {
 
     it('should return 401 without authentication', async () => {
       const res = await request(server)
-        .get('/reports/hr-dashboard/00000000-0000-0000-0000-000000000001')
+        .get('/reports/hr-dashboard/a1111111-1111-4111-a111-111111111111')
         .expect(401);
 
       expect(res.body).toHaveProperty('statusCode', 401);

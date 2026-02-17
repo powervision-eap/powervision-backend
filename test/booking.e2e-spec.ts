@@ -12,7 +12,7 @@ describe('Booking E2E', () => {
     app = await createTestApp(AppModule);
     server = app.getHttpServer();
 
-    const auth = await registerAndLogin(server, { email: 'booking-e2e@test.com' });
+    const auth = await registerAndLogin(server, { email: `booking-e2e-${Date.now()}@test.com` });
     accessToken = auth.accessToken;
   });
 
@@ -26,7 +26,7 @@ describe('Booking E2E', () => {
     it('GET /mobile/booking/available-slots returns 401 without token', async () => {
       const res = await request(server)
         .get('/mobile/booking/available-slots')
-        .query({ providerId: '00000000-0000-0000-0000-000000000001', date: '2026-06-15' })
+        .query({ providerId: 'b2222222-2222-4222-b222-222222222222', date: '2026-06-15' })
         .expect(401);
 
       expect(res.body).toHaveProperty('statusCode', 401);
@@ -36,8 +36,8 @@ describe('Booking E2E', () => {
       const res = await request(server)
         .post('/mobile/booking')
         .send({
-          caseId: '00000000-0000-0000-0000-000000000001',
-          providerId: '00000000-0000-0000-0000-000000000002',
+          caseId: 'a1111111-1111-4111-a111-111111111111',
+          providerId: 'b2222222-2222-4222-b222-222222222222',
           scheduledAt: '2026-06-15T10:00:00Z',
         })
         .expect(401);
@@ -47,7 +47,7 @@ describe('Booking E2E', () => {
 
     it('PATCH /mobile/booking/:id/reschedule returns 401 without token', async () => {
       const res = await request(server)
-        .patch('/mobile/booking/00000000-0000-0000-0000-000000000001/reschedule')
+        .patch('/mobile/booking/a1111111-1111-4111-a111-111111111111/reschedule')
         .send({ newScheduledAt: '2026-06-20T10:00:00Z' })
         .expect(401);
 
@@ -56,7 +56,7 @@ describe('Booking E2E', () => {
 
     it('PATCH /mobile/booking/:id/cancel returns 401 without token', async () => {
       const res = await request(server)
-        .patch('/mobile/booking/00000000-0000-0000-0000-000000000001/cancel')
+        .patch('/mobile/booking/a1111111-1111-4111-a111-111111111111/cancel')
         .send({ reason: 'Testing' })
         .expect(401);
 
@@ -67,7 +67,7 @@ describe('Booking E2E', () => {
       const res = await request(server)
         .get('/mobile/booking/available-slots')
         .set('Authorization', 'Bearer invalid-token')
-        .query({ providerId: '00000000-0000-0000-0000-000000000001', date: '2026-06-15' })
+        .query({ providerId: 'b2222222-2222-4222-b222-222222222222', date: '2026-06-15' })
         .expect(401);
 
       expect(res.body).toHaveProperty('statusCode', 401);
@@ -81,7 +81,7 @@ describe('Booking E2E', () => {
       const res = await request(server)
         .get('/mobile/booking/available-slots')
         .set('Authorization', `Bearer ${accessToken}`)
-        .query({ providerId: '00000000-0000-0000-0000-000000000999', date: '2026-06-15' })
+        .query({ providerId: 'c3333333-3333-4333-b333-333333333333', date: '2026-06-15' })
         .expect(404);
 
       expect(res.body).toHaveProperty('statusCode', 404);
@@ -97,7 +97,7 @@ describe('Booking E2E', () => {
         .post('/mobile/booking')
         .set('Authorization', `Bearer ${accessToken}`)
         .send({
-          providerId: '00000000-0000-0000-0000-000000000001',
+          providerId: 'b2222222-2222-4222-b222-222222222222',
           scheduledAt: '2026-06-15T10:00:00Z',
         })
         .expect(400);
@@ -111,7 +111,7 @@ describe('Booking E2E', () => {
         .set('Authorization', `Bearer ${accessToken}`)
         .send({
           caseId: 'not-a-uuid',
-          providerId: '00000000-0000-0000-0000-000000000001',
+          providerId: 'b2222222-2222-4222-b222-222222222222',
           scheduledAt: '2026-06-15T10:00:00Z',
         })
         .expect(400);
@@ -124,8 +124,8 @@ describe('Booking E2E', () => {
         .post('/mobile/booking')
         .set('Authorization', `Bearer ${accessToken}`)
         .send({
-          caseId: '00000000-0000-0000-0000-000000000001',
-          providerId: '00000000-0000-0000-0000-000000000002',
+          caseId: 'a1111111-1111-4111-a111-111111111111',
+          providerId: 'b2222222-2222-4222-b222-222222222222',
           scheduledAt: '2026-06-15T10:00:00Z',
         })
         .expect(404);
@@ -150,7 +150,7 @@ describe('Booking E2E', () => {
 
     it('returns 404 for non-existent session', async () => {
       const res = await request(server)
-        .patch('/mobile/booking/00000000-0000-0000-0000-000000000999/reschedule')
+        .patch('/mobile/booking/c3333333-3333-4333-b333-333333333333/reschedule')
         .set('Authorization', `Bearer ${accessToken}`)
         .send({ newScheduledAt: '2026-06-20T10:00:00Z' })
         .expect(404);
@@ -175,7 +175,7 @@ describe('Booking E2E', () => {
 
     it('returns 400 when reason is missing (DTO validation)', async () => {
       const res = await request(server)
-        .patch('/mobile/booking/00000000-0000-0000-0000-000000000001/cancel')
+        .patch('/mobile/booking/a1111111-1111-4111-a111-111111111111/cancel')
         .set('Authorization', `Bearer ${accessToken}`)
         .send({})
         .expect(400);
@@ -185,7 +185,7 @@ describe('Booking E2E', () => {
 
     it('returns 404 for non-existent session', async () => {
       const res = await request(server)
-        .patch('/mobile/booking/00000000-0000-0000-0000-000000000999/cancel')
+        .patch('/mobile/booking/c3333333-3333-4333-b333-333333333333/cancel')
         .set('Authorization', `Bearer ${accessToken}`)
         .send({ reason: 'No longer needed' })
         .expect(404);

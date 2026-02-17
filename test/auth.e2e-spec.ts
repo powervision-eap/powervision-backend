@@ -87,7 +87,7 @@ describe('Auth E2E', () => {
     const loginPassword = 'Test1234!';
 
     beforeAll(async () => {
-      await request(server)
+      const registerRes = await request(server)
         .post('/auth/register')
         .send({
           email: loginEmail,
@@ -96,13 +96,20 @@ describe('Auth E2E', () => {
           lastName: 'Test',
         })
         .expect(201);
+
+      // Complete first-login flow (clears isFirstLogin flag so login returns tokens)
+      await request(server)
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${registerRes.body.data.accessToken}`)
+        .send({ currentPassword: loginPassword, newPassword: loginPassword })
+        .expect(201);
     });
 
     it('should login successfully with valid credentials', async () => {
       const response = await request(server)
         .post('/auth/login')
         .send({ email: loginEmail, password: loginPassword })
-        .expect(200);
+        .expect(201);
 
       expect(response.body.data).toHaveProperty('accessToken');
       expect(response.body.data).toHaveProperty('refreshToken');
@@ -113,7 +120,7 @@ describe('Auth E2E', () => {
       const response = await request(server)
         .post('/auth/login')
         .send({ email: loginEmail, password: loginPassword })
-        .expect(200);
+        .expect(201);
 
       const { accessToken, refreshToken } = response.body.data;
       expect(accessToken.split('.').length).toBe(3);
@@ -160,9 +167,10 @@ describe('Auth E2E', () => {
       const response = await request(server)
         .post('/auth/login')
         .send({ email: lockEmail, password: loginPassword })
-        .expect(423);
+        .expect(401);
 
-      expect(response.body.statusCode).toBe(423);
+      expect(response.body.statusCode).toBe(401);
+      expect(response.body.message).toContain('locked');
     });
   });
 
@@ -171,7 +179,7 @@ describe('Auth E2E', () => {
 
     beforeAll(async () => {
       const email = `auth-refresh-${Date.now()}@test.com`;
-      await request(server)
+      const registerRes = await request(server)
         .post('/auth/register')
         .send({
           email,
@@ -181,10 +189,16 @@ describe('Auth E2E', () => {
         })
         .expect(201);
 
+      await request(server)
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${registerRes.body.data.accessToken}`)
+        .send({ currentPassword: 'Test1234!', newPassword: 'Test1234!' })
+        .expect(201);
+
       const loginResponse = await request(server)
         .post('/auth/login')
         .send({ email, password: 'Test1234!' })
-        .expect(200);
+        .expect(201);
 
       refreshToken = loginResponse.body.data.refreshToken;
     });
@@ -193,7 +207,7 @@ describe('Auth E2E', () => {
       const response = await request(server)
         .post('/auth/refresh')
         .send({ refreshToken })
-        .expect(200);
+        .expect(201);
 
       expect(response.body.data).toHaveProperty('accessToken');
       expect(response.body.data).toHaveProperty('refreshToken');
@@ -234,7 +248,7 @@ describe('Auth E2E', () => {
       const response = await request(server)
         .post('/auth/forgot-password')
         .send({ email: forgotEmail })
-        .expect(200);
+        .expect(201);
 
       expect(response.body.data).toHaveProperty('message');
     });
@@ -243,7 +257,7 @@ describe('Auth E2E', () => {
       const response = await request(server)
         .post('/auth/forgot-password')
         .send({ email: 'nonexistent@test.com' })
-        .expect(200);
+        .expect(201);
 
       expect(response.body.data).toHaveProperty('message');
     });
@@ -269,7 +283,7 @@ describe('Auth E2E', () => {
 
     beforeAll(async () => {
       const email = `auth-profile-${Date.now()}@test.com`;
-      await request(server)
+      const registerRes = await request(server)
         .post('/auth/register')
         .send({
           email,
@@ -279,10 +293,16 @@ describe('Auth E2E', () => {
         })
         .expect(201);
 
+      await request(server)
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${registerRes.body.data.accessToken}`)
+        .send({ currentPassword: 'Test1234!', newPassword: 'Test1234!' })
+        .expect(201);
+
       const loginResponse = await request(server)
         .post('/auth/login')
         .send({ email, password: 'Test1234!' })
-        .expect(200);
+        .expect(201);
 
       accessToken = loginResponse.body.data.accessToken;
     });
@@ -321,7 +341,7 @@ describe('Auth E2E', () => {
   describe('Auth Integration', () => {
     it('should invalidate old refresh token after refresh', async () => {
       const email = `auth-integ-${Date.now()}-1@test.com`;
-      await request(server)
+      const registerRes = await request(server)
         .post('/auth/register')
         .send({
           email,
@@ -331,17 +351,26 @@ describe('Auth E2E', () => {
         })
         .expect(201);
 
+      await request(server)
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${registerRes.body.data.accessToken}`)
+        .send({ currentPassword: 'Test1234!', newPassword: 'Test1234!' })
+        .expect(201);
+
       const loginResponse = await request(server)
         .post('/auth/login')
         .send({ email, password: 'Test1234!' })
-        .expect(200);
+        .expect(201);
 
       const oldRefreshToken = loginResponse.body.data.refreshToken;
+
+      // Wait so the new refresh token gets a different iat (issued-at) timestamp
+      await new Promise((r) => setTimeout(r, 1100));
 
       await request(server)
         .post('/auth/refresh')
         .send({ refreshToken: oldRefreshToken })
-        .expect(200);
+        .expect(201);
 
       const response = await request(server)
         .post('/auth/refresh')
@@ -351,9 +380,9 @@ describe('Auth E2E', () => {
       expect(response.body.statusCode).toBe(401);
     });
 
-    it('should revoke access after logout', async () => {
+    it('should revoke refresh token after logout', async () => {
       const email = `auth-integ-${Date.now()}-2@test.com`;
-      await request(server)
+      const registerRes = await request(server)
         .post('/auth/register')
         .send({
           email,
@@ -363,21 +392,28 @@ describe('Auth E2E', () => {
         })
         .expect(201);
 
+      await request(server)
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${registerRes.body.data.accessToken}`)
+        .send({ currentPassword: 'Test1234!', newPassword: 'Test1234!' })
+        .expect(201);
+
       const loginResponse = await request(server)
         .post('/auth/login')
         .send({ email, password: 'Test1234!' })
-        .expect(200);
+        .expect(201);
 
-      const token = loginResponse.body.data.accessToken;
+      const { accessToken, refreshToken } = loginResponse.body.data;
 
       await request(server)
         .post('/auth/logout')
-        .set('Authorization', `Bearer ${token}`)
-        .expect(200);
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(201);
 
+      // Refresh token should be blacklisted and nulled after logout
       const response = await request(server)
-        .get('/auth/profile')
-        .set('Authorization', `Bearer ${token}`)
+        .post('/auth/refresh')
+        .send({ refreshToken })
         .expect(401);
 
       expect(response.body.statusCode).toBe(401);

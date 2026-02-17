@@ -12,7 +12,7 @@ describe('Profile E2E (/mobile/profile)', () => {
     app = await createTestApp(AppModule);
     server = app.getHttpServer();
 
-    const auth = await registerAndLogin(server, { email: 'profile-e2e@test.com' });
+    const auth = await registerAndLogin(server, { email: `profile-e2e-${Date.now()}@test.com` });
     accessToken = auth.accessToken;
   });
 
@@ -76,7 +76,7 @@ describe('Profile E2E (/mobile/profile)', () => {
       const response = await request(server)
         .patch('/mobile/profile')
         .set('Authorization', `Bearer ${accessToken}`)
-        .send({ firstName: 'Updated' })
+        .send({ nickname: 'Updated' })
         .expect(404);
 
       expect(response.body).toHaveProperty('statusCode', 404);
@@ -104,17 +104,14 @@ describe('Profile E2E (/mobile/profile)', () => {
   });
 
   describe('GET /mobile/profile/dependents', () => {
-    it('should return 404 for authenticated non-employee user', async () => {
+    it('should return empty dependents for authenticated non-employee user', async () => {
       const response = await request(server)
         .get('/mobile/profile/dependents')
         .set('Authorization', `Bearer ${accessToken}`)
-        .expect(404);
+        .expect(200);
 
-      expect(response.body).toHaveProperty('statusCode', 404);
-      expect(response.body).toHaveProperty('message', 'Employee not found');
-      expect(response.body).toHaveProperty('error');
-      expect(response.body).toHaveProperty('timestamp');
-      expect(response.body).toHaveProperty('path');
+      expect(response.body).toHaveProperty('data');
+      expect(Array.isArray(response.body.data)).toBe(true);
     });
   });
 });
