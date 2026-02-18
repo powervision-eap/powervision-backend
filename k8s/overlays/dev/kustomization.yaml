@@ -10,3 +10,4 @@ resources:
 patches:
   - path: deployment-patch.yaml
   - path: configmap-patch.yaml
+  - path: redis-patch.yaml

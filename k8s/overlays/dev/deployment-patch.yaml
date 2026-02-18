@@ -22,11 +22,11 @@ spec:
         - name: backend
           resources:
             requests:
-              cpu: 100m
-              memory: 256Mi
+              cpu: 50m
+              memory: 128Mi
             limits:
-              cpu: 300m
-              memory: 384Mi
+              cpu: 500m
+              memory: 512Mi
           env:
             - name: DB_HOST
               value: "powervision-dev-postgres.postgres.database.azure.com"
