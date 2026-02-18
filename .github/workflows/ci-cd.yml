@@ -2,7 +2,7 @@ name: CI/CD
 
 on:
   push:
-    branches: [main, develop, staging, "release/**"]
+    branches: [main, develop, staging]
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -25,14 +25,14 @@ env:
 # ===========================================================================
 # Pipeline overview:
 #
-#   PR / main push       → lint, test, e2e, build (CI only)
+#   PR (no deploy)       → lint, test, e2e, build (CI only)
 #   develop push         → CI → deploy dev (only if package.json version changed)
 #   staging push         → CI → deploy staging (only if package.json version changed)
-#   release/** push      → CI → deploy prod (only if package.json version changed)
+#   main push (PR only)  → CI → deploy prod (only if package.json version changed)
 #   workflow_dispatch    → CI → deploy dev (always, skips version check)
 #
 # Deploy flow:
-#   develop → merge into staging → create release/x.x.x from staging
+#   develop → merge into staging → PR staging into main (prod)
 # ===========================================================================
 
 jobs:
@@ -170,7 +170,7 @@ jobs:
       (github.event_name == 'push' && (
         github.ref == 'refs/heads/develop' ||
         github.ref == 'refs/heads/staging' ||
-        startsWith(github.ref, 'refs/heads/release/')
+        github.ref == 'refs/heads/main'
       ))
     runs-on: ubuntu-latest
     outputs:
@@ -224,7 +224,7 @@ jobs:
             echo "dev=false" >> "$GITHUB_OUTPUT"
             echo "staging=true" >> "$GITHUB_OUTPUT"
             echo "prod=false" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.ref }}" == refs/heads/release/* ]]; then
+          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
             echo "dev=false" >> "$GITHUB_OUTPUT"
             echo "staging=false" >> "$GITHUB_OUTPUT"
             echo "prod=true" >> "$GITHUB_OUTPUT"

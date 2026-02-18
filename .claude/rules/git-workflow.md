@@ -10,28 +10,21 @@
 
 ```
 develop (push directly) → staging (merge from develop) → main (PR only)
-develop → release/x.x.x (for prod deployment)
 ```
 
-| Branch | Purpose | How to update |
-|---|---|---|
-| `develop` | Active development | Push directly |
-| `staging` | Pre-release validation | Merge from `develop` |
-| `main` | Stable/blessed code | PR from `staging` → `main` only |
-| `release/x.x.x` | Production release | Created from `staging` |
+| Branch | Purpose | How to update | Deploys to |
+|---|---|---|---|
+| `develop` | Active development | Push directly | Dev |
+| `staging` | Pre-release validation | Merge from `develop` | Staging |
+| `main` | Production / stable | PR from `staging` only | Production |
 
-## Deployment Mapping
+## Deployment Triggers
 
-| Branch | Deploys to |
-|---|---|
-| `develop` | Dev environment |
-| `staging` | Staging environment |
-| `release/x.x.x` | Production environment |
-| `main` | Nowhere (CI only) |
+- Deployment only triggers when `package.json` version changes
+- `workflow_dispatch` bypasses version check (for manual re-deploys to dev)
 
 ## Workflow
 
-1. Make changes and push to `develop` → auto-deploys to Dev
-2. Ready for staging? Merge develop into staging → auto-deploys to Staging
-3. Ready for prod? Create `release/x.x.x` from `staging` → deploys to Prod
-4. After release, create PR: `staging` → `main` to keep main up to date
+1. Make changes and push to `develop` → auto-deploys to Dev (if version bumped)
+2. Ready for staging? Merge develop into staging → auto-deploys to Staging (if version bumped)
+3. Ready for prod? Create PR: `staging` → `main` → auto-deploys to Production (if version bumped)
