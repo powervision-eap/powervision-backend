@@ -22,13 +22,13 @@ env:
 # Pipeline overview:
 #
 #   PR / main push       → lint, test, e2e, build (CI only)
-#   develop push         → CI → docker push → deploy dev
-#   staging push         → CI → docker push → deploy staging
-#   release/** push      → CI → docker push → deploy prod (with approval)
-#   workflow_dispatch    → CI → docker push → deploy dev
+#   develop push         → CI → deploy dev (only if package.json version changed)
+#   staging push         → CI → deploy staging (only if package.json version changed)
+#   release/** push      → CI → deploy prod (only if package.json version changed)
+#   workflow_dispatch    → CI → deploy dev (always, skips version check)
 #
 # Deploy flow:
-#   develop → merge into staging → merge into release/x.x.x
+#   develop → merge into staging → create release/x.x.x from staging
 # ===========================================================================
 
 jobs:
@@ -172,17 +172,38 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       short-sha: ${{ steps.meta.outputs.short-sha }}
+      should-deploy: ${{ steps.version-check.outputs.changed }}
       deploy-dev: ${{ steps.targets.outputs.dev }}
       deploy-staging: ${{ steps.targets.outputs.staging }}
       deploy-prod: ${{ steps.targets.outputs.prod }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Release metadata
         id: meta
         run: |
           echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
           echo "short-sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Check version change
+        id: version-check
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Manual trigger — skipping version comparison"
+            exit 0
+          fi
+          PREV=$(git show HEAD~1:package.json 2>/dev/null | jq -r .version 2>/dev/null || echo "")
+          CURR=$(jq -r .version package.json)
+          if [ "$CURR" != "$PREV" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Version changed: $PREV → $CURR — will deploy"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Version unchanged: $CURR — skipping deploy"
+          fi
 
       - name: Determine deploy targets
         id: targets
@@ -211,6 +232,7 @@ jobs:
   docker-push:
     name: Build & Push Image
     needs: [prepare]
+    if: needs.prepare.outputs.should-deploy == 'true'
     runs-on: ubuntu-latest
     environment: dev
     steps:
