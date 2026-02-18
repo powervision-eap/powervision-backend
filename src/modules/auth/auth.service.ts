@@ -39,7 +39,7 @@ export class AuthService {
     private readonly cacheManager: Cache,
   ) {}
 
-  async validateUser(email: string, password: string): Promise<any> {
+  async validateUser(email: string, password: string): Promise<Omit<User, 'passwordHash'> | null> {
     const user = await this.usersService.findByEmail(email);
 
     if (!user) {
@@ -60,7 +60,7 @@ export class AuthService {
 
     // Reset failed attempts on successful login
     if (user.failedLoginAttempts > 0) {
-      await this.usersService.update(user.id, { failedLoginAttempts: 0 } as any, user.id);
+      await this.usersService.update(user.id, { failedLoginAttempts: 0 }, user.id);
     }
 
     const { passwordHash: _hash, ...result } = user;
@@ -228,7 +228,7 @@ export class AuthService {
         failedLoginAttempts: 0,
         lockedUntil: null,
         passwordChangedAt: new Date(),
-      } as any,
+      },
       user.id,
     );
 
@@ -237,7 +237,7 @@ export class AuthService {
 
     // Unlock account if locked
     if (user.lockedUntil) {
-      await this.usersService.update(user.id, { lockedUntil: null } as any, user.id);
+      await this.usersService.update(user.id, { lockedUntil: null }, user.id);
     }
 
     await this.auditService.log({
@@ -277,7 +277,7 @@ export class AuthService {
         passwordHash,
         isFirstLogin: false,
         passwordChangedAt: new Date(),
-      } as any,
+      },
       userId,
     );
 
@@ -293,7 +293,7 @@ export class AuthService {
 
   async refreshToken(token: string) {
     try {
-      const payload = this.jwtService.verify(token);
+      const payload = this.jwtService.verify<{ sub: string }>(token);
 
       // NC1: Hash incoming token for comparison (stored token is SHA-256 hash)
       const incomingHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -383,7 +383,7 @@ export class AuthService {
 
     // Link Entra ID if not yet linked
     if (!user.entraId) {
-      await this.usersService.update(user.id, { entraId: entraUser.oid } as any, user.id);
+      await this.usersService.update(user.id, { entraId: entraUser.oid }, user.id);
     }
 
     await this.auditService.log({
@@ -467,9 +467,16 @@ export class AuthService {
     return value * multipliers[unit];
   }
 
-  private verifyTempToken(token: string, purpose: string) {
+  private verifyTempToken(
+    token: string,
+    purpose: string,
+  ): { sub: string; purpose: string; [key: string]: unknown } {
     try {
-      const payload = this.jwtService.verify(token);
+      const payload = this.jwtService.verify<{
+        sub: string;
+        purpose: string;
+        [key: string]: unknown;
+      }>(token);
       if (payload.purpose !== purpose) {
         throw new UnauthorizedException('Invalid token purpose');
       }

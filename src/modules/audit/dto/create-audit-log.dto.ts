@@ -23,10 +23,10 @@ export class CreateAuditLogDto {
   actorId: string;
 
   @IsOptional()
-  oldValue?: any;
+  oldValue?: unknown;
 
   @IsOptional()
-  newValue?: any;
+  newValue?: unknown;
 
   @IsString()
   @IsOptional()

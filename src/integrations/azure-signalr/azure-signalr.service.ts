@@ -45,7 +45,7 @@ export class AzureSignalRService {
   /**
    * Send message to a group
    */
-  async sendToGroup(groupId: string, message: any): Promise<void> {
+  async sendToGroup(groupId: string, message: unknown): Promise<void> {
     if (this.isDevelopment) {
       this.logger.debug(`SignalR sendToGroup: ${groupId}`, JSON.stringify(message));
       return;

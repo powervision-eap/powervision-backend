@@ -85,7 +85,7 @@ export class ReportProcessor extends WorkerHost {
   private async fetchReportData(
     type: string,
     filters: Record<string, string>,
-  ): Promise<Record<string, any>[]> {
+  ): Promise<Record<string, unknown>[]> {
     const dateFilter =
       filters.startDate && filters.endDate
         ? Between(new Date(filters.startDate), new Date(filters.endDate))
@@ -191,7 +191,7 @@ export class ReportProcessor extends WorkerHost {
   private async generateFile(
     type: string,
     format: string,
-    data: Record<string, any>[],
+    data: Record<string, unknown>[],
   ): Promise<Buffer> {
     const title = this.getReportTitle(type);
 

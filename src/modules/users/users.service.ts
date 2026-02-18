@@ -77,13 +77,13 @@ export class UsersService {
       .getOne();
   }
 
-  async update(id: string, dto: UpdateUserDto, actorId: string): Promise<User> {
+  async update(id: string, dto: UpdateUserDto | Partial<User>, actorId: string): Promise<User> {
     const user = await this.findById(id);
 
     const oldUser = structuredClone(user);
 
-    const updateData: any = { ...dto };
-    if (dto.password) {
+    const updateData: Record<string, unknown> = { ...dto };
+    if ('password' in dto && dto.password) {
       updateData.passwordHash = await bcrypt.hash(dto.password, 10);
       delete updateData.password;
     }

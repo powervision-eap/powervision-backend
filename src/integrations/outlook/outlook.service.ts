@@ -102,9 +102,9 @@ export class OutlookService {
         isOnlineMeeting: session.mode === 'virtual',
       };
 
-      const result = await this.graphClient
+      const result = (await this.graphClient
         .api(`/users/${encodeURIComponent(session.providerEmail)}/events`)
-        .post(event);
+        .post(event)) as { id: string };
 
       this.logger.log(`Calendar event created: ${result.id}`);
       return result.id;
@@ -117,7 +117,11 @@ export class OutlookService {
   /**
    * Get provider's calendar events for a date range
    */
-  async getProviderCalendar(providerEmail: string, startDate: Date, endDate: Date): Promise<any[]> {
+  async getProviderCalendar(
+    providerEmail: string,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<unknown[]> {
     if (!this.graphClient) {
       this.logger.log(
         `[Outlook no-op] Get calendar: ${providerEmail} from ${startDate.toISOString()} to ${endDate.toISOString()}`,
@@ -126,7 +130,7 @@ export class OutlookService {
     }
 
     try {
-      const result = await this.graphClient
+      const result = (await this.graphClient
         .api(`/users/${encodeURIComponent(providerEmail)}/calendarView`)
         .query({
           startDateTime: startDate.toISOString(),
@@ -134,7 +138,7 @@ export class OutlookService {
           $select: 'subject,start,end,isOnlineMeeting',
           $orderby: 'start/dateTime',
         })
-        .get();
+        .get()) as { value?: unknown[] };
 
       return result.value || [];
     } catch (error) {

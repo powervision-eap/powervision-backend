@@ -122,8 +122,8 @@ describe('AuthService', () => {
       const result = await service.validateUser('test@test.com', 'password');
 
       expect(result).toBeDefined();
-      expect(result.passwordHash).toBeUndefined();
-      expect(result.email).toBe('test@test.com');
+      expect(result).not.toHaveProperty('passwordHash');
+      expect(result!.email).toBe('test@test.com');
     });
 
     it('should return null if user not found', async () => {

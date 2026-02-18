@@ -18,7 +18,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: any) {
+  async validate(payload: {
+    sub: string;
+    email?: string;
+    role?: string;
+    roleId?: string;
+    purpose?: string;
+    [key: string]: unknown;
+  }) {
     // Skip user lookup for temp tokens (MFA, password change)
     if (payload.purpose) {
       return payload;

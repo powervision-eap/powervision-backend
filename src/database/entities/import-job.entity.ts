@@ -9,6 +9,11 @@ import {
 } from 'typeorm';
 import { Account } from './account.entity';
 
+export interface ImportJobError {
+  row?: number;
+  error: string;
+}
+
 /**
  * Import job entity - Tracks bulk upload operations
  */
@@ -51,7 +56,7 @@ export class ImportJob {
   errorCount: number;
 
   @Column({ type: 'jsonb', nullable: true })
-  errors: Record<string, unknown>[] | null;
+  errors: ImportJobError[] | null;
 
   @Column({ name: 'started_at', type: 'timestamptz', nullable: true })
   startedAt: Date | null;

@@ -6,7 +6,7 @@ export class CsvReportGenerator {
    * Generate CSV content from an array of objects.
    * Streams rows to avoid memory issues with large datasets.
    */
-  generate(data: Record<string, any>[], columns?: string[]): Buffer {
+  generate(data: Record<string, unknown>[], columns?: string[]): Buffer {
     if (data.length === 0) {
       return Buffer.from('');
     }
@@ -20,10 +20,10 @@ export class CsvReportGenerator {
     // Data rows
     for (const row of data) {
       const cells = headers.map((h) => {
-        const value = row[h];
+        const value: unknown = row[h];
         if (value === null || value === undefined) return '';
         if (value instanceof Date) return value.toISOString();
-        return this.escapeCell(String(value));
+        return this.escapeCell(String(value as string | number | boolean));
       });
       rows.push(cells.join(','));
     }

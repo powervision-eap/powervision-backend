@@ -191,14 +191,27 @@ export class ReportsService {
         .getRawMany(),
     ]);
 
+    const typedEmployeeCounts = employeeCounts as Array<{
+      accountId: string;
+      count: string;
+    }>;
+    const typedCaseCounts = caseCounts as Array<{ accountId: string; count: string }>;
+    const typedContracts = activeContracts as Array<{
+      accountId: string;
+      contractNumber: string;
+      endDate: string;
+      sessionLimit: number;
+      sessionsUsed: number;
+    }>;
+
     const employeeCountMap = new Map(
-      employeeCounts.map((r) => [r.accountId, parseInt(r.count, 10)]),
+      typedEmployeeCounts.map((r) => [r.accountId, parseInt(r.count, 10)]),
     );
-    const caseCountMap = new Map(caseCounts.map((r) => [r.accountId, parseInt(r.count, 10)]));
+    const caseCountMap = new Map(typedCaseCounts.map((r) => [r.accountId, parseInt(r.count, 10)]));
 
     // Map active contracts by account ID, taking the most recent (end_date DESC)
-    const contractByAccountId = new Map();
-    activeContracts.forEach((contract) => {
+    const contractByAccountId = new Map<string, (typeof typedContracts)[0]>();
+    typedContracts.forEach((contract) => {
       if (!contractByAccountId.has(contract.accountId)) {
         contractByAccountId.set(contract.accountId, contract);
       }

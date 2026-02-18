@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Repository } from 'typeorm';
 import { Queue } from 'bullmq';
-import { ImportJob } from '@/database/entities';
+import { ImportJob, ImportJobError } from '@/database/entities';
 
 @Injectable()
 export class ImportService {
@@ -64,7 +64,7 @@ export class ImportService {
     processedRows: number,
     successCount: number,
     errorCount: number,
-    errors?: Record<string, any>[],
+    errors?: ImportJobError[],
   ): Promise<void> {
     await this.importJobRepository.update(id, {
       processedRows,
@@ -83,7 +83,7 @@ export class ImportService {
     });
   }
 
-  async fail(id: string, errors: Record<string, any>[]): Promise<void> {
+  async fail(id: string, errors: ImportJobError[]): Promise<void> {
     await this.importJobRepository.update(id, {
       status: 'failed',
       errors,

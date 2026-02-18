@@ -217,8 +217,8 @@ describe('ImportService', () => {
       const successCount = 45;
       const errorCount = 5;
       const errors = [
-        { row: 10, message: 'Invalid email' },
-        { row: 25, message: 'Missing required field' },
+        { row: 10, error: 'Invalid email' },
+        { row: 25, error: 'Missing required field' },
       ];
 
       importJobRepository.update.mockResolvedValue({ affected: 1 } as any);
@@ -275,8 +275,8 @@ describe('ImportService', () => {
     it('should mark import job as failed with errors', async () => {
       const jobId = 'import-job-uuid';
       const errors = [
-        { row: 1, message: 'Database error' },
-        { row: 2, message: 'Validation failed' },
+        { row: 1, error: 'Database error' },
+        { row: 2, error: 'Validation failed' },
       ];
       const completedAt = expect.any(Date);
 
@@ -308,7 +308,7 @@ describe('ImportService', () => {
 
     it('should set completedAt timestamp on failure', async () => {
       const jobId = 'import-job-uuid';
-      const errors = [{ row: 1, message: 'Critical error' }];
+      const errors = [{ row: 1, error: 'Critical error' }];
       const beforeCall = new Date();
 
       importJobRepository.update.mockResolvedValue({ affected: 1 } as any);

@@ -6,7 +6,7 @@ export class RegisterDto {
   @ApiProperty()
   @IsEmail()
   @MaxLength(255)
-  @Transform(({ value }) => value?.toLowerCase().trim())
+  @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
   email: string;
 
   @ApiProperty({ minLength: 8, maxLength: 128 })

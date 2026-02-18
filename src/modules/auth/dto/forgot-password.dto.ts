@@ -6,6 +6,6 @@ export class ForgotPasswordDto {
   @ApiProperty()
   @IsEmail()
   @MaxLength(255)
-  @Transform(({ value }) => value?.toLowerCase().trim())
+  @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
   email: string;
 }

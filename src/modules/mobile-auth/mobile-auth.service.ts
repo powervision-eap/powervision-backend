@@ -155,9 +155,9 @@ export class MobileAuthService {
   }
 
   async verifyOtp(tempToken: string, code: string) {
-    let payload: any;
+    let payload: { sub: string; purpose: string };
     try {
-      payload = this.jwtService.verify(tempToken);
+      payload = this.jwtService.verify<{ sub: string; purpose: string }>(tempToken);
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
@@ -180,7 +180,7 @@ export class MobileAuthService {
 
   async refreshToken(refreshToken: string) {
     try {
-      const payload = this.jwtService.verify(refreshToken);
+      const payload = this.jwtService.verify<{ sub: string; type: string }>(refreshToken);
       if (payload.type !== 'mobile_refresh') {
         throw new UnauthorizedException('Invalid token type');
       }

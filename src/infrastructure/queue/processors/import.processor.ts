@@ -5,7 +5,7 @@ import { Repository, In } from 'typeorm';
 import { Job } from 'bullmq';
 import { DeadLetterService } from '../dead-letter.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
-import { ImportJob, Employee } from '@/database/entities';
+import { ImportJob, Employee, ImportJobError } from '@/database/entities';
 
 export interface ImportJobData {
   importJobId: string;
@@ -71,7 +71,7 @@ export class ImportProcessor extends WorkerHost {
         this.logger.error(errorMsg);
         await this.importJobRepo.update(importJobId, {
           status: 'failed',
-          errors: [{ error: errorMsg }] as any,
+          errors: [{ error: errorMsg }],
           completedAt: new Date(),
         });
         throw new Error(errorMsg);
@@ -85,7 +85,7 @@ export class ImportProcessor extends WorkerHost {
       let processedRows = 0;
       let successCount = 0;
       let errorCount = 0;
-      const errors: Record<string, any>[] = [];
+      const errors: ImportJobError[] = [];
       const batchSize = 50;
 
       for (let i = 0; i < rows.length; i += batchSize) {
@@ -113,7 +113,7 @@ export class ImportProcessor extends WorkerHost {
             processedRows,
             successCount,
             errorCount,
-            errors: (errors.length > 0 ? errors.slice(-100) : null) as any,
+            errors: errors.length > 0 ? errors.slice(-100) : null,
           });
           await job.updateProgress(Math.round((processedRows / rows.length) * 100));
           continue;
@@ -203,7 +203,7 @@ export class ImportProcessor extends WorkerHost {
           processedRows,
           successCount,
           errorCount,
-          errors: (errors.length > 0 ? errors.slice(-100) : null) as any, // keep last 100 errors
+          errors: errors.length > 0 ? errors.slice(-100) : null, // keep last 100 errors
         });
 
         // Report progress via BullMQ
@@ -227,7 +227,7 @@ export class ImportProcessor extends WorkerHost {
       // Mark as failed
       await this.importJobRepo.update(importJobId, {
         status: 'failed',
-        errors: [{ error: (error as Error).message }] as any,
+        errors: [{ error: (error as Error).message }],
         completedAt: new Date(),
       });
       throw error;

@@ -26,9 +26,9 @@ export class AuditService {
     'otpSecret',
   ];
 
-  private stripSensitive(obj: any): any {
+  private stripSensitive(obj: unknown): unknown {
     if (!obj || typeof obj !== 'object') return obj;
-    const cleaned = { ...obj };
+    const cleaned = { ...(obj as Record<string, unknown>) };
     for (const field of AuditService.SENSITIVE_FIELDS) {
       if (field in cleaned) cleaned[field] = '[REDACTED]';
     }

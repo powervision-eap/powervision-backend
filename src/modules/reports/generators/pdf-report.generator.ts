@@ -8,7 +8,11 @@ export class PdfReportGenerator {
    * Generate PDF report using pdfkit.
    * Creates a formatted table-based report with header and branding.
    */
-  async generate(title: string, data: Record<string, any>[], columns?: string[]): Promise<Buffer> {
+  async generate(
+    title: string,
+    data: Record<string, unknown>[],
+    columns?: string[],
+  ): Promise<Buffer> {
     // Dynamic import to avoid issues when pdfkit isn't installed
     const PDFDocument = (await import('pdfkit')).default;
 
@@ -75,8 +79,11 @@ export class PdfReportGenerator {
         xPos = 50;
         const yPos = doc.y;
         for (const header of headers.slice(0, 6)) {
-          const value = row[header];
-          const text = value instanceof Date ? value.toLocaleDateString() : String(value ?? '');
+          const value: unknown = row[header];
+          const text =
+            value instanceof Date
+              ? value.toLocaleDateString()
+              : String((value as string | number | boolean) ?? '');
           doc.text(text.substring(0, 30), xPos, yPos, {
             width: colWidth,
             continued: false,

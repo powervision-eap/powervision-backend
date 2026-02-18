@@ -26,16 +26,23 @@ export class HealthController {
   @Get('db/pool')
   @Roles('admin')
   checkDatabasePool() {
-    const driver = this.dataSource.driver as any;
+    const driver = this.dataSource.driver as unknown as {
+      master: {
+        totalCount?: number;
+        activeCount?: number;
+        idleCount?: number;
+        waitingCount?: number;
+      };
+    };
     const pool = driver.master;
 
     return {
       status: 'ok',
       connectionPool: {
-        total: pool.totalCount || 0,
-        active: pool.activeCount || 0,
-        idle: pool.idleCount || 0,
-        waiting: pool.waitingCount || 0,
+        total: pool.totalCount ?? 0,
+        active: pool.activeCount ?? 0,
+        idle: pool.idleCount ?? 0,
+        waiting: pool.waitingCount ?? 0,
       },
       message: 'Connection pooling is active and healthy',
     };
