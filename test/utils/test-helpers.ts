@@ -1,21 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Type, ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ThrottleBehindLoginGuard } from '@/common/guards/throttle-behind-login.guard';
 import request from 'supertest';
 
 /**
  * Create a NestJS test module with the given module class.
  * Used for integration/e2e tests.
- * Disables rate limiting so tests aren't blocked by 429 responses.
  */
 export async function createTestApp(moduleClass: Type): Promise<NestFastifyApplication> {
   const moduleRef: TestingModule = await Test.createTestingModule({
     imports: [moduleClass],
-  })
-    .overrideGuard(ThrottleBehindLoginGuard)
-    .useValue({ canActivate: () => true })
-    .compile();
+  }).compile();
 
   const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
 
