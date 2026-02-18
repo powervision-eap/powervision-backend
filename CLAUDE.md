@@ -18,7 +18,7 @@ npm run migration:run           # Run pending migrations
 
 ## Critical Rules
 
-- **NEVER push directly to `main` or `staging`** — only push to `develop`. Use PRs: `develop` → `staging` → `main`
+- **NEVER push directly to `main`** — main is updated via PR from `staging` only
 - **NEVER hard delete** — all entities use soft delete via `BaseEntity.deletedAt`
 - **NEVER skip audit logging** — all mutations MUST call `auditService.log()`
 - **NEVER hardcode secrets** — use `configService.get('app.jwtSecret')`, not `process.env`
