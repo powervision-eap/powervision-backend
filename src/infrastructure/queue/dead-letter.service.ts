@@ -106,7 +106,7 @@ export class DeadLetterService implements OnModuleInit {
       return data.map((item) => this.sanitizeData(item));
     }
 
-    const sanitized: Record<string, any> = {};
+    const sanitized: Record<string, unknown> = {};
     const piiFields = [
       'password',
       'passwordHash',

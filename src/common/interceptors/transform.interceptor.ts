@@ -12,12 +12,12 @@ export interface Response<T> {
  */
 @Injectable()
 export class TransformInterceptor<T> implements NestInterceptor<T, Response<T>> {
-  intercept(_context: ExecutionContext, next: CallHandler): Observable<Response<T>> {
+  intercept(_context: ExecutionContext, next: CallHandler<T>): Observable<Response<T>> {
     return next.handle().pipe(
-      map((data) => {
+      map((data: T) => {
         // Skip transformation if already has data/meta (paginated response)
         if (data && typeof data === 'object' && 'data' in data && 'meta' in data) {
-          return data;
+          return data as unknown as Response<T>;
         }
 
         return { data };

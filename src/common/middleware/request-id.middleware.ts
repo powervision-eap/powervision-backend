@@ -10,7 +10,7 @@ import { randomUUID } from 'crypto';
 export class RequestIdMiddleware implements NestMiddleware {
   use(req: FastifyRequest['raw'], res: FastifyReply['raw'], next: () => void) {
     const requestId = randomUUID();
-    (req as any).id = requestId;
+    (req as unknown as { id: string }).id = requestId;
     res.setHeader('X-Request-Id', requestId);
     next();
   }

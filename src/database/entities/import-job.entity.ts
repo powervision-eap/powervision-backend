@@ -51,7 +51,7 @@ export class ImportJob {
   errorCount: number;
 
   @Column({ type: 'jsonb', nullable: true })
-  errors: Record<string, any>[] | null;
+  errors: Record<string, unknown>[] | null;
 
   @Column({ name: 'started_at', type: 'timestamptz', nullable: true })
   startedAt: Date | null;
