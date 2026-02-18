@@ -87,22 +87,32 @@ describe('Auth E2E', () => {
     const loginPassword = 'Test1234!';
 
     beforeAll(async () => {
-      const registerRes = await request(server)
-        .post('/auth/register')
-        .send({
-          email: loginEmail,
-          password: loginPassword,
-          firstName: 'Login',
-          lastName: 'Test',
-        })
-        .expect(201);
+      const registerRes = await request(server).post('/auth/register').send({
+        email: loginEmail,
+        password: loginPassword,
+        firstName: 'Login',
+        lastName: 'Test',
+      });
+
+      if (registerRes.status !== 201) {
+        console.error(
+          `[login beforeAll] register failed: status=${registerRes.status} body=${JSON.stringify(registerRes.body)}`,
+        );
+      }
+      expect(registerRes.status).toBe(201);
 
       // Complete first-login flow (clears isFirstLogin flag so login returns tokens)
-      await request(server)
+      const changePwRes = await request(server)
         .post('/auth/change-password')
         .set('Authorization', `Bearer ${registerRes.body.data.accessToken}`)
-        .send({ currentPassword: loginPassword, newPassword: loginPassword })
-        .expect(201);
+        .send({ currentPassword: loginPassword, newPassword: loginPassword });
+
+      if (changePwRes.status !== 201) {
+        console.error(
+          `[login beforeAll] change-password failed: status=${changePwRes.status} body=${JSON.stringify(changePwRes.body)}`,
+        );
+      }
+      expect(changePwRes.status).toBe(201);
     });
 
     it('should login successfully with valid credentials', async () => {
