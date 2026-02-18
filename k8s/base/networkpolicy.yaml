@@ -10,7 +10,14 @@ spec:
     - Ingress
     - Egress
   ingress:
-    # Allow from ingress controller (kube-system)
+    # Allow from ingress controller (AKS web app routing in app-routing-system)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: app-routing-system
+      ports:
+        - port: 3000
+    # Allow from kube-system (fallback for other ingress controllers)
     - from:
         - namespaceSelector:
             matchLabels:
