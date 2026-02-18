@@ -4,4 +4,4 @@ metadata:
   name: backend-config
 data:
   NODE_ENV: "development"
-  ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000"
+  ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000,http://powervision-dev.southeastasia.cloudapp.azure.com,https://powervision-dev.southeastasia.cloudapp.azure.com"
