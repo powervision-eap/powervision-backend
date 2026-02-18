@@ -417,6 +417,18 @@ export class AuthService {
     const refreshTokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
     await this.usersService.updateRefreshToken(user.id, refreshTokenHash);
 
+    // Create a session record so the SessionActivityGuard can track inactivity
+    const refreshExpiry = this.configService.get<string>('app.jwtRefreshExpiry') || '7d';
+    const expiresMs = this.parseExpiry(refreshExpiry);
+    await this.sessionRepository.save(
+      this.sessionRepository.create({
+        userId: user.id,
+        refreshTokenHash,
+        lastActivityAt: new Date(),
+        expiresAt: new Date(Date.now() + expiresMs),
+      }),
+    );
+
     await this.auditService.log({
       action: 'LOGIN',
       entityType: 'user',
@@ -436,6 +448,23 @@ export class AuthService {
         roleId: user.roleId,
       },
     };
+  }
+
+  /**
+   * Parse a JWT expiry string (e.g. '7d', '15m', '1h') into milliseconds.
+   */
+  private parseExpiry(expiry: string): number {
+    const match = expiry.match(/^(\d+)([smhd])$/);
+    if (!match) return 7 * 24 * 60 * 60 * 1000; // default 7d
+    const value = parseInt(match[1], 10);
+    const unit = match[2];
+    const multipliers: Record<string, number> = {
+      s: 1000,
+      m: 60 * 1000,
+      h: 60 * 60 * 1000,
+      d: 24 * 60 * 60 * 1000,
+    };
+    return value * (multipliers[unit] || 1000);
   }
 
   private verifyTempToken(token: string, purpose: string) {

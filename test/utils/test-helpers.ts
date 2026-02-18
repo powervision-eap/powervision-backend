@@ -126,12 +126,6 @@ export async function registerAndLogin(
       lastName: overrides.lastName || 'Test',
     });
 
-  if (registerResponse.status !== 201 && registerResponse.status !== 409) {
-    console.error(
-      `[registerAndLogin] register failed: status=${registerResponse.status} body=${JSON.stringify(registerResponse.body)}`,
-    );
-  }
-
   // Register returns tokens directly (via issueTokens), wrapped in { data }
   if (registerResponse.status === 201) {
     const data = registerResponse.body.data;
