@@ -191,30 +191,37 @@ Network policies restrict both ingress and egress traffic at the pod level.
 
 ---
 
-## 9. Azure Front Door + WAF (Production)
+## 9. Application Gateway WAF_v2 (Production)
 
 **Pillar:** Security, Reliability
 
-Production traffic flows through Azure Front Door with a Web Application Firewall:
+Production traffic flows through Azure Application Gateway with WAF_v2, provisioned by Bicep (`infra/modules/appgateway.bicep`):
 
 ```
-Client → Azure Front Door (WAF) → AKS Ingress → Backend Pods
+Client → App Gateway WAF_v2 → AKS → Backend/Web Pods
 ```
 
-**WAF rules:**
+**Architecture — two separate repos, one namespace:**
+
+| Repo | Ingress Host | Ingress Controller |
+|------|-------------|-------------------|
+| `powervision-backend` | `api.powervision.com` | App Gateway (prod) / NGINX (dev/staging) |
+| `powervision-web` | `cms.powervision.com` | App Gateway (prod) / NGINX (dev/staging) |
+
+Both deploy to the same `powervision` namespace. The web's BFF proxy reaches the backend via internal cluster DNS (`http://backend:80`).
+
+**WAF rules (managed by Bicep):**
 - OWASP 3.2 managed ruleset (SQL injection, XSS, LFI, RFI)
 - Bot Manager ruleset
-- Custom rate-limit rule (100 req/min per IP)
+- Custom rate-limit rules
 - Prevention mode (blocks, not just detects)
 
-**Ingress validation** (`k8s/overlays/prod/ingress.yaml`):
-- Only accepts traffic from Azure Front Door IP ranges
-- Validates `X-Azure-FDID` header matches our instance
-- Additional ingress-level rate limiting (50 rps, burst 5x)
+**Ingress annotations** (prod only):
+- `kubernetes.io/ingress.class: azure/application-gateway`
+- SSL redirect, connection draining, health probes
+- WAF policy reference via `appgw.ingress.kubernetes.io/waf-policy-for-path`
 
-**Provisioning guide:** See `k8s/overlays/prod/front-door-waf.yaml` for full Azure CLI commands.
-
-> **Note:** WAF is production-only. Dev and staging use direct ingress.
+> **Note:** WAF is production-only. Dev and staging use NGINX ingress with cert-manager TLS.
 
 ---
 

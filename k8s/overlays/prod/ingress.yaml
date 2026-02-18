@@ -7,27 +7,23 @@ metadata:
     component: backend
     environment: prod
   annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    # Azure Front Door + WAF (HIPAA compliance)
-    # Only accept traffic from Azure Front Door — reject direct AKS access
-    nginx.ingress.kubernetes.io/whitelist-source-range: "AzureFrontDoor.Backend"
-    nginx.ingress.kubernetes.io/configuration-snippet: |
-      # Verify X-Azure-FDID header matches our Front Door instance
-      # Replace <FRONT-DOOR-ID> with the actual Front Door ID after provisioning
-      if ($http_x_azure_fdid != "<FRONT-DOOR-ID>") {
-        return 403;
-      }
-    # Rate limiting at ingress level (defense in depth — WAF also applies rate rules)
-    nginx.ingress.kubernetes.io/limit-rps: "50"
-    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    # Azure Application Gateway WAF_v2 (provisioned by Bicep)
+    kubernetes.io/ingress.class: azure/application-gateway
+    appgw.ingress.kubernetes.io/ssl-redirect: "true"
+    appgw.ingress.kubernetes.io/connection-draining: "true"
+    appgw.ingress.kubernetes.io/connection-draining-timeout: "30"
+    appgw.ingress.kubernetes.io/request-timeout: "60"
+    appgw.ingress.kubernetes.io/backend-protocol: "http"
+    appgw.ingress.kubernetes.io/health-probe-path: "/health"
+    appgw.ingress.kubernetes.io/health-probe-interval: "30"
+    appgw.ingress.kubernetes.io/health-probe-timeout: "30"
+    appgw.ingress.kubernetes.io/health-probe-unhealthy-threshold: "3"
+    appgw.ingress.kubernetes.io/waf-policy-for-path: "/subscriptions/<SUB>/resourceGroups/powervision-prod-rg/providers/Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies/powervision-prod-waf"
 spec:
-  ingressClassName: nginx
   tls:
     - hosts:
         - api.powervision.com
-      secretName: powervision-tls
+      secretName: backend-prod-tls
   rules:
     - host: api.powervision.com
       http:

@@ -10,12 +10,21 @@ spec:
     - Ingress
     - Egress
   ingress:
+    # Allow from ingress controller (kube-system)
     - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system
       ports:
         - port: 3000
+    # Allow from web pods (Next.js BFF proxy → backend)
+    - from:
+        - podSelector:
+            matchLabels:
+              component: web
+      ports:
+        - port: 3000
+    # Allow from same namespace (health probes, metrics scraping)
     - from:
         - podSelector: {}
       ports:
