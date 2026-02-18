@@ -457,14 +457,14 @@ export class AuthService {
     const match = expiry.match(/^(\d+)([smhd])$/);
     if (!match) return 7 * 24 * 60 * 60 * 1000; // default 7d
     const value = parseInt(match[1], 10);
-    const unit = match[2];
+    const unit = match[2] as 's' | 'm' | 'h' | 'd';
     const multipliers: Record<string, number> = {
       s: 1000,
       m: 60 * 1000,
       h: 60 * 60 * 1000,
       d: 24 * 60 * 60 * 1000,
     };
-    return value * (multipliers[unit] || 1000);
+    return value * multipliers[unit];
   }
 
   private verifyTempToken(token: string, purpose: string) {

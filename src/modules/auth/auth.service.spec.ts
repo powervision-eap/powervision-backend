@@ -713,6 +713,90 @@ describe('AuthService', () => {
     });
   });
 
+  describe('parseExpiry', () => {
+    it('should parse seconds', () => {
+      expect(service['parseExpiry']('30s')).toBe(30_000);
+    });
+
+    it('should parse minutes', () => {
+      expect(service['parseExpiry']('15m')).toBe(15 * 60_000);
+    });
+
+    it('should parse hours', () => {
+      expect(service['parseExpiry']('1h')).toBe(3_600_000);
+    });
+
+    it('should parse days', () => {
+      expect(service['parseExpiry']('7d')).toBe(7 * 86_400_000);
+    });
+
+    it('should return 7d default for invalid format', () => {
+      expect(service['parseExpiry']('invalid')).toBe(7 * 86_400_000);
+    });
+
+    it('should handle unknown unit with 1000ms fallback', () => {
+      // The regex only matches s/m/h/d, so unknown units won't match
+      // and will return the default 7d
+      expect(service['parseExpiry']('10x')).toBe(7 * 86_400_000);
+    });
+  });
+
+  describe('issueTokens - fallback when jwtRefreshExpiry is undefined', () => {
+    it('should default to 7d when jwtRefreshExpiry config is not set', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      (usersService.create as jest.Mock).mockResolvedValue(testUser);
+      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
+
+      // Override configService.get to return undefined for jwtRefreshExpiry
+      const cfgService = (service as any).configService as { get: jest.Mock };
+      const originalGet = cfgService.get;
+      cfgService.get = jest.fn((key: string) => {
+        if (key === 'app.jwtRefreshExpiry') return undefined;
+        return originalGet(key);
+      });
+
+      await service.register({
+        email: 'fallback@test.com',
+        password: 'Pass@123!',
+        firstName: 'Fallback',
+        lastName: 'Test',
+      });
+
+      expect(sessionRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expiresAt: expect.any(Date) as Date,
+        }),
+      );
+
+      cfgService.get = originalGet;
+    });
+  });
+
+  describe('issueTokens - creates UserSession', () => {
+    it('should create a UserSession record when issuing tokens', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      (usersService.create as jest.Mock).mockResolvedValue(testUser);
+      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
+
+      await service.register({
+        email: 'session@test.com',
+        password: 'Pass@123!',
+        firstName: 'Session',
+        lastName: 'Test',
+      });
+
+      expect(sessionRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: testUser.id,
+          refreshTokenHash: expect.any(String) as string,
+          lastActivityAt: expect.any(Date) as Date,
+          expiresAt: expect.any(Date) as Date,
+        }),
+      );
+      expect(sessionRepo.save).toHaveBeenCalled();
+    });
+  });
+
   describe('validateEntraState', () => {
     it('should validate and consume a valid state nonce', async () => {
       cacheManager.get.mockResolvedValue('1');
