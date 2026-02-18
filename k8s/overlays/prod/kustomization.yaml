@@ -11,4 +11,3 @@ patches:
   - path: deployment-patch.yaml
   - path: hpa-patch.yaml
   - path: configmap-patch.yaml
-  - path: redis-patch.yaml

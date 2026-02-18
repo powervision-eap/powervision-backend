@@ -61,26 +61,26 @@ Transient failures (network blips, Azure service restarts, rate limiting) are ha
 
 ---
 
-## 3. Azure Cache for Redis (Production)
+## 3. In-Cluster Redis (All Environments)
 
-**Pillar:** Reliability, Performance
+**Pillar:** Cost Optimization, Simplicity
 
-| Environment | Redis | Notes |
-|-------------|-------|-------|
-| **Dev** | In-cluster (`redis:7-alpine`) | `emptyDir` volume, acceptable for dev |
-| **Staging** | In-cluster (`redis:7-alpine`) | Same as dev |
-| **Production** | **Azure Cache for Redis** | HA, persistence, TLS, auto-patching |
+All environments use in-cluster Redis (`redis:7-alpine`). Azure Cache for Redis is **not required** for SOC 2 compliance — Redis stores ephemeral data only (session cache, rate-limit counters, BullMQ job queues). The source of truth is always PostgreSQL.
 
-**Production config** (`k8s/overlays/prod/configmap-patch.yaml`):
-```yaml
-REDIS_HOST: "powervision-prod.redis.cache.windows.net"
-REDIS_PORT: "6380"
-REDIS_TLS: "true"
-```
+| Environment | Redis | Volume |
+|-------------|-------|--------|
+| **Dev** | In-cluster (`redis:7-alpine`) | `emptyDir` |
+| **Staging** | In-cluster (`redis:7-alpine`) | `emptyDir` |
+| **Production** | In-cluster (`redis:7-alpine`) | `emptyDir` |
 
-The in-cluster Redis is scaled to 0 replicas in prod via `k8s/overlays/prod/redis-patch.yaml`.
+**If Redis restarts:**
+- Sessions: Users re-authenticate (tokens still valid in DB)
+- Rate limits: Counters reset (acceptable)
+- BullMQ: Active jobs retry, repeatable jobs re-register automatically
 
-**Recommended Azure tier:** Standard C1 (1GB, HA with replicas) for initial load; upgrade to Premium P1 for persistence and VNet integration.
+**Cost savings:** ~$90-120/month by not using Azure Cache for Redis.
+
+**Future upgrade path:** If Redis data persistence becomes critical (e.g., long-running job state), upgrade to Azure Cache for Redis Premium P1 with VNet integration.
 
 ---
 
@@ -352,7 +352,7 @@ Rate limiting is applied at multiple layers:
 
 | Feature | Dev | Staging | Production |
 |---------|-----|---------|-----------|
-| Redis | In-cluster | In-cluster | Azure Cache for Redis |
+| Redis | In-cluster | In-cluster | In-cluster |
 | TLS | ✅ cert-manager | ✅ cert-manager | ✅ Azure Front Door |
 | WAF | ❌ | ❌ | ✅ Azure Front Door WAF |
 | DB User | `app_dev` | `app_staging` | `app_prod` |

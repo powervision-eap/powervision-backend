@@ -4,7 +4,3 @@ metadata:
   name: backend-config
 data:
   ALLOWED_ORIGINS: "https://powervision.com,https://cms.powervision.com"
-  # Azure Cache for Redis (Standard C1 or Premium P1)
-  REDIS_HOST: "powervision-prod.redis.cache.windows.net"
-  REDIS_PORT: "6380"
-  REDIS_TLS: "true"

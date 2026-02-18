@@ -47,10 +47,6 @@ spec:
               component: redis
       ports:
         - port: 6379
-    # Azure Cache for Redis (prod — port 6380 TLS)
-    - ports:
-        - port: 6380
-          protocol: TCP
     # Azure Database for PostgreSQL
     - ports:
         - port: 5432
