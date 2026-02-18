@@ -40,11 +40,23 @@ npm run migration:run           # Run pending migrations
 - Guards (JWT, Roles, Throttle) and interceptors are global — no `@UseGuards` on controllers
 - Swagger at `/docs` (not `/api/docs`)
 
-## Deployment
+## Git Workflow & CI/CD
+
+- **Single workflow**: `.github/workflows/ci-cd.yml`
+- **Deploy only triggers when `package.json` version changes** (CI runs on every push)
+- **`workflow_dispatch`** bypasses version check for manual re-deploys
+
+| Branch | Deploy target | How to update |
+|---|---|---|
+| `develop` | Dev | Push directly |
+| `staging` | Staging (not yet provisioned) | Merge from `develop` |
+| `main` | Production (not yet provisioned) | PR from `staging` only |
+
+## Deployment (Azure — Dev only for now)
 
 - **AKS Cluster**: powervision-dev-aks (B2s_v2, 1 node)
 - **Namespace**: `powervision`
-- **ACR**: powervisiondevacr.azurecr.io/powervision-backend:latest
+- **ACR**: powervisiondevacr.azurecr.io/powervision-backend
 - **Ingress**: http://20.43.157.128 (nginx)
 - **Database**: powervision-dev-postgres.postgres.database.azure.com
 - **Key Vault**: powervision-dev-kv
