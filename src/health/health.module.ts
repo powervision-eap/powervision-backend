@@ -4,6 +4,5 @@ import { MetricsController } from './metrics.controller';
 
 @Module({
   controllers: [HealthController, MetricsController],
-  exports: [MetricsController],
 })
 export class HealthModule {}
