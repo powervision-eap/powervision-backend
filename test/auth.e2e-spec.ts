@@ -47,7 +47,7 @@ describe('Auth E2E', () => {
         .expect(400);
 
       expect(response.body.statusCode).toBe(400);
-      expect(response.body).toHaveProperty('error');
+      expect(response.body).toHaveProperty('message');
     });
 
     it('should reject registration with weak password', async () => {

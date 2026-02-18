@@ -2,8 +2,12 @@ import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { IS_PUBLIC_KEY } from '@/common/decorators';
+import { IS_PUBLIC_KEY, JwtPayload } from '@/common/decorators';
 import { UserSession } from '@/database/entities';
+
+interface RequestWithUser {
+  user?: JwtPayload & { purpose?: string };
+}
 
 /**
  * Session inactivity timeout guard (30 minutes)
@@ -30,7 +34,7 @@ export class SessionActivityGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<RequestWithUser>();
     const user = request.user;
 
     // Let JwtAuthGuard handle missing user

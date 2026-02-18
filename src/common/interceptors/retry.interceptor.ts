@@ -9,6 +9,10 @@ import {
 import { Observable, throwError, timer } from 'rxjs';
 import { catchError, mergeMap, retryWhen, scan } from 'rxjs/operators';
 
+interface NetworkError extends Error {
+  code?: string;
+}
+
 /**
  * ✅ RETRY INTERCEPTOR (Azure Best Practice #2)
  *
@@ -22,11 +26,11 @@ export class RetryInterceptor implements NestInterceptor {
   private readonly logger = new Logger(RetryInterceptor.name);
   private readonly maxRetries = 3;
 
-  intercept(_context: ExecutionContext, next: CallHandler): Observable<any> {
+  intercept(_context: ExecutionContext, next: CallHandler): Observable<unknown> {
     return next.handle().pipe(
-      retryWhen((errors) =>
+      retryWhen((errors: Observable<Error>) =>
         errors.pipe(
-          scan((retryCount, error) => {
+          scan((retryCount: number, error: Error) => {
             // Check if error is retryable
             if (this.isRetryableError(error) && retryCount < this.maxRetries) {
               const delayMs = Math.pow(2, retryCount) * 1000; // Exponential backoff
@@ -38,13 +42,13 @@ export class RetryInterceptor implements NestInterceptor {
             // Max retries reached or non-retryable error
             throw error;
           }, 0),
-          mergeMap((retryCount) => {
+          mergeMap((retryCount: number) => {
             const delayMs = Math.pow(2, retryCount - 1) * 1000;
             return timer(delayMs);
           }),
         ),
       ),
-      catchError((error) => {
+      catchError((error: Error) => {
         this.logger.error(`Request failed after ${this.maxRetries} retries: ${error.message}`);
         return throwError(() => error);
       }),
@@ -54,7 +58,7 @@ export class RetryInterceptor implements NestInterceptor {
   /**
    * Determines if an error is retryable (transient failure)
    */
-  private isRetryableError(error: any): boolean {
+  private isRetryableError(error: Error): boolean {
     // Retry on HTTP status codes that indicate transient failures
     const retryableStatuses = [
       408, // Request Timeout
@@ -70,7 +74,8 @@ export class RetryInterceptor implements NestInterceptor {
     }
 
     // Retry on network errors
-    if (error.code === 'ECONNRESET' || error.code === 'ETIMEDOUT') {
+    const networkError = error as NetworkError;
+    if (networkError.code === 'ECONNRESET' || networkError.code === 'ETIMEDOUT') {
       return true;
     }
 
