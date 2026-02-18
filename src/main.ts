@@ -70,7 +70,7 @@ async function bootstrap() {
   );
 
   // Security: Helmet headers
-  const isDev = process.env.NODE_ENV !== 'production';
+  const isDev = process.env.NODE_ENV === 'development';
   await app.register(helmet, {
     contentSecurityPolicy: isDev
       ? false // Disable CSP in dev so Swagger UI works
@@ -112,7 +112,7 @@ async function bootstrap() {
   // Ensures BullMQ workers finish active jobs before pod termination
   app.enableShutdownHooks();
 
-  // Swagger API documentation (dev/UAT only — disabled in production)
+  // Swagger API documentation (local dev only — disabled in staging/production)
   if (isDev) {
     const config = new DocumentBuilder()
       .setTitle('PowerVision API')

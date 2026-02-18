@@ -20,6 +20,9 @@ This document covers the Azure and Kubernetes best practices implemented in the 
 12. [Graceful Shutdown & Zero-Downtime Deploys](#12-graceful-shutdown--zero-downtime-deploys)
 13. [Auto-Scaling & High Availability](#13-auto-scaling--high-availability)
 14. [Rate Limiting (Defense in Depth)](#14-rate-limiting-defense-in-depth)
+15. [CI/CD Security Scanning](#15-cicd-security-scanning)
+16. [Swagger / API Documentation](#16-swagger--api-documentation)
+17. [Session Lifecycle Management](#17-session-lifecycle-management)
 
 ---
 
@@ -160,7 +163,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_prod;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_prod;
 ```
 
-Migrations should be run by a separate `migrations` user with DDL privileges, invoked via a CI/CD job — not the application runtime user.
+Migrations should be run by a separate `app_migrations` user with DDL privileges, invoked via a CI/CD job — not the application runtime user.
+
+**Setup script:** [`scripts/db-setup-users.sql`](../scripts/db-setup-users.sql) — run as superuser on each environment.
 
 ---
 
@@ -348,9 +353,79 @@ Rate limiting is applied at multiple layers:
 | App Insights | Optional | ✅ | ✅ |
 | Prometheus | ✅ | ✅ | ✅ |
 | Network Policy | ✅ | ✅ | ✅ |
+| Swagger | ✅ (local only) | ❌ | ❌ |
+| CSP Headers | ❌ | ✅ | ✅ |
+| Security Scan | ✅ (CI) | ✅ (CI) | ✅ (CI + Trivy) |
 | Pod replicas | 1 | 1 | 3 |
 | HPA max | 3 | 3 | 10 |
 | Zone spread | Node-level | Best-effort AZ | Strict AZ |
+
+---
+
+## 15. CI/CD Security Scanning
+
+**Pillar:** Security
+
+The CI/CD pipeline includes two layers of security scanning:
+
+### Dependency Audit
+
+Runs `npm audit --audit-level=high --omit=dev` on every push/PR. Fails the build if any production dependency has a known HIGH or CRITICAL vulnerability.
+
+### Container Image Scanning (Trivy)
+
+After the Docker image is built and pushed to ACR, [Trivy](https://github.com/aquasecurity/trivy) scans it for OS-level and library vulnerabilities. Blocks deployment on CRITICAL/HIGH findings (ignores unfixed CVEs).
+
+```yaml
+# .github/workflows/ci-cd.yml
+- name: Trivy vulnerability scan
+  uses: aquasecurity/trivy-action@0.28.0
+  with:
+    image-ref: ${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.version }}
+    severity: CRITICAL,HIGH
+    exit-code: "1"
+    ignore-unfixed: true
+```
+
+**Pipeline order:** Lint → Unit Tests → E2E Tests → Security Scan → Build → Docker Push + Trivy → Deploy
+
+---
+
+## 16. Swagger / API Documentation
+
+**Pillar:** Security
+
+Swagger UI is only available in local development (`NODE_ENV=development`). It is **disabled in staging and production** to prevent API surface area exposure.
+
+| Environment | Swagger (`/docs`) | CSP Headers |
+|-------------|-------------------|-------------|
+| Development | ✅ Enabled | ❌ Disabled (for Swagger UI) |
+| Staging | ❌ Disabled | ✅ Enabled |
+| Production | ❌ Disabled | ✅ Enabled |
+
+```typescript
+// src/main.ts
+const isDev = process.env.NODE_ENV === 'development';
+```
+
+---
+
+## 17. Session Lifecycle Management
+
+**Pillar:** Security, Reliability
+
+User sessions are managed end-to-end with creation, validation, timeout, and cleanup:
+
+| Phase | Mechanism |
+|-------|-----------|
+| **Creation** | `issueTokens()` creates a `UserSession` record with calculated `expiresAt` |
+| **Validation** | `SessionActivityGuard` checks for an active, non-revoked session on every authenticated request |
+| **Activity tracking** | Last activity timestamp updated in Redis cache per request |
+| **Timeout** | `ScheduledProcessor` (BullMQ cron) revokes sessions idle > 30 minutes |
+| **Cleanup** | `token-cleanup` job deletes revoked sessions older than 24 hours |
+| **Audit** | Session revocation logged to `AuditLog` with reason and inactivity duration |
+
+All scheduled jobs use BullMQ repeatable jobs (not `@nestjs/schedule`) to ensure **single-worker execution across all AKS pods**.
 
 ---
 
