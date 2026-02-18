@@ -34,11 +34,11 @@ spec:
               value: "5432"
             - name: DB_NAME
               value: "powervision"
-            # Least-privilege user: SELECT, INSERT, UPDATE, DELETE only (no DDL)
-            # Created via: CREATE ROLE app_dev LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREATEROLE;
-            #              GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_dev;
+            # TODO: Create least-privilege app_dev user and switch from pgadmin
+            # CREATE ROLE app_dev LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+            # GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_dev;
             - name: DB_USER
-              value: "app_dev"
+              value: "pgadmin"
             - name: DB_SSL
               value: "true"
             - name: AZURE_KEY_VAULT_URL
