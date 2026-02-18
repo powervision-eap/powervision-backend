@@ -10,6 +10,18 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # Azure Front Door + WAF (HIPAA compliance)
+    # Only accept traffic from Azure Front Door — reject direct AKS access
+    nginx.ingress.kubernetes.io/whitelist-source-range: "AzureFrontDoor.Backend"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      # Verify X-Azure-FDID header matches our Front Door instance
+      # Replace <FRONT-DOOR-ID> with the actual Front Door ID after provisioning
+      if ($http_x_azure_fdid != "<FRONT-DOOR-ID>") {
+        return 403;
+      }
+    # Rate limiting at ingress level (defense in depth — WAF also applies rate rules)
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
 spec:
   ingressClassName: nginx
   tls:

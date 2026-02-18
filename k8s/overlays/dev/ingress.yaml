@@ -7,18 +7,20 @@ metadata:
     component: backend
     environment: dev
   annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
   ingressClassName: webapprouting.kubernetes.azure.com
-  # TLS: Uncomment when domain is assigned (HIPAA requires encryption in transit)
-  # tls:
-  #   - secretName: backend-dev-tls
-  #     hosts:
-  #       - api-dev.powervision.com
+  # HIPAA requires encryption in transit for all environments
+  tls:
+    - secretName: backend-dev-tls
+      hosts:
+        - api-dev.powervision.com
   rules:
-    - http:
+    - host: api-dev.powervision.com
+      http:
         paths:
           - path: /
             pathType: Prefix

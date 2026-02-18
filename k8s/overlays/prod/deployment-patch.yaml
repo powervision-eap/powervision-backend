@@ -27,9 +27,9 @@ spec:
               value: "5432"
             - name: DB_NAME
               value: "powervision"
-            # TODO: Create dedicated least-privilege DB user per environment
+            # Least-privilege user: SELECT, INSERT, UPDATE, DELETE only (no DDL)
             - name: DB_USER
-              value: "pgadmin"
+              value: "app_prod"
             - name: DB_SSL
               value: "true"
             - name: AZURE_KEY_VAULT_URL
