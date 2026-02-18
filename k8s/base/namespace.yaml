@@ -1,0 +1,16 @@
+# Namespace with Pod Security Standards (PSS) labels
+# Enforces restricted profile — most secure posture for AKS
+# https://kubernetes.io/docs/concepts/security/pod-security-standards/
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: powervision
+  labels:
+    app: powervision
+    # Pod Security Admission — AKS 1.25+
+    # restricted: Requires non-root, drop ALL caps, read-only rootfs, seccomp
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    # Warn on baseline violations (logs but doesn't block)
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

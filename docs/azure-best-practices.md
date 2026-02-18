@@ -23,6 +23,7 @@ This document covers the Azure and Kubernetes best practices implemented in the 
 15. [CI/CD Security Scanning](#15-cicd-security-scanning)
 16. [Swagger / API Documentation](#16-swagger--api-documentation)
 17. [Session Lifecycle Management](#17-session-lifecycle-management)
+18. [Pod Security Standards (PSS)](#18-pod-security-standards-pss)
 
 ---
 
@@ -426,6 +427,30 @@ User sessions are managed end-to-end with creation, validation, timeout, and cle
 | **Audit** | Session revocation logged to `AuditLog` with reason and inactivity duration |
 
 All scheduled jobs use BullMQ repeatable jobs (not `@nestjs/schedule`) to ensure **single-worker execution across all AKS pods**.
+
+---
+
+## 18. Pod Security Standards (PSS)
+
+**Pillar:** Security
+
+The `powervision` namespace enforces the **restricted** Pod Security Standard via Kubernetes Pod Security Admission (AKS 1.25+).
+
+```yaml
+# k8s/base/namespace.yaml
+labels:
+  pod-security.kubernetes.io/enforce: restricted
+  pod-security.kubernetes.io/warn: restricted
+```
+
+This enforces:
+- Non-root containers (`runAsNonRoot: true`)
+- Drop all capabilities (`capabilities: { drop: [ALL] }`)
+- Read-only root filesystem
+- Seccomp profile (`RuntimeDefault`)
+- No privilege escalation
+
+Any pod that violates these constraints will be **rejected** by the admission controller.
 
 ---
 
