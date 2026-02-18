@@ -1,7 +1,9 @@
+import { ExecutionContext } from '@nestjs/common';
 import { ThrottleBehindLoginGuard } from './throttle-behind-login.guard';
 
 describe('ThrottleBehindLoginGuard', () => {
   let guard: ThrottleBehindLoginGuard;
+  const originalNodeEnv = process.env.NODE_ENV;
 
   beforeEach(() => {
     // Create guard with minimal required dependencies
@@ -10,6 +12,30 @@ describe('ThrottleBehindLoginGuard', () => {
       {} as any,
       {} as any,
     );
+  });
+
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  describe('canActivate', () => {
+    it('should return true immediately in test environment', async () => {
+      process.env.NODE_ENV = 'test';
+      const context = {} as ExecutionContext;
+      const result = await guard.canActivate(context);
+      expect(result).toBe(true);
+    });
+
+    it('should call super.canActivate in non-test environment', async () => {
+      process.env.NODE_ENV = 'development';
+      const superSpy = jest
+        .spyOn(Object.getPrototypeOf(ThrottleBehindLoginGuard.prototype), 'canActivate')
+        .mockResolvedValue(true);
+      const context = {} as ExecutionContext;
+      await guard.canActivate(context);
+      expect(superSpy).toHaveBeenCalled();
+      superSpy.mockRestore();
+    });
   });
 
   describe('getTracker', () => {
