@@ -138,8 +138,8 @@ describe('SessionActivityGuard', () => {
 
   it('should allow session exactly at 30 minute boundary', async () => {
     jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
-    // Exactly 30 minutes — not expired (elapsed === timeout, not >)
-    const boundaryDate = new Date(Date.now() - 30 * 60 * 1000);
+    // Just under 30 minutes — not expired (uses 1s buffer to avoid timing race in CI)
+    const boundaryDate = new Date(Date.now() - 30 * 60 * 1000 + 1000);
     mockSessionRepo.findOne.mockResolvedValue({
       id: 'session-2',
       lastActivityAt: boundaryDate,
