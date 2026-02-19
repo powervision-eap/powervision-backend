@@ -201,6 +201,15 @@ describe('AzureBlobService', () => {
         },
       });
     });
+
+    it('should throw when blob service client is not configured in production', async () => {
+      (service as any).isDevelopment = false;
+      (service as any).blobServiceClient = null;
+
+      await expect(
+        service.uploadFile('test.pdf', Buffer.from('data'), 'documents'),
+      ).rejects.toThrow('Blob Storage not configured');
+    });
   });
 
   describe('generateSasUrl', () => {
