@@ -30,6 +30,9 @@ FROM node:24.11.1-alpine AS runner
 
 WORKDIR /app
 
+# Patch OS packages to fix known CVEs (CVE-2025-15467 in libcrypto3/libssl3)
+RUN apk upgrade --no-cache libcrypto3 libssl3
+
 # Security: Run as non-root user
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nestjs && \
