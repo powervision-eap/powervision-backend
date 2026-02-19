@@ -6,6 +6,7 @@ import {
   ContainerClient,
   BlockBlobClient,
   BlobClient,
+  generateBlobSASQueryParameters,
 } from '@azure/storage-blob';
 import { promises as fs } from 'fs';
 
@@ -20,6 +21,9 @@ jest.mock('fs', () => ({
 }));
 
 jest.mock('@azure/storage-blob');
+jest.mock('@azure/identity');
+
+const PROD_ACCOUNT_URL = 'https://testaccount.blob.core.windows.net';
 
 describe('AzureBlobService', () => {
   let service: AzureBlobService;
@@ -41,13 +45,11 @@ describe('AzureBlobService', () => {
 
     mockBlockBlobClient = {
       upload: jest.fn().mockResolvedValue({}),
-      url: 'https://storage.blob.core.windows.net/container/file.txt',
+      url: 'https://testaccount.blob.core.windows.net/container/file.txt',
     } as any;
 
     mockBlobClient = {
-      generateSasUrl: jest
-        .fn()
-        .mockResolvedValue('https://storage.blob.core.windows.net/container/file.txt?sas=token'),
+      url: 'https://testaccount.blob.core.windows.net/container/file.txt',
       download: jest.fn().mockResolvedValue({
         readableStreamBody: (async function* () {
           yield Buffer.from('test content');
@@ -65,12 +67,24 @@ describe('AzureBlobService', () => {
     } as any;
 
     mockBlobServiceClient = {
+      url: PROD_ACCOUNT_URL,
       getContainerClient: jest.fn().mockReturnValue(mockContainerClient),
+      getUserDelegationKey: jest.fn().mockResolvedValue({
+        signedObjectId: 'oid',
+        signedTenantId: 'tid',
+        signedStartsOn: new Date(),
+        signedExpiresOn: new Date(Date.now() + 3600000),
+        signedService: 'b',
+        signedVersion: '2023-01-03',
+        value: 'delegation-key-value',
+      }),
     } as any;
 
-    (BlobServiceClient.fromConnectionString as jest.Mock) = jest
-      .fn()
-      .mockReturnValue(mockBlobServiceClient);
+    (BlobServiceClient as unknown as jest.Mock).mockReturnValue(mockBlobServiceClient);
+
+    (generateBlobSASQueryParameters as unknown as jest.Mock).mockReturnValue({
+      toString: () => 'sas=token',
+    });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
@@ -83,52 +97,45 @@ describe('AzureBlobService', () => {
     jest.clearAllMocks();
   });
 
+  // Helper to create a production-mode service.
+  // Pass null to test the "no account URL configured" path.
+  async function createProdService(accountUrl: string | null = PROD_ACCOUNT_URL) {
+    const prodConfig: Partial<ConfigService> = {
+      get: jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'production',
+          'azure.blob.accountUrl': accountUrl ?? undefined,
+        };
+        return config[key];
+      }),
+    };
+    const module = await Test.createTestingModule({
+      providers: [AzureBlobService, { provide: ConfigService, useValue: prodConfig }],
+    }).compile();
+    return module.get<AzureBlobService>(AzureBlobService);
+  }
+
   describe('constructor', () => {
     it('should initialize in development mode', async () => {
       expect(mockConfigService.get).toHaveBeenCalledWith('app.nodeEnv');
-      // ensureUploadDirectory is now called in onModuleInit, not constructor
       await service.onModuleInit();
       expect(fs.mkdir).toHaveBeenCalled();
-      expect(BlobServiceClient.fromConnectionString).not.toHaveBeenCalled();
+      expect(BlobServiceClient).not.toHaveBeenCalled();
     });
 
-    it('should initialize in production mode with connection string', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      module.get<AzureBlobService>(AzureBlobService);
-
-      expect(BlobServiceClient.fromConnectionString).toHaveBeenCalledWith(
-        'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
+    it('should initialize in production mode with Managed Identity', async () => {
+      (BlobServiceClient as unknown as jest.Mock).mockClear();
+      await createProdService(PROD_ACCOUNT_URL);
+      expect(BlobServiceClient).toHaveBeenCalledWith(
+        PROD_ACCOUNT_URL,
+        expect.any(Object), // DefaultAzureCredential instance
       );
     });
 
-    it('should warn when connection string is missing in production', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString': undefined,
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      module.get<AzureBlobService>(AzureBlobService);
-
-      expect(BlobServiceClient.fromConnectionString).not.toHaveBeenCalled();
+    it('should warn when account URL is missing in production', async () => {
+      (BlobServiceClient as unknown as jest.Mock).mockClear();
+      await createProdService(null);
+      expect(BlobServiceClient).not.toHaveBeenCalled();
     });
   });
 
@@ -160,20 +167,7 @@ describe('AzureBlobService', () => {
 
   describe('uploadFile - production mode', () => {
     beforeEach(async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      service = module.get<AzureBlobService>(AzureBlobService);
+      service = await createProdService();
     });
 
     it('should upload file to Azure Blob Storage', async () => {
@@ -219,35 +213,32 @@ describe('AzureBlobService', () => {
       expect(result).toBe(`local://${containerName}/${fileName}`);
     });
 
-    it('should generate SAS URL in production mode', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
+    it('should generate user delegation SAS URL in production mode', async () => {
+      service = await createProdService();
 
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
+      const result = await service.generateSasUrl('test.txt', 'documents', 120);
 
-      service = module.get<AzureBlobService>(AzureBlobService);
-
-      const fileName = 'test.txt';
-      const containerName = 'documents';
-      const expiresInMinutes = 120;
-
-      const result = await service.generateSasUrl(fileName, containerName, expiresInMinutes);
-
-      expect(mockContainerClient.getBlobClient).toHaveBeenCalledWith(fileName);
-      expect(mockBlobClient.generateSasUrl).toHaveBeenCalledWith(
+      expect(mockBlobServiceClient.getUserDelegationKey).toHaveBeenCalled();
+      expect(generateBlobSASQueryParameters).toHaveBeenCalledWith(
         expect.objectContaining({
+          containerName: 'documents',
+          blobName: 'test.txt',
           protocol: expect.any(String),
         }),
+        expect.any(Object), // userDelegationKey
+        'testaccount', // accountName parsed from URL
       );
       expect(result).toContain('sas=token');
+      expect(result).toContain('testaccount.blob.core.windows.net');
+    });
+
+    it('should throw when blob service client is not configured in production', async () => {
+      (service as any).isDevelopment = false;
+      (service as any).blobServiceClient = null;
+
+      await expect(service.generateSasUrl('test.txt', 'documents')).rejects.toThrow(
+        'Blob Storage not configured',
+      );
     });
   });
 
@@ -286,53 +277,41 @@ describe('AzureBlobService', () => {
     });
 
     it('should download file from Azure Blob Storage in production mode', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
+      service = await createProdService();
 
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
+      const result = await service.downloadFile('test.txt', 'documents');
 
-      service = module.get<AzureBlobService>(AzureBlobService);
-
-      const fileName = 'test.txt';
-      const containerName = 'documents';
-
-      const result = await service.downloadFile(fileName, containerName);
-
-      expect(mockContainerClient.getBlobClient).toHaveBeenCalledWith(fileName);
+      expect(mockContainerClient.getBlobClient).toHaveBeenCalledWith('test.txt');
       expect(mockBlobClient.download).toHaveBeenCalledWith(0);
       expect(result).toBeInstanceOf(Buffer);
       expect(result?.toString()).toBe('test content');
     });
 
     it('should return null if download fails in production mode', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      service = module.get<AzureBlobService>(AzureBlobService);
-
+      service = await createProdService();
       mockBlobClient.download = jest.fn().mockRejectedValue(new Error('Blob not found'));
 
       const result = await service.downloadFile('missing.txt', 'documents');
 
       expect(result).toBeNull();
+    });
+
+    it('should return null if readableStreamBody is falsy in production mode', async () => {
+      service = await createProdService();
+      mockBlobClient.download = jest.fn().mockResolvedValue({ readableStreamBody: null });
+
+      const result = await service.downloadFile('test.txt', 'documents');
+
+      expect(result).toBeNull();
+    });
+
+    it('should throw when blob service client is not configured in production', async () => {
+      (service as any).isDevelopment = false;
+      (service as any).blobServiceClient = null;
+
+      await expect(service.downloadFile('test.txt', 'documents')).rejects.toThrow(
+        'Blob Storage not configured',
+      );
     });
   });
 
@@ -363,103 +342,37 @@ describe('AzureBlobService', () => {
     it('should handle ensureUploadDirectory error gracefully', async () => {
       (fs.mkdir as jest.Mock).mockRejectedValue(new Error('Permission denied'));
 
-      // Re-create service to trigger ensureUploadDirectory again
       const module2: TestingModule = await Test.createTestingModule({
         providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
       }).compile();
 
-      // Service should still be created without throwing
       const service2 = module2.get<AzureBlobService>(AzureBlobService);
       expect(service2).toBeDefined();
     });
 
     it('should delete file from Azure Blob Storage in production mode', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
+      service = await createProdService();
 
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
+      await service.deleteFile('test.txt', 'documents');
 
-      service = module.get<AzureBlobService>(AzureBlobService);
-
-      const fileName = 'test.txt';
-      const containerName = 'documents';
-
-      await service.deleteFile(fileName, containerName);
-
-      expect(mockContainerClient.getBlobClient).toHaveBeenCalledWith(fileName);
+      expect(mockContainerClient.getBlobClient).toHaveBeenCalledWith('test.txt');
       expect(mockBlobClient.deleteIfExists).toHaveBeenCalled();
     });
 
     it('should handle delete error gracefully in production mode', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      service = module.get<AzureBlobService>(AzureBlobService);
-
+      service = await createProdService();
       mockBlobClient.deleteIfExists = jest.fn().mockRejectedValue(new Error('Delete failed'));
 
       await expect(service.deleteFile('test.txt', 'documents')).resolves.not.toThrow();
     });
 
     it('should throw when blob service client is not configured in production', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString': undefined,
-        };
-        return config[key];
-      });
+      (service as any).isDevelopment = false;
+      (service as any).blobServiceClient = null;
 
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      const unconfiguredService = module.get<AzureBlobService>(AzureBlobService);
-
-      await expect(unconfiguredService.uploadFile('test.txt', Buffer.from('test'))).rejects.toThrow(
+      await expect(service.deleteFile('test.txt', 'documents')).rejects.toThrow(
         'Blob Storage not configured',
       );
-    });
-
-    it('should return null if readableStreamBody is falsy in production download', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      service = module.get<AzureBlobService>(AzureBlobService);
-
-      mockBlobClient.download = jest.fn().mockResolvedValue({ readableStreamBody: null });
-
-      const result = await service.downloadFile('test.txt', 'documents');
-
-      expect(result).toBeNull();
     });
   });
 
@@ -495,20 +408,7 @@ describe('AzureBlobService', () => {
     });
 
     it('should list blobs from Azure Storage in production mode', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      service = module.get<AzureBlobService>(AzureBlobService);
+      service = await createProdService();
 
       const containerName = 'documents';
       const prefix = 'folder';
@@ -529,23 +429,10 @@ describe('AzureBlobService', () => {
     });
 
     it('should throw when blob service client is not configured in production', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString': undefined,
-        };
-        return config[key];
-      });
+      (service as any).isDevelopment = false;
+      (service as any).blobServiceClient = null;
 
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      const unconfiguredService = module.get<AzureBlobService>(AzureBlobService);
-
-      await expect(unconfiguredService.listBlobs('documents')).rejects.toThrow(
-        'Blob Storage not configured',
-      );
+      await expect(service.listBlobs('documents')).rejects.toThrow('Blob Storage not configured');
     });
   });
 
@@ -559,30 +446,15 @@ describe('AzureBlobService', () => {
 
       const service2 = module.get<AzureBlobService>(AzureBlobService);
 
-      // Should not throw, error is caught and logged
       await expect(service2.onModuleInit()).resolves.not.toThrow();
     });
   });
 
   describe('downloadFile - large file handling', () => {
     it('should throw error when file exceeds 50MB in production mode', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString':
-            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      service = module.get<AzureBlobService>(AzureBlobService);
+      service = await createProdService();
 
       const largeFileSize = 51 * 1024 * 1024; // 51MB
-
       mockBlobClient.download = jest.fn().mockResolvedValue({
         readableStreamBody: (async function* () {
           yield Buffer.from('large file content');
@@ -592,72 +464,6 @@ describe('AzureBlobService', () => {
 
       await expect(service.downloadFile('large-file.bin', 'documents')).rejects.toThrow(
         'File size (51MB) exceeds maximum buffer size (50MB). Use streaming instead.',
-      );
-    });
-  });
-
-  describe('generateSasUrl - error handling', () => {
-    it('should throw when blob service client is not configured in production', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString': undefined,
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      const unconfiguredService = module.get<AzureBlobService>(AzureBlobService);
-
-      await expect(unconfiguredService.generateSasUrl('test.txt', 'documents')).rejects.toThrow(
-        'Blob Storage not configured',
-      );
-    });
-  });
-
-  describe('downloadFile - error handling', () => {
-    it('should throw when blob service client is not configured in production', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString': undefined,
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      const unconfiguredService = module.get<AzureBlobService>(AzureBlobService);
-
-      await expect(unconfiguredService.downloadFile('test.txt', 'documents')).rejects.toThrow(
-        'Blob Storage not configured',
-      );
-    });
-  });
-
-  describe('deleteFile - error handling', () => {
-    it('should throw when blob service client is not configured in production', async () => {
-      mockConfigService.get = jest.fn((key: string) => {
-        const config: Record<string, any> = {
-          'app.nodeEnv': 'production',
-          'azure.blob.connectionString': undefined,
-        };
-        return config[key];
-      });
-
-      const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureBlobService, { provide: ConfigService, useValue: mockConfigService }],
-      }).compile();
-
-      const unconfiguredService = module.get<AzureBlobService>(AzureBlobService);
-
-      await expect(unconfiguredService.deleteFile('test.txt', 'documents')).rejects.toThrow(
-        'Blob Storage not configured',
       );
     });
   });

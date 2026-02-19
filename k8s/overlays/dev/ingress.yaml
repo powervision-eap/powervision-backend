@@ -9,16 +9,17 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
-    nginx.ingress.kubernetes.io/ssl-redirect: "false"
-    # TLS via cert-manager deferred — install cert-manager + ClusterIssuer first
-    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    # Backend is consumed internally via Next.js BFF proxy (http://backend:80).
+    # No public TLS needed here — web ingress owns the cloudapp domain.
+    # Enable TLS when api-dev.powervision.com DNS is provisioned:
+    #   cert-manager.io/cluster-issuer: letsencrypt-prod
+    #   nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # tls:
+    #   - secretName: backend-dev-tls
+    #     hosts:
+    #       - api-dev.powervision.com
 spec:
   ingressClassName: webapprouting.kubernetes.azure.com
-  # TLS disabled for dev until cert-manager is installed
-  # tls:
-  #   - secretName: backend-dev-tls
-  #     hosts:
-  #       - api-dev.powervision.com
   rules:
     - host: api-dev.powervision.com
       http:

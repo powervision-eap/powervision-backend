@@ -4,8 +4,11 @@ import {
   BlobServiceClient,
   ContainerClient,
   BlobSASPermissions,
+  BlobSASSignatureValues,
   SASProtocol,
+  generateBlobSASQueryParameters,
 } from '@azure/storage-blob';
+import { DefaultAzureCredential } from '@azure/identity';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 
@@ -29,12 +32,12 @@ export class AzureBlobService implements OnModuleInit {
     this.localUploadDir = path.join(process.cwd(), 'uploads');
 
     if (!this.isDevelopment) {
-      const connectionString = this.configService.get<string>('azure.blob.connectionString');
-      if (connectionString) {
-        this.blobServiceClient = BlobServiceClient.fromConnectionString(connectionString);
-        this.logger.log('Connected to Azure Blob Storage');
+      const accountUrl = this.configService.get<string>('azure.blob.accountUrl');
+      if (accountUrl) {
+        this.blobServiceClient = new BlobServiceClient(accountUrl, new DefaultAzureCredential());
+        this.logger.log('Connected to Azure Blob Storage via Managed Identity');
       } else {
-        this.logger.warn('AZURE_BLOB_CONNECTION_STRING not set — Blob Storage disabled');
+        this.logger.warn('AZURE_STORAGE_ACCOUNT_URL not set — Blob Storage disabled');
       }
     } else {
       this.logger.log('Running in development mode (local filesystem)');
@@ -126,21 +129,32 @@ export class AzureBlobService implements OnModuleInit {
       throw new Error('Blob Storage not configured');
     }
 
-    const containerClient = await this.getContainerClient(safeContainer);
-    const blobClient = containerClient.getBlobClient(safeName);
-
     const startsOn = new Date();
     const expiresOn = new Date(startsOn.getTime() + expiresInMinutes * 60 * 1000);
 
-    // Use user delegation key if available, otherwise connection-string based
-    const sasUrl = await blobClient.generateSasUrl({
+    // User delegation SAS — requires Storage Blob Delegator role on the storage account
+    const userDelegationKey = await this.blobServiceClient.getUserDelegationKey(
+      startsOn,
+      expiresOn,
+    );
+    const accountName = new URL(this.blobServiceClient.url).hostname.split('.')[0];
+    const sasValues: BlobSASSignatureValues = {
+      containerName: safeContainer,
+      blobName: safeName,
       permissions: BlobSASPermissions.parse('r'),
       startsOn,
       expiresOn,
       protocol: SASProtocol.Https,
-    });
+    };
+    const sasToken = generateBlobSASQueryParameters(
+      sasValues,
+      userDelegationKey,
+      accountName,
+    ).toString();
 
-    return sasUrl;
+    const containerClient = await this.getContainerClient(safeContainer);
+    const blobClient = containerClient.getBlobClient(safeName);
+    return `${blobClient.url}?${sasToken}`;
   }
 
   /**

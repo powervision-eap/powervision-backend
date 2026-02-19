@@ -8,12 +8,11 @@ export default registerAs('azure', () => ({
     connectionString: process.env.AZURE_SIGNALR_CONNECTION_STRING,
   },
   blob: {
-    connectionString: process.env.AZURE_BLOB_CONNECTION_STRING,
+    // Managed Identity: no connection string — uses DefaultAzureCredential + account URL
+    // Required RBAC roles on storage account: Storage Blob Data Contributor, Storage Blob Delegator
+    accountUrl: process.env.AZURE_STORAGE_ACCOUNT_URL,
   },
   communication: {
     connectionString: process.env.AZURE_COMMUNICATION_CONNECTION_STRING,
-  },
-  applicationInsights: {
-    connectionString: process.env.APPLICATIONINSIGHTS_CONNECTION_STRING,
   },
 }));

@@ -46,8 +46,8 @@ describe('AzureEmailService', () => {
   });
 
   describe('constructor', () => {
-    it('should initialize in development mode', () => {
-      expect(mockConfigService.get).toHaveBeenCalledWith('app.nodeEnv');
+    it('should initialize without email client when no connection string', () => {
+      expect(mockConfigService.get).toHaveBeenCalledWith('AZURE_EMAIL_SENDER');
       expect(EmailClient).not.toHaveBeenCalled();
     });
 
@@ -110,7 +110,7 @@ describe('AzureEmailService', () => {
     });
   });
 
-  describe('sendEmail - development mode', () => {
+  describe('sendEmail - console fallback (no connection string)', () => {
     it('should log email to console', async () => {
       const loggerSpy = jest.spyOn((service as any).logger, 'log');
 
@@ -120,7 +120,9 @@ describe('AzureEmailService', () => {
         body: 'Test Body',
       });
 
-      expect(loggerSpy).toHaveBeenCalledWith('=== EMAIL (DEV MODE) ===');
+      expect(loggerSpy).toHaveBeenCalledWith(
+        '=== EMAIL (CONSOLE FALLBACK — no connection string) ===',
+      );
       expect(loggerSpy).toHaveBeenCalledWith('To: user@example.com');
       expect(loggerSpy).toHaveBeenCalledWith('From: DoNotReply@powervision.com');
       expect(loggerSpy).toHaveBeenCalledWith('Subject: Test Subject');
@@ -271,7 +273,7 @@ describe('AzureEmailService', () => {
 
     it('should return early if email client not initialized', async () => {
       (service as any).emailClient = null;
-      const loggerSpy = jest.spyOn((service as any).logger, 'error');
+      const loggerSpy = jest.spyOn((service as any).logger, 'log');
 
       await service.sendEmail({
         to: 'user@example.com',
@@ -279,7 +281,9 @@ describe('AzureEmailService', () => {
         body: 'Test Body',
       });
 
-      expect(loggerSpy).toHaveBeenCalledWith('Email client not initialized');
+      expect(loggerSpy).toHaveBeenCalledWith(
+        '=== EMAIL (CONSOLE FALLBACK — no connection string) ===',
+      );
       expect(mockEmailClient.beginSend).not.toHaveBeenCalled();
     });
   });

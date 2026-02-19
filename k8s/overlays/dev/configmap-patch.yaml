@@ -5,3 +5,4 @@ metadata:
 data:
   NODE_ENV: "development"
   ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000,http://powervision-dev.southeastasia.cloudapp.azure.com,https://powervision-dev.southeastasia.cloudapp.azure.com"
+  AZURE_STORAGE_ACCOUNT_URL: "https://powervisiondevsa.blob.core.windows.net"

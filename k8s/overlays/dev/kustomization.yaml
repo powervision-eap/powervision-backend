@@ -6,6 +6,7 @@ namespace: powervision
 resources:
   - ../../base
   - ingress.yaml
+  - cluster-issuer.yaml
 
 patches:
   - path: deployment-patch.yaml

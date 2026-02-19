@@ -1,4 +1,3 @@
-import * as appInsights from 'applicationinsights';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -6,20 +5,6 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from '@fastify/helmet';
 import { AppModule } from './app.module';
 import { RetryInterceptor } from './common/interceptors/retry.interceptor';
-
-// Application Insights — initialize BEFORE NestJS bootstrap (SOC 2 Sec 7.9)
-if (process.env.APPLICATIONINSIGHTS_CONNECTION_STRING) {
-  appInsights
-    .setup(process.env.APPLICATIONINSIGHTS_CONNECTION_STRING)
-    .setAutoCollectRequests(true)
-    .setAutoCollectPerformance(true, true)
-    .setAutoCollectExceptions(true)
-    .setAutoCollectDependencies(true)
-    .setAutoCollectConsole(true)
-    .start();
-} else {
-  console.warn('⚠️ APPLICATIONINSIGHTS_CONNECTION_STRING not set - telemetry disabled');
-}
 
 /**
  * Validate required environment variables on startup.
@@ -44,7 +29,7 @@ function validateEnvironmentVariables() {
   }
 
   // Recommended variables (warnings only)
-  const recommendedVars = ['APPLICATIONINSIGHTS_CONNECTION_STRING', 'AZURE_KEYVAULT_URL'];
+  const recommendedVars = ['AZURE_KEYVAULT_URL'];
   const missingRecommended = recommendedVars.filter((key) => !process.env[key]);
 
   if (missingRecommended.length > 0) {

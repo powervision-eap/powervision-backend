@@ -6,6 +6,7 @@ namespace: powervision
 resources:
   - ../../base
   - ingress.yaml
+  - redis-pvc-patch.yaml
 
 patches:
   - path: deployment-patch.yaml

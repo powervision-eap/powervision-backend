@@ -18,7 +18,7 @@ metadata:
     appgw.ingress.kubernetes.io/health-probe-interval: "30"
     appgw.ingress.kubernetes.io/health-probe-timeout: "30"
     appgw.ingress.kubernetes.io/health-probe-unhealthy-threshold: "3"
-    appgw.ingress.kubernetes.io/waf-policy-for-path: "/subscriptions/<SUB>/resourceGroups/powervision-prod-rg/providers/Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies/powervision-prod-waf"
+    appgw.ingress.kubernetes.io/waf-policy-for-path: "/subscriptions/b121dda3-db22-439a-9471-7dc1e9b9d56d/resourceGroups/powervision-prod-rg/providers/Microsoft.Network/applicationGatewayWebApplicationFirewallPolicies/powervision-prod-waf"
 spec:
   tls:
     - hosts:

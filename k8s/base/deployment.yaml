@@ -61,11 +61,6 @@ spec:
                 secretKeyRef:
                   name: backend-secrets
                   key: SESSION_SECRET
-            - name: AZURE_STORAGE_CONNECTION_STRING
-              valueFrom:
-                secretKeyRef:
-                  name: backend-secrets
-                  key: AZURE_STORAGE_CONNECTION_STRING
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -83,12 +78,6 @@ spec:
                   name: backend-secrets
                   key: AZURE_EMAIL_SENDER
                   optional: true  # Falls back to hardcoded default
-            - name: APPLICATIONINSIGHTS_CONNECTION_STRING
-              valueFrom:
-                secretKeyRef:
-                  name: backend-secrets
-                  key: APPLICATIONINSIGHTS_CONNECTION_STRING
-                  optional: true  # Not required in dev
           resources:
             requests:
               cpu: 200m
