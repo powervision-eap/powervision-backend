@@ -359,6 +359,105 @@ Same as dev. Identical Bicep config with `enableSignalR: true`, everything else 
 
 **Production estimated cost**: ~$886–1,695/month
 
+### Email Service Architecture (Azure Communication Services)
+
+PowerVision uses Azure Communication Services for transactional email delivery (OTP codes, password resets, session reminders, case notifications).
+
+#### Resources
+
+| Resource | Name | Purpose |
+|----------|------|---------|
+| Communication Services | `powervision-dev-comms` | Main communication resource (global) |
+| Email Service | `powervision-dev-email` | Email delivery engine |
+| Azure-Managed Domain | `622c7551-...azurecomm.net` | Sender domain (auto-verified) |
+
+#### Sender Address
+
+```
+DoNotReply@622c7551-19fa-4c26-9234-52d128ae11dc.azurecomm.net
+```
+
+- **Dev/Staging**: Azure-managed domain (`*.azurecomm.net`) — no DNS setup required
+- **Production**: Custom verified domain (`DoNotReply@powervision.com`) — requires DNS records
+
+#### Email Delivery Flow
+
+```
+User action (login, forgot password)
+    │
+    ▼
+OTP Service
+├── Rate limit check (5 OTPs/user/hour)
+├── Generate 6-digit code (crypto.randomInt)
+├── Save to DB (5-min TTL, 3 attempt limit)
+└── Queue email job
+        │
+        ▼
+BullMQ Email Queue (Redis)
+├── Concurrency: 5 per pod
+├── Retries: 3x with exponential backoff
+└── Dead-letter queue on exhaustion
+        │
+        ▼
+AzureEmailService
+├── Has connection string? → Azure Communication Services (real delivery)
+│   ├── beginSend (30s timeout)
+│   └── pollUntilDone (30s timeout)
+└── No connection string? → Console logging (local dev fallback)
+```
+
+#### Security Best Practices Applied
+
+| # | Best Practice | Implementation |
+|---|--------------|----------------|
+| 1 | **Email authentication** | SPF ✅, DKIM ✅, DKIM2 ✅, DMARC ✅ — all auto-verified |
+| 2 | **Secrets in Key Vault** | `AZURE-COMMUNICATION-CONNECTION-STRING` + `AZURE-EMAIL-SENDER` in `powervision-dev-kv` |
+| 3 | **K8s secret injection** | Mounted via `secretKeyRef` with `optional: true` for graceful fallback |
+| 4 | **Diagnostic logging** | `email-audit-logs` → Log Analytics (`powervision-dev-logs`) — send, status, engagement logs + all metrics |
+| 5 | **Managed Identity** | System-assigned identity enabled (Principal ID: `85332e7d-...`) for future RBAC migration |
+| 6 | **Key rotation ready** | Primary + secondary keys exist for zero-downtime rotation |
+| 7 | **Data residency** | `Asia Pacific` data location — matches business region |
+| 8 | **Engagement tracking disabled** | No open/click tracking — privacy-first |
+| 9 | **Timeout protection** | 30s on `beginSend` + 30s on `pollUntilDone` — prevents hung connections |
+| 10 | **Retry + dead-letter** | 3 retries via BullMQ → `DeadLetterService` on exhaustion |
+| 11 | **OTP rate limiting** | 5 OTPs per user per hour (DB count check) |
+| 12 | **OTP expiry** | 5-minute TTL, auto-cleaned by scheduled job |
+| 13 | **Brute-force protection** | 3 incorrect attempts per code → code invalidated |
+| 14 | **Timing-safe comparison** | `crypto.timingSafeEqual` prevents timing attacks on OTP verification |
+| 15 | **Resource tagging** | `environment=dev, project=powervision, component=communication` |
+
+#### Environment Comparison
+
+| Feature | Dev | Staging (Future) | Production (Future) |
+|---------|-----|-----------------|-------------------|
+| Email delivery | ✅ Real (Azure) | ✅ Real (Azure) | ✅ Real (Azure) |
+| Sender domain | Azure-managed (`*.azurecomm.net`) | Azure-managed (`*.azurecomm.net`) | Custom (`powervision.com`) |
+| Authentication | Connection string (Key Vault) | Connection string (Key Vault) | RBAC + Managed Identity |
+| SMS | ❌ Not enabled | ❌ Not enabled | ✅ Enabled |
+| Diagnostic logs | ✅ Log Analytics | ✅ Log Analytics | ✅ Log Analytics (365-day retention) |
+
+#### Configuration
+
+**K8s Secrets** (`backend-secrets`):
+```
+AZURE_COMMUNICATION_CONNECTION_STRING  → Key Vault: AZURE-COMMUNICATION-CONNECTION-STRING
+AZURE_EMAIL_SENDER                     → Key Vault: AZURE-EMAIL-SENDER
+```
+
+**Backend Code**: `src/integrations/azure-email/azure-email.service.ts`
+- No environment guard — sends real emails wherever connection string is configured
+- Falls back to console logging when no connection string (local dev without Azure)
+
+#### Future Improvements (Production)
+
+| Improvement | Priority | Description |
+|------------|----------|-------------|
+| Custom domain | 🔴 HIGH | Verify `powervision.com` domain for branded sender address |
+| RBAC auth | 🟡 MEDIUM | Migrate from connection string to `DefaultAzureCredential` + AKS workload identity |
+| Email templates | 🟡 MEDIUM | Use Azure Communication Services managed templates (vs code-based) |
+| SMS delivery | 🟢 LOW | Enable SMS for OTP as alternative to email |
+| Key rotation automation | 🟢 LOW | Azure Key Vault auto-rotation policy for connection string keys |
+
 ---
 
 ## 7. Kubernetes Architecture
