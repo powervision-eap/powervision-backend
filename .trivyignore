@@ -1,0 +1,26 @@
+# Trivy CVE Suppressions
+#
+# Each entry must include a justification. Review annually or when upstream
+# packages release patched versions.
+#
+# Last reviewed: 2026-02-20
+# ============================================================================
+
+# CVE-2026-26996 — minimatch ReDoS (all pre-10.x versions)
+# Severity: HIGH  |  CVSS: 7.5
+# Installed via: exceljs → archiver → archiver-utils (minimatch@3.1.2)
+#                exceljs → archiver → readdir-glob (minimatch@5.1.6)
+#                typeorm (minimatch@9.0.5)
+#
+# Risk assessment: ACCEPTED — zero practical exploitability.
+#   - The "fix" requires a major version jump to minimatch@10.x; there is no
+#     patch release for the 3.x, 5.x, or 9.x lines.
+#   - All three packages (archiver-utils, readdir-glob, typeorm) use minimatch
+#     strictly for INTERNAL file/path globbing — none expose the pattern
+#     execution to user-controlled input.
+#   - exceljs@4.4.0 is the latest release and pins archiver@5.x which pins
+#     these minimatch versions. typeorm@0.3.x requires glob@^10.5.0 which
+#     bundles its own minimatch.
+#   - Upstream PRs pending; will remove suppression once exceljs/typeorm
+#     ships with minimatch@10.x.
+CVE-2026-26996
