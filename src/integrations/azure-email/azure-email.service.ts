@@ -12,18 +12,24 @@ export interface SendEmailOptions {
 
 /**
  * Azure Communication Services Email Service
- * DEV: Logs email to console
- * PROD: Uses EmailClient from @azure/communication-email with beginSend + polling
+ *
+ * Strategy: Always send real emails when AZURE_COMMUNICATION_CONNECTION_STRING is configured.
+ * Falls back to console logging only when no connection string is provided (local dev without Azure).
+ *
+ * Best practices:
+ * - Connection string stored in Azure Key Vault, injected via K8s secrets
+ * - Sender address uses Azure-managed domain (*.azurecomm.net) for dev
+ * - Production will use custom verified domain (powervision.com)
+ * - 30-second timeouts on both beginSend and pollUntilDone
+ * - Dead-letter queue via BullMQ for failed deliveries
  */
 @Injectable()
 export class AzureEmailService {
   private readonly logger = new Logger(AzureEmailService.name);
-  private readonly isDevelopment: boolean;
   private emailClient: EmailClient | null = null;
   private readonly defaultSender: string;
 
   constructor(private readonly configService: ConfigService) {
-    this.isDevelopment = this.configService.get<string>('app.nodeEnv') !== 'production';
     this.defaultSender =
       this.configService.get<string>('AZURE_EMAIL_SENDER') || 'DoNotReply@powervision.com';
 
@@ -31,28 +37,27 @@ export class AzureEmailService {
       this.logger.warn('AZURE_EMAIL_SENDER not configured — using hardcoded fallback');
     }
 
-    if (!this.isDevelopment) {
-      const connectionString = this.configService.get<string>(
-        'azure.communication.connectionString',
-      );
-      if (connectionString) {
-        this.emailClient = new EmailClient(connectionString);
-        this.logger.log('Connected to Azure Communication Services (Email)');
-      } else {
-        this.logger.warn('AZURE_COMMUNICATION_CONNECTION_STRING not set — Email disabled');
-      }
+    const connectionString = this.configService.get<string>('azure.communication.connectionString');
+    if (connectionString) {
+      this.emailClient = new EmailClient(connectionString);
+      this.logger.log('Connected to Azure Communication Services (Email)');
     } else {
-      this.logger.log('Running in development mode (console logging)');
+      this.logger.warn(
+        'AZURE_COMMUNICATION_CONNECTION_STRING not set — Email will be logged to console only',
+      );
     }
   }
 
   /**
-   * Send email — dev: console log, prod: Azure Communication Services
+   * Send email via Azure Communication Services.
+   * Falls back to console logging when no connection string is configured.
    */
   async sendEmail(options: SendEmailOptions): Promise<void> {
-    if (this.isDevelopment) {
-      this.logger.log('=== EMAIL (DEV MODE) ===');
-      this.logger.log(`To: ${Array.isArray(options.to) ? options.to.join(', ') : options.to}`);
+    const recipients = Array.isArray(options.to) ? options.to : [options.to];
+
+    if (!this.emailClient) {
+      this.logger.log('=== EMAIL (CONSOLE FALLBACK — no connection string) ===');
+      this.logger.log(`To: ${recipients.join(', ')}`);
       this.logger.log(`From: ${options.from || this.defaultSender}`);
       this.logger.log(`Subject: ${options.subject}`);
       this.logger.log(`Body (${options.isHtml ? 'HTML' : 'TEXT'}):`);
@@ -60,13 +65,6 @@ export class AzureEmailService {
       this.logger.log('========================');
       return;
     }
-
-    if (!this.emailClient) {
-      this.logger.error('Email client not initialized');
-      return;
-    }
-
-    const recipients = Array.isArray(options.to) ? options.to : [options.to];
 
     const message = {
       senderAddress: options.from || this.defaultSender,

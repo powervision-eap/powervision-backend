@@ -71,6 +71,18 @@ spec:
                 secretKeyRef:
                   name: backend-secrets
                   key: REDIS_PASSWORD
+            - name: AZURE_COMMUNICATION_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_COMMUNICATION_CONNECTION_STRING
+                  optional: true  # Falls back to console logging
+            - name: AZURE_EMAIL_SENDER
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_EMAIL_SENDER
+                  optional: true  # Falls back to hardcoded default
             - name: APPLICATIONINSIGHTS_CONNECTION_STRING
               valueFrom:
                 secretKeyRef:

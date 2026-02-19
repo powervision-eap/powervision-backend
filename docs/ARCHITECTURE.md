@@ -311,7 +311,9 @@ account, account-assessment-config, account-poc, assessment-response, assessment
 | 10 | Smart Detection | `Application Insights Smart Detection` | Auto-created | $0 |
 | 11 | SignalR Service | `powervision-dev-signalr` | Free_F1, 20 connections | $0 |
 | 12 | Container Registry | `powervisiondevacr` | Basic | ~$5 |
-| | **Total** | | **12 resources** | **~$50/month** |
+| 13 | Communication Services | `powervision-dev-comms` | Free (pay-per-email ~$0) | ~$0 |
+| 14 | Email Service + Domain | `powervision-dev-email` | Azure-managed domain | $0 |
+| | **Total** | | **14 resources** | **~$50/month** |
 
 **AKS-Managed Resources** (in `MC_powervision-dev-rg_...`, 8 resources):
 Public IPs (2), Load Balancer, Managed Identities (3), NSG, VMSS (devpool)
@@ -319,7 +321,7 @@ Public IPs (2), Load Balancer, Managed Identities (3), NSG, VMSS (devpool)
 **Disabled in Dev** (enabled in prod only):
 - ❌ Redis Cache — uses Redis in K8s pod instead
 - ❌ Application Gateway / WAF — uses free NGINX ingress
-- ❌ Communication Services — emails logged to console
+- ✅ Communication Services — Email enabled (Azure-managed domain for OTP delivery)
 - ❌ Notification Hubs — push notifications logged to console
 
 ### VNet Topology
@@ -349,7 +351,7 @@ Same as dev. Identical Bicep config with `enableSignalR: true`, everything else 
 | Storage | ZRS | Zone-redundant |
 | SignalR | Standard_S1 | Paid tier, higher connection limits |
 | App Gateway | WAF_v2 (2 instances) | **NEW** — OWASP protection, SSL termination |
-| Communication Services | Full | **NEW** — Email + SMS |
+| Communication Services | Custom domain + SMS | Upgrade — custom domain, SMS |
 | Notification Hubs | Standard | **NEW** — Push notifications (APNS + FCM) |
 | Defender | Standard | **NEW** — Container + DB threat detection |
 | Log Analytics | 365-day retention | SOC 2 compliance |
@@ -689,7 +691,7 @@ containers:
 | **Storage** | LRS | LRS | ZRS |
 | **Ingress** | Web App Routing | Web App Routing | App Gateway WAF_v2 |
 | **SSL/TLS** | None (HTTP) | cert-manager | App Gateway managed |
-| **Communication** | ❌ (console log) | ❌ (console log) | ✅ Azure Comm Svcs |
+| **Communication** | ✅ Azure-managed domain | ✅ Azure-managed domain | ✅ Custom domain + SMS |
 | **Notification Hub** | ❌ (console log) | ❌ (console log) | ✅ Standard tier |
 | **Defender** | Free | Free | Standard |
 | **Log Retention** | 30 days | 30 days | 365 days |
