@@ -1,7 +1,7 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam } from '@nestjs/swagger';
 import { UsersService } from './users.service';
-import { CreateUserDto, UpdateUserDto } from './dto';
+import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
 import { Roles, CurrentUser } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
 
@@ -21,8 +21,8 @@ export class UsersController {
   @Get()
   @Roles('admin', 'manager', 'super_admin')
   @ApiOperation({ summary: 'Get all users' })
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Query() query: ListUsersDto) {
+    return this.usersService.findAll(query);
   }
 
   @Get(':id')

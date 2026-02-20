@@ -102,18 +102,85 @@ describe('UsersService', () => {
   });
 
   describe('findAll', () => {
-    it('should return all non-deleted users', async () => {
+    let mockQb: Record<string, jest.Mock>;
+
+    beforeEach(() => {
+      mockQb = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        leftJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+        getOne: jest.fn().mockResolvedValue(null),
+        getCount: jest.fn().mockResolvedValue(0),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+        getRawMany: jest.fn().mockResolvedValue([]),
+        getRawOne: jest.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(mockQb as any);
+    });
+
+    it('should return paginated users with default page and limit', async () => {
       const users = [createUser(), createUser()];
-      userRepo.find.mockResolvedValue(users);
+      mockQb.getManyAndCount.mockResolvedValue([users, 2]);
 
       const result = await service.findAll();
 
-      expect(result).toHaveLength(2);
-      expect(userRepo.find).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ deletedAt: expect.anything() }),
-        }),
+      expect(userRepo.createQueryBuilder).toHaveBeenCalledWith('user');
+      expect(mockQb.where).toHaveBeenCalledWith('user.deletedAt IS NULL');
+      expect(mockQb.skip).toHaveBeenCalledWith(0);
+      expect(mockQb.take).toHaveBeenCalledWith(20);
+      expect(result).toEqual({
+        data: users,
+        meta: { total: 2, page: 1, limit: 20 },
+      });
+    });
+
+    it('should apply search filter across firstName, lastName, email', async () => {
+      const users = [createUser({ firstName: 'John' })];
+      mockQb.getManyAndCount.mockResolvedValue([users, 1]);
+
+      const result = await service.findAll({ search: 'John' });
+
+      expect(mockQb.andWhere).toHaveBeenCalledWith(
+        '(LOWER(user.firstName) LIKE :s OR LOWER(user.lastName) LIKE :s OR LOWER(user.email) LIKE :s)',
+        { s: '%john%' },
       );
+      expect(result).toEqual({
+        data: users,
+        meta: { total: 1, page: 1, limit: 20 },
+      });
+    });
+
+    it('should paginate to page 2', async () => {
+      mockQb.getManyAndCount.mockResolvedValue([[], 50]);
+
+      const result = await service.findAll({ page: 2, limit: 10 });
+
+      expect(mockQb.skip).toHaveBeenCalledWith(10);
+      expect(mockQb.take).toHaveBeenCalledWith(10);
+      expect(result).toEqual({
+        data: [],
+        meta: { total: 50, page: 2, limit: 10 },
+      });
+    });
+
+    it('should return empty data with zero total', async () => {
+      mockQb.getManyAndCount.mockResolvedValue([[], 0]);
+
+      const result = await service.findAll({ search: 'nonexistent' });
+
+      expect(result).toEqual({
+        data: [],
+        meta: { total: 0, page: 1, limit: 20 },
+      });
     });
   });
 
