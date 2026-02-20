@@ -43,8 +43,7 @@ npm run migration:run           # Run pending migrations
 ## Git Workflow & CI/CD
 
 - **Single workflow**: `.github/workflows/ci-cd.yml`
-- **Deploy only triggers when `package.json` version changes** (CI runs on every push)
-- **`workflow_dispatch`** bypasses version check for manual re-deploys
+- **Deploy only triggers when `package.json` version changes** (CI runs on every push, no bypasses)
 
 | Branch | Deploy target | How to update |
 |---|---|---|

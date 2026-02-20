@@ -20,8 +20,7 @@ develop (push directly) → staging (merge from develop) → main (PR only)
 
 ## Deployment Triggers
 
-- Deployment only triggers when `package.json` version changes
-- `workflow_dispatch` bypasses version check (for manual re-deploys to dev)
+- Deployment only triggers when `package.json` version changes (always — no bypasses)
 
 ## Workflow
 

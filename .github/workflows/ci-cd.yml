@@ -216,11 +216,6 @@ jobs:
       - name: Check version change
         id: version-check
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Manual trigger — skipping version comparison"
-            exit 0
-          fi
           PREV=$(git show HEAD~1:package.json 2>/dev/null | jq -r .version 2>/dev/null || echo "")
           CURR=$(jq -r .version package.json)
           if [ "$CURR" != "$PREV" ]; then
