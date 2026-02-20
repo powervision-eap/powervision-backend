@@ -12,6 +12,8 @@ describe('AuthController', () => {
     forgotPassword: jest.Mock;
     resetPassword: jest.Mock;
     changePassword: jest.Mock;
+    setInitialPassword: jest.Mock;
+    resendOtp: jest.Mock;
     refreshToken: jest.Mock;
     logout: jest.Mock;
     getProfile: jest.Mock;
@@ -29,6 +31,8 @@ describe('AuthController', () => {
       forgotPassword: jest.fn(),
       resetPassword: jest.fn(),
       changePassword: jest.fn(),
+      setInitialPassword: jest.fn(),
+      resendOtp: jest.fn(),
       refreshToken: jest.fn(),
       logout: jest.fn(),
       getProfile: jest.fn(),
@@ -134,6 +138,28 @@ describe('AuthController', () => {
         dto.currentPassword,
         dto.newPassword,
       );
+    });
+  });
+
+  describe('setInitialPassword', () => {
+    it('should set initial password using tempToken', async () => {
+      const dto = { tempToken: 'temp-token', newPassword: 'NewPass123!' };
+      const result = { accessToken: 'token', refreshToken: 'refresh' };
+      service.setInitialPassword.mockResolvedValue(result as any);
+
+      expect(await controller.setInitialPassword(dto)).toEqual(result);
+      expect(service.setInitialPassword).toHaveBeenCalledWith(dto.tempToken, dto.newPassword);
+    });
+  });
+
+  describe('resendOtp', () => {
+    it('should resend OTP for the given email', async () => {
+      const dto = { email: 'test@test.com' };
+      const result = { message: 'OTP resent successfully.' };
+      service.resendOtp.mockResolvedValue(result as any);
+
+      expect(await controller.resendOtp(dto)).toEqual(result);
+      expect(service.resendOtp).toHaveBeenCalledWith(dto.email);
     });
   });
 

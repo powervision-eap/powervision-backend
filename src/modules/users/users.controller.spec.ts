@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
-import { CreateUserDto, UpdateUserDto } from './dto';
+import { CreateUserDto, ListUsersDto, UpdateUserDto } from './dto';
 
 describe('UsersController', () => {
   let controller: UsersController;
@@ -11,6 +11,7 @@ describe('UsersController', () => {
     findById: jest.Mock;
     update: jest.Mock;
     softDelete: jest.Mock;
+    unlock: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -20,6 +21,7 @@ describe('UsersController', () => {
       findById: jest.fn(),
       update: jest.fn(),
       softDelete: jest.fn(),
+      unlock: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -54,12 +56,13 @@ describe('UsersController', () => {
   });
 
   describe('findAll', () => {
-    it('should call service.findAll', async () => {
+    it('should call service.findAll with query params', async () => {
+      const query: ListUsersDto = { page: 1, limit: 20 };
       const result = [{ id: 'user-uuid', email: 'test@example.com' }];
       service.findAll.mockResolvedValue(result as any);
 
-      expect(await controller.findAll()).toEqual(result);
-      expect(service.findAll).toHaveBeenCalled();
+      expect(await controller.findAll(query)).toEqual(result);
+      expect(service.findAll).toHaveBeenCalledWith(query);
     });
   });
 
@@ -97,6 +100,19 @@ describe('UsersController', () => {
 
       expect(await controller.remove(id, actorId)).toBeUndefined();
       expect(service.softDelete).toHaveBeenCalledWith(id, actorId);
+    });
+  });
+
+  describe('unlock', () => {
+    it('should call service.unlock with id and actorId', async () => {
+      const id = 'user-uuid';
+      const actorId = 'actor-uuid';
+      const result = { id, lockedUntil: null, failedLoginAttempts: 0 };
+
+      service.unlock.mockResolvedValue(result as any);
+
+      expect(await controller.unlock(id, actorId)).toEqual(result);
+      expect(service.unlock).toHaveBeenCalledWith(id, actorId);
     });
   });
 });
