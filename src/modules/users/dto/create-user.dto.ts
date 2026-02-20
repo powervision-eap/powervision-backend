@@ -7,11 +7,15 @@ export class CreateUserDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ minLength: 8 })
+  @ApiPropertyOptional({
+    minLength: 8,
+    description: 'Leave blank to auto-generate a temporary password',
+  })
+  @IsOptional()
   @IsString()
   @MinLength(8)
   @MaxLength(128)
-  password: string;
+  password?: string;
 
   @ApiProperty()
   @IsString()

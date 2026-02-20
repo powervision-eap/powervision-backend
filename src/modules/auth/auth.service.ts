@@ -16,6 +16,7 @@ import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service';
 import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
+import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { RegisterDto } from './dto';
 import { User, PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
@@ -27,6 +28,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly otpService: OtpService,
     private readonly auditService: AuditService,
+    private readonly azureEmailService: AzureEmailService,
     private readonly entraIdStrategy: EntraIdStrategy,
     private readonly configService: ConfigService,
     @InjectRepository(PasswordResetToken)
@@ -175,6 +177,13 @@ export class AuthService {
       expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour (OWASP recommendation for healthcare)
     });
     await this.resetTokenRepository.save(resetToken);
+
+    // Send reset link email (non-fatal)
+    try {
+      await this.azureEmailService.sendPasswordResetEmail(user.email, rawToken);
+    } catch {
+      // Non-fatal — token is saved; user can retry
+    }
 
     // Send OTP for password reset verification
     await this.otpService.generate(user.id, 'password_reset', user.email);

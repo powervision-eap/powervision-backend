@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ConflictException } from '@nestjs/common
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { User } from '@/database/entities';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
 import { AuditService } from '../audit/audit.service';
@@ -22,7 +23,15 @@ export class UsersService {
       throw new ConflictException('Email already exists');
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    // Auto-generate a secure temp password if none provided
+    const plainPassword =
+      dto.password ||
+      crypto
+        .randomBytes(12)
+        .toString('base64')
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, 16) + '@1Aa';
+    const passwordHash = await bcrypt.hash(plainPassword, 10);
     const { password: _password, ...userData } = dto;
     const user = this.userRepository.create({
       ...userData,
@@ -45,7 +54,7 @@ export class UsersService {
       await this.azureEmailService.sendEmail({
         to: saved.email,
         subject: 'Your PowerVision Account',
-        body: `Welcome to PowerVision! Your account has been created.\n\nEmail: ${saved.email}\nTemporary Password: ${dto.password}\n\nPlease login and change your password immediately.`,
+        body: `Welcome to PowerVision! Your account has been created.\n\nEmail: ${saved.email}\nTemporary Password: ${plainPassword}\n\nPlease login and change your password immediately.`,
       });
     } catch {
       // Non-fatal — user is created even if email fails
@@ -189,6 +198,22 @@ export class UsersService {
       } catch {
         // Non-fatal
       }
+
+      await this.userRepository.save(user);
+
+      // PV-LOG-001-006: Audit log all lockout events
+      await this.auditService.log({
+        action: 'ACCOUNT_LOCKED',
+        entityType: 'user',
+        entityId: userId,
+        actorId: userId,
+        newValue: {
+          failedLoginAttempts: user.failedLoginAttempts,
+          lockedUntil: user.lockedUntil,
+        },
+      });
+
+      return;
     }
 
     await this.userRepository.save(user);

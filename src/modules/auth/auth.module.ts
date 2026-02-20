@@ -12,6 +12,7 @@ import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { UsersModule } from '../users/users.module';
 import { OtpModule } from '../otp/otp.module';
 import { AuditModule } from '../audit/audit.module';
+import { AzureEmailModule } from '@/integrations/azure-email/azure-email.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { AuditModule } from '../audit/audit.module';
     UsersModule,
     OtpModule,
     AuditModule,
+    AzureEmailModule,
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
