@@ -15,6 +15,7 @@ import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
+import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
 import {
@@ -33,6 +34,7 @@ describe('AuthService', () => {
   let otpService: Partial<OtpService>;
   let auditService: ReturnType<typeof createMockAuditService>;
   let entraIdStrategy: Partial<EntraIdStrategy>;
+  let azureEmailService: { sendPasswordResetEmail: jest.Mock; sendEmail: jest.Mock };
   let resetTokenRepo: ReturnType<typeof createMockRepository>;
   let sessionRepo: ReturnType<typeof createMockRepository>;
   let passwordHistoryRepo: ReturnType<typeof createMockRepository>;
@@ -80,6 +82,11 @@ describe('AuthService', () => {
       exchangeCode: jest.fn(),
     };
 
+    azureEmailService = {
+      sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
+      sendEmail: jest.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -87,6 +94,7 @@ describe('AuthService', () => {
         { provide: JwtService, useValue: jwtService },
         { provide: OtpService, useValue: otpService },
         { provide: AuditService, useValue: auditService },
+        { provide: AzureEmailService, useValue: azureEmailService },
         { provide: EntraIdStrategy, useValue: entraIdStrategy },
         {
           provide: ConfigService,
@@ -470,6 +478,10 @@ describe('AuthService', () => {
       const result = await service.forgotPassword('test@test.com');
 
       expect(result.message).toContain('reset code has been sent');
+      expect(azureEmailService.sendPasswordResetEmail).toHaveBeenCalledWith(
+        'test@test.com',
+        expect.any(String),
+      );
       expect(otpService.generate).toHaveBeenCalledWith('user-1', 'password_reset', 'test@test.com');
       expect(auditService.log).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'PASSWORD_RESET_REQUESTED' }),

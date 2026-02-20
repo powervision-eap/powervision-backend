@@ -59,5 +59,6 @@ export const AUDIT_ACTION = [
   'MOBILE_LOGIN',
   'MOBILE_LOGIN_MFA_REQUIRED',
   'USER_UNLOCKED',
+  'ACCOUNT_LOCKED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTION)[number];

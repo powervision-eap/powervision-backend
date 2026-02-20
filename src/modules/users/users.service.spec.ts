@@ -138,6 +138,30 @@ describe('UsersService', () => {
       expect(result.id).toBe('new-uuid');
     });
 
+    it('should auto-generate a password when none is provided', async () => {
+      const dto = {
+        email: 'autogen@test.com',
+        firstName: 'Auto',
+        lastName: 'Gen',
+        role: 'coordinator',
+        // no password field
+      };
+
+      userRepo.findOne.mockResolvedValue(null);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$autohashed');
+      userRepo.save.mockResolvedValue({
+        id: 'auto-uuid',
+        ...dto,
+        passwordHash: '$2b$10$autohashed',
+      });
+
+      const result = await service.create(dto as any, 'actor-uuid');
+
+      // bcrypt.hash should have been called with a generated password string
+      expect(bcrypt.hash).toHaveBeenCalledWith(expect.any(String), 10);
+      expect(result.id).toBe('auto-uuid');
+    });
+
     it('should throw ConflictException if email already exists', async () => {
       userRepo.findOne.mockResolvedValue(createUser({ email: 'existing@test.com' }));
 
@@ -431,7 +455,7 @@ describe('UsersService', () => {
       expect(savedUser.lockedUntil).toBeNull();
     });
 
-    it('should lock account after 5 failed attempts', async () => {
+    it('should lock account after 5 failed attempts and audit-log the lockout', async () => {
       const user = createUser({ id: 'lock-id', failedLoginAttempts: 4 });
       userRepo.findOne.mockResolvedValue(user);
       userRepo.save.mockImplementation((u) => Promise.resolve(u));
@@ -442,6 +466,13 @@ describe('UsersService', () => {
         expect.objectContaining({
           failedLoginAttempts: 5,
           lockedUntil: expect.any(Date),
+        }),
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'ACCOUNT_LOCKED',
+          entityType: 'user',
+          entityId: 'lock-id',
         }),
       );
     });
