@@ -6,3 +6,4 @@ export * from './reset-password.dto';
 export * from './change-password.dto';
 export * from './verify-mfa.dto';
 export * from './set-initial-password.dto';
+export * from './resend-otp.dto';

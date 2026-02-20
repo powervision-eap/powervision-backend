@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt';
 import { User } from '@/database/entities';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
 import { AuditService } from '../audit/audit.service';
+import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 
 @Injectable()
 export class UsersService {
@@ -12,6 +13,7 @@ export class UsersService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly auditService: AuditService,
+    private readonly azureEmailService: AzureEmailService,
   ) {}
 
   async create(dto: CreateUserDto, actorId: string | null): Promise<User> {
@@ -37,6 +39,17 @@ export class UsersService {
       actorId: actorId ?? saved.id,
       newValue: { ...saved, passwordHash: '[REDACTED]' },
     });
+
+    // Send welcome/invite email (non-fatal)
+    try {
+      await this.azureEmailService.sendEmail({
+        to: saved.email,
+        subject: 'Your PowerVision Account',
+        body: `Welcome to PowerVision! Your account has been created.\n\nEmail: ${saved.email}\nTemporary Password: ${dto.password}\n\nPlease login and change your password immediately.`,
+      });
+    } catch {
+      // Non-fatal — user is created even if email fails
+    }
 
     return saved;
   }
@@ -165,6 +178,17 @@ export class UsersService {
 
     if (user.failedLoginAttempts >= 5) {
       user.lockedUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 min
+
+      // Send lockout notification email (non-fatal)
+      try {
+        await this.azureEmailService.sendEmail({
+          to: user.email,
+          subject: 'PowerVision Account Locked',
+          body: `Your account has been locked due to 5 consecutive failed login attempts.\n\nYour account will automatically unlock after 15 minutes, or you can contact your administrator to unlock it immediately.\n\nIf this was not you, please contact support.`,
+        });
+      } catch {
+        // Non-fatal
+      }
     }
 
     await this.userRepository.save(user);

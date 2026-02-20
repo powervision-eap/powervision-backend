@@ -437,6 +437,27 @@ describe('AuthService', () => {
     });
   });
 
+  describe('resendOtp', () => {
+    it('should resend OTP when user exists', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);
+      (otpService.generate as jest.Mock).mockResolvedValue(undefined);
+
+      const result = await service.resendOtp('test@test.com');
+
+      expect(result.message).toBe('OTP resent successfully.');
+      expect(otpService.generate).toHaveBeenCalledWith('user-1', 'login_mfa', 'test@test.com');
+    });
+
+    it('should return success message even for non-existent email (prevent enumeration)', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.resendOtp('nonexistent@test.com');
+
+      expect(result.message).toBe('If the account exists, a new OTP has been sent.');
+      expect(otpService.generate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('forgotPassword', () => {
     it('should generate reset token and send OTP for valid email', async () => {
       (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);

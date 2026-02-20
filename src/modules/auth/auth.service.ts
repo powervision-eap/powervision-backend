@@ -141,6 +141,16 @@ export class AuthService {
     return this.issueTokens(user);
   }
 
+  async resendOtp(email: string) {
+    const user = await this.usersService.findByEmail(email);
+    // Always return success to prevent email enumeration
+    if (!user) {
+      return { message: 'If the account exists, a new OTP has been sent.' };
+    }
+    await this.otpService.generate(user.id, 'login_mfa', user.email);
+    return { message: 'OTP resent successfully.' };
+  }
+
   async forgotPassword(email: string) {
     const user = await this.usersService.findByEmail(email);
 

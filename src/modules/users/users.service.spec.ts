@@ -7,6 +7,7 @@ import { User } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createUser } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
+import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 
 jest.mock('bcrypt');
 
@@ -14,16 +15,19 @@ describe('UsersService', () => {
   let service: UsersService;
   let userRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
+  let azureEmailService: { sendEmail: jest.Mock };
 
   beforeEach(async () => {
     userRepo = createMockRepository();
     auditService = createMockAuditService();
+    azureEmailService = { sendEmail: jest.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
         { provide: getRepositoryToken(User), useValue: userRepo },
         { provide: AuditService, useValue: auditService },
+        { provide: AzureEmailService, useValue: azureEmailService },
       ],
     }).compile();
 
@@ -90,6 +94,48 @@ describe('UsersService', () => {
           actorId: 'self-uuid',
         }),
       );
+    });
+
+    it('should send welcome email after creating user', async () => {
+      const dto = {
+        email: 'welcome@test.com',
+        password: 'Pass@123!',
+        firstName: 'Welcome',
+        lastName: 'User',
+        role: 'admin',
+      };
+
+      userRepo.findOne.mockResolvedValue(null);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$hashed');
+      userRepo.save.mockResolvedValue({ id: 'new-uuid', ...dto, passwordHash: '$2b$10$hashed' });
+
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(azureEmailService.sendEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'welcome@test.com',
+          subject: 'Your PowerVision Account',
+        }),
+      );
+    });
+
+    it('should still create user if welcome email fails', async () => {
+      const dto = {
+        email: 'fail-email@test.com',
+        password: 'Pass@123!',
+        firstName: 'Fail',
+        lastName: 'Email',
+        role: 'admin',
+      };
+
+      userRepo.findOne.mockResolvedValue(null);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$hashed');
+      userRepo.save.mockResolvedValue({ id: 'new-uuid', ...dto, passwordHash: '$2b$10$hashed' });
+      azureEmailService.sendEmail.mockRejectedValue(new Error('Email failed'));
+
+      const result = await service.create(dto as any, 'actor-uuid');
+
+      expect(result.id).toBe('new-uuid');
     });
 
     it('should throw ConflictException if email already exists', async () => {
@@ -389,6 +435,37 @@ describe('UsersService', () => {
       const user = createUser({ id: 'lock-id', failedLoginAttempts: 4 });
       userRepo.findOne.mockResolvedValue(user);
       userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.incrementFailedLogin('lock-id');
+
+      expect(userRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          failedLoginAttempts: 5,
+          lockedUntil: expect.any(Date),
+        }),
+      );
+    });
+
+    it('should send lockout email when account is locked', async () => {
+      const user = createUser({ id: 'lock-id', failedLoginAttempts: 4, email: 'locked@test.com' });
+      userRepo.findOne.mockResolvedValue(user);
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.incrementFailedLogin('lock-id');
+
+      expect(azureEmailService.sendEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'locked@test.com',
+          subject: 'PowerVision Account Locked',
+        }),
+      );
+    });
+
+    it('should still lock account if lockout email fails', async () => {
+      const user = createUser({ id: 'lock-id', failedLoginAttempts: 4 });
+      userRepo.findOne.mockResolvedValue(user);
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+      azureEmailService.sendEmail.mockRejectedValue(new Error('Email failed'));
 
       await service.incrementFailedLogin('lock-id');
 

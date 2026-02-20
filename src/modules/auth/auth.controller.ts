@@ -11,6 +11,7 @@ import {
   ChangePasswordDto,
   VerifyMfaDto,
   SetInitialPasswordDto,
+  ResendOtpDto,
 } from './dto';
 import { Public, CurrentUser } from '@/common/decorators';
 import { User } from '@/database/entities';
@@ -77,6 +78,14 @@ export class AuthController {
   @ApiOperation({ summary: 'Set initial password on first login' })
   setInitialPassword(@Body() dto: SetInitialPasswordDto) {
     return this.authService.setInitialPassword(dto.tempToken, dto.newPassword);
+  }
+
+  @Public()
+  @Post('otp/resend')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @ApiOperation({ summary: 'Resend OTP code' })
+  resendOtp(@Body() dto: ResendOtpDto) {
+    return this.authService.resendOtp(dto.email);
   }
 
   @Public()
