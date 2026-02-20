@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto, UpdateUserDto } from './dto';
 import { Roles, CurrentUser } from '@/common/decorators';
@@ -41,6 +41,14 @@ export class UsersController {
     @CurrentUser('sub') actorId: string,
   ) {
     return this.usersService.update(id, dto, actorId);
+  }
+
+  @Post(':id/unlock')
+  @Roles('super_admin', 'admin')
+  @ApiOperation({ summary: 'Unlock a locked user account' })
+  @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
+  unlock(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
+    return this.usersService.unlock(id, actorId);
   }
 
   @Delete(':id')

@@ -116,6 +116,30 @@ export class UsersService {
     });
   }
 
+  async unlock(id: string, actorId: string): Promise<User> {
+    const user = await this.findById(id);
+
+    const oldValue = {
+      lockedUntil: user.lockedUntil,
+      failedLoginAttempts: user.failedLoginAttempts,
+    };
+
+    user.lockedUntil = null;
+    user.failedLoginAttempts = 0;
+    const updated = await this.userRepository.save(user);
+
+    await this.auditService.log({
+      action: 'USER_UNLOCKED',
+      entityType: 'user',
+      entityId: id,
+      actorId,
+      oldValue,
+      newValue: { lockedUntil: null, failedLoginAttempts: 0 },
+    });
+
+    return updated;
+  }
+
   async updateRefreshToken(userId: string, token: string | null): Promise<void> {
     await this.userRepository.update(userId, { refreshToken: token });
   }

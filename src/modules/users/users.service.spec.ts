@@ -256,6 +256,37 @@ describe('UsersService', () => {
     });
   });
 
+  describe('unlock', () => {
+    it('should unlock a locked user account', async () => {
+      const lockedUser = createUser({
+        id: 'locked-id',
+        failedLoginAttempts: 5,
+        lockedUntil: new Date('2026-01-01T12:00:00Z'),
+      });
+      userRepo.findOne.mockResolvedValue(lockedUser);
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.unlock('locked-id', 'actor-id');
+
+      expect(result.failedLoginAttempts).toBe(0);
+      expect(result.lockedUntil).toBeNull();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'USER_UNLOCKED',
+          entityType: 'user',
+          entityId: 'locked-id',
+          actorId: 'actor-id',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException when user not found', async () => {
+      userRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.unlock('missing-id', 'actor-id')).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('updateRefreshToken', () => {
     it('should update refresh token for a user', async () => {
       userRepo.update.mockResolvedValue({ affected: 1 });
