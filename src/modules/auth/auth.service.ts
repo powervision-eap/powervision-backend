@@ -291,6 +291,43 @@ export class AuthService {
     return { message: 'Password changed successfully.' };
   }
 
+  async setInitialPassword(tempToken: string, newPassword: string) {
+    const payload = this.verifyTempToken(tempToken, 'password_change');
+    const user = await this.usersService.findByIdWithSecrets(payload.sub);
+
+    // Check password history (last 5)
+    await this.checkPasswordHistory(user.id, newPassword);
+
+    // Archive current hash to history
+    if (user.passwordHash) {
+      await this.passwordHistoryRepository.save(
+        this.passwordHistoryRepository.create({
+          userId: user.id,
+          passwordHash: user.passwordHash,
+        }),
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    await this.usersService.update(
+      user.id,
+      { passwordHash, isFirstLogin: false, passwordChangedAt: new Date() },
+      user.id,
+    );
+
+    await this.auditService.log({
+      action: 'INITIAL_PASSWORD_SET',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+    });
+
+    // Re-fetch updated user so issueTokens returns isFirstLogin: false
+    const updatedUser = await this.usersService.findByIdWithSecrets(user.id);
+    return this.issueTokens(updatedUser);
+  }
+
   async refreshToken(token: string) {
     try {
       const payload = this.jwtService.verify<{ sub: string }>(token);

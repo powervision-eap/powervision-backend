@@ -272,6 +272,68 @@ describe('AuthService', () => {
     });
   });
 
+  describe('setInitialPassword', () => {
+    it('should set initial password and return tokens with isFirstLogin false', async () => {
+      const firstLoginUser = createUser({
+        ...testUser,
+        isFirstLogin: true,
+      });
+      const updatedUser = createUser({
+        ...testUser,
+        isFirstLogin: false,
+      });
+
+      jwtService.verify.mockReturnValue({ sub: 'user-1', purpose: 'password_change' });
+      (usersService.findByIdWithSecrets as jest.Mock)
+        .mockResolvedValueOnce(firstLoginUser) // first call: get user
+        .mockResolvedValueOnce(updatedUser); // second call: re-fetch after update
+      (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$newhash');
+      (usersService.update as jest.Mock).mockResolvedValue(updatedUser);
+      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
+      passwordHistoryRepo.find.mockResolvedValue([]);
+      passwordHistoryRepo.create.mockReturnValue({
+        userId: 'user-1',
+        passwordHash: '$2b$10$hashedpassword',
+      });
+      passwordHistoryRepo.save.mockResolvedValue({ id: 'ph-1' });
+
+      const result = await service.setInitialPassword('temp-token', 'NewSecurePass@1!');
+
+      expect(result).toHaveProperty('accessToken');
+      expect(result).toHaveProperty('refreshToken');
+      expect(usersService.update).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ isFirstLogin: false }),
+        'user-1',
+      );
+      expect(passwordHistoryRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'INITIAL_PASSWORD_SET' }),
+      );
+    });
+
+    it('should throw UnauthorizedException if token purpose is invalid', async () => {
+      jwtService.verify.mockReturnValue({ sub: 'user-1', purpose: 'mfa' });
+
+      await expect(service.setInitialPassword('temp-token', 'NewSecurePass@1!')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('should throw ConflictException if password was recently used', async () => {
+      jwtService.verify.mockReturnValue({ sub: 'user-1', purpose: 'password_change' });
+      (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(testUser);
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true); // history match found
+      passwordHistoryRepo.find.mockResolvedValue([
+        { id: 'ph-1', userId: 'user-1', passwordHash: '$2b$10$oldhash' },
+      ]);
+
+      await expect(service.setInitialPassword('temp-token', 'ReusedPass@1!')).rejects.toThrow(
+        ConflictException,
+      );
+    });
+  });
+
   describe('logout', () => {
     it('should clear refresh token and revoke sessions', async () => {
       const userWithToken = { ...testUser, refreshToken: 'refresh-token-123' };

@@ -10,6 +10,7 @@ import {
   ResetPasswordDto,
   ChangePasswordDto,
   VerifyMfaDto,
+  SetInitialPasswordDto,
 } from './dto';
 import { Public, CurrentUser } from '@/common/decorators';
 import { User } from '@/database/entities';
@@ -68,6 +69,14 @@ export class AuthController {
   @ApiOperation({ summary: 'Change password (authenticated)' })
   changePassword(@Body() dto: ChangePasswordDto, @CurrentUser('sub') userId: string) {
     return this.authService.changePassword(userId, dto.currentPassword, dto.newPassword);
+  }
+
+  @Public()
+  @Post('set-initial-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({ summary: 'Set initial password on first login' })
+  setInitialPassword(@Body() dto: SetInitialPasswordDto) {
+    return this.authService.setInitialPassword(dto.tempToken, dto.newPassword);
   }
 
   @Public()
