@@ -1,13 +1,13 @@
-name: powervision
+name: powervision-backend
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: powervision-db
+    container_name: pv-db
     environment:
       POSTGRES_DB: powervision
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
+      POSTGRES_PASSWORD: localdev
     ports:
       - "5432:5432"
     volumes:
@@ -20,7 +20,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: powervision-redis
+    container_name: pv-redis
     ports:
       - "6379:6379"
     volumes:
@@ -31,31 +31,36 @@ services:
       timeout: 5s
       retries: 5
 
-  app:
-    image: node:24.11.1-alpine
-    container_name: powervision-api
-    working_dir: /app
-    command: sh -c "npm install && npm run start:dev"
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: pv-backend
     ports:
       - "3000:3000"
     volumes:
-      - .:/app
-      - /app/node_modules
+      - ./src:/app/src       # hot reload
+      - ./test:/app/test
     env_file:
       - .env
     environment:
       NODE_ENV: development
+      PORT: "3000"
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: powervision
       DB_USER: postgres
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
+      DB_PASSWORD: localdev
       DB_SSL: "false"
       TYPEORM_SYNCHRONIZE: "true"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ""
       REDIS_TLS: "false"
+      ALLOWED_ORIGINS: "http://localhost:3001"
+      # Enable polling for hot reload on macOS Docker (fs events don't propagate)
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "1000"
     depends_on:
       postgres:
         condition: service_healthy
