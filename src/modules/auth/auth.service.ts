@@ -4,6 +4,7 @@ import {
   ConflictException,
   BadRequestException,
   Inject,
+  Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -23,6 +24,9 @@ import { User, PasswordResetToken, UserSession, PasswordHistory } from '@/databa
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+  private readonly MAX_DAILY_RESET_REQUESTS = 5;
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
@@ -69,7 +73,7 @@ export class AuthService {
     return result;
   }
 
-  async register(dto: RegisterDto) {
+  async register(dto: RegisterDto, ipAddress?: string, userAgent?: string) {
     const existing = await this.usersService.findByEmail(dto.email);
     if (existing) {
       throw new ConflictException('Email already exists');
@@ -77,47 +81,43 @@ export class AuthService {
 
     const user = await this.usersService.create({ ...dto, role: 'hr_poc' }, null);
 
-    return this.issueTokens(user);
+    // USER_REGISTERED is emitted *before* issueTokens() — this ordering is intentional.
+    // SOC 2 / audit trail: account creation is a distinct security event from the subsequent
+    // session creation produced by issueTokens(). If issueTokens() later throws (e.g. a DB
+    // write failure), the USER_REGISTERED entry will already be persisted — which is correct,
+    // because the account genuinely exists and a future login will generate its own audit event.
+    // Do NOT reorder these calls.
+    await this.auditService.log({
+      action: 'USER_REGISTERED',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+      ipAddress,
+      userAgent,
+    });
+
+    return this.issueTokens(user, ipAddress, userAgent);
   }
 
-  async login(user: User) {
-    // Check if MFA is enabled
-    if (user.mfaEnabled) {
-      const tempToken = this.jwtService.sign(
-        { sub: user.id, purpose: 'mfa' },
-        { expiresIn: '10m' },
-      );
+  async login(user: User, ipAddress?: string, userAgent?: string) {
+    // Option A: OTP required on EVERY login (regardless of mfa_enabled flag)
+    const tempToken = this.jwtService.sign({ sub: user.id, purpose: 'mfa' }, { expiresIn: '10m' });
 
-      await this.otpService.generate(user.id, 'login_mfa', user.email);
+    await this.otpService.generate(user.id, 'login_mfa', user.email);
 
-      await this.auditService.log({
-        action: 'LOGIN_MFA_REQUIRED',
-        entityType: 'user',
-        entityId: user.id,
-        actorId: user.id,
-      });
+    await this.auditService.log({
+      action: 'LOGIN_MFA_REQUIRED',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+      ipAddress,
+      userAgent,
+    });
 
-      return { requiresMfa: true, tempToken };
-    }
-
-    // Check if first login — force password change
-    if (user.isFirstLogin) {
-      const tempToken = this.jwtService.sign(
-        { sub: user.id, purpose: 'password_change' },
-        { expiresIn: '30m' },
-      );
-
-      return { requiresPasswordChange: true, tempToken };
-    }
-
-    const tokens = await this.issueTokens(user);
-
-    // NI3: Nudge users without MFA to enroll (non-breaking — clients still get tokens)
-    // Note: This point is only reached when mfaEnabled=false (mfaEnabled=true returns early above)
-    return { ...tokens, mfaEnrollmentRequired: true };
+    return { requiresMfa: true, tempToken };
   }
 
-  async verifyMfa(tempToken: string, code: string) {
+  async verifyMfa(tempToken: string, code: string, ipAddress?: string, userAgent?: string) {
     const payload = this.verifyTempToken(tempToken, 'mfa');
 
     await this.otpService.verify(payload.sub, code, 'login_mfa');
@@ -129,6 +129,8 @@ export class AuthService {
       entityType: 'user',
       entityId: user.id,
       actorId: user.id,
+      ipAddress,
+      userAgent,
     });
 
     // After MFA, still check first login
@@ -140,7 +142,7 @@ export class AuthService {
       return { requiresPasswordChange: true, tempToken: newTempToken };
     }
 
-    return this.issueTokens(user);
+    return this.issueTokens(user, ipAddress, userAgent);
   }
 
   async resendOtp(email: string) {
@@ -153,12 +155,44 @@ export class AuthService {
     return { message: 'OTP resent successfully.' };
   }
 
-  async forgotPassword(email: string) {
+  async forgotPassword(email: string, ipAddress?: string, userAgent?: string) {
     const user = await this.usersService.findByEmail(email);
 
     // Always return success to prevent email enumeration
     if (!user) {
-      return { message: 'If the email exists, a reset code has been sent.' };
+      return { message: 'If the email exists, a reset link has been sent.' };
+    }
+
+    /**
+     * Sprint 1 Req 3.2: Daily rate limiting (max 5 requests per day)
+     *
+     * Security Strategy:
+     * - Intentionally counts ALL tokens created in last 24 hours (including used/expired)
+     * - This prevents abuse scenarios like repeatedly requesting resets to spam email
+     * - Anti-enumeration: Always return generic success message (see below)
+     *
+     * Rationale:
+     * - If we only counted unused tokens, an attacker could bypass the limit by
+     *   using each token immediately and requesting a new one
+     * - Counting all tokens enforces a true daily limit per user account
+     *
+     * @see Sprint 1 Req 3.2 for compliance requirements
+     */
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    // Count ALL tokens (used and unused) created in last 24 hours to prevent abuse
+    const recentTokensCount = await this.resetTokenRepository.count({
+      where: {
+        userId: user.id,
+        createdAt: MoreThan(oneDayAgo), // MoreThan filters tokens created after oneDayAgo
+      },
+    });
+
+    if (recentTokensCount >= this.MAX_DAILY_RESET_REQUESTS) {
+      this.logger.warn(
+        `Password reset rate limit exceeded for user ${user.id} (email: ${this.maskEmail(email)})`,
+      );
+      // Still return generic success message (anti-enumeration)
+      return { message: 'If the email exists, a reset link has been sent.' };
     }
 
     // Generate token
@@ -178,29 +212,33 @@ export class AuthService {
     });
     await this.resetTokenRepository.save(resetToken);
 
-    // Send reset link email (non-fatal)
+    // Send reset link email with proper error handling
     try {
       await this.azureEmailService.sendPasswordResetEmail(user.email, rawToken);
-    } catch {
+    } catch (error) {
+      this.logger.error('Failed to send password reset email', {
+        email: this.maskEmail(email),
+        error: error instanceof Error ? error.message : String(error),
+      });
       // Non-fatal — token is saved; user can retry
+      // Still return generic success message
     }
-
-    // Send OTP for password reset verification
-    await this.otpService.generate(user.id, 'password_reset', user.email);
 
     await this.auditService.log({
       action: 'PASSWORD_RESET_REQUESTED',
       entityType: 'user',
       entityId: user.id,
       actorId: user.id,
+      ipAddress,
+      userAgent,
     });
 
     return {
-      message: 'If the email exists, a reset code has been sent.',
+      message: 'If the email exists, a reset link has been sent.',
     };
   }
 
-  async resetPassword(token: string, newPassword: string) {
+  async resetPassword(token: string, newPassword: string, ipAddress?: string, userAgent?: string) {
     // Extract prefix for efficient lookup
     const tokenPrefix = token.substring(0, 16);
 
@@ -264,12 +302,20 @@ export class AuthService {
       entityType: 'user',
       entityId: user.id,
       actorId: user.id,
+      ipAddress,
+      userAgent,
     });
 
     return { message: 'Password reset successful. Please login with your new password.' };
   }
 
-  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
     const user = await this.usersService.findByIdWithSecrets(userId);
 
     const isValid = await bcrypt.compare(currentPassword, user.passwordHash);
@@ -305,12 +351,19 @@ export class AuthService {
       entityType: 'user',
       entityId: userId,
       actorId: userId,
+      ipAddress,
+      userAgent,
     });
 
     return { message: 'Password changed successfully.' };
   }
 
-  async setInitialPassword(tempToken: string, newPassword: string) {
+  async setInitialPassword(
+    tempToken: string,
+    newPassword: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
     const payload = this.verifyTempToken(tempToken, 'password_change');
     const user = await this.usersService.findByIdWithSecrets(payload.sub);
 
@@ -340,14 +393,16 @@ export class AuthService {
       entityType: 'user',
       entityId: user.id,
       actorId: user.id,
+      ipAddress,
+      userAgent,
     });
 
     // Re-fetch updated user so issueTokens returns isFirstLogin: false
     const updatedUser = await this.usersService.findByIdWithSecrets(user.id);
-    return this.issueTokens(updatedUser);
+    return this.issueTokens(updatedUser, ipAddress, userAgent);
   }
 
-  async refreshToken(token: string) {
+  async refreshToken(token: string, ipAddress?: string, userAgent?: string) {
     try {
       const payload = this.jwtService.verify<{ sub: string }>(token);
 
@@ -366,13 +421,13 @@ export class AuthService {
         throw new UnauthorizedException('Invalid refresh token');
       }
 
-      return this.issueTokens(user);
+      return this.issueTokens(user, ipAddress, userAgent);
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
   }
 
-  async logout(userId: string) {
+  async logout(userId: string, ipAddress?: string, userAgent?: string) {
     // Get the user's refresh token before nullifying it
     const user = await this.usersService.findByIdWithSecrets(userId);
 
@@ -395,6 +450,8 @@ export class AuthService {
       entityType: 'user',
       entityId: userId,
       actorId: userId,
+      ipAddress,
+      userAgent,
     });
 
     return { message: 'Logged out successfully' };
@@ -416,7 +473,7 @@ export class AuthService {
     return { url };
   }
 
-  async handleEntraCallback(code: string) {
+  async handleEntraCallback(code: string, ipAddress?: string, userAgent?: string) {
     const entraUser = await this.entraIdStrategy.exchangeCode(code);
 
     // Find or create user by Entra ID
@@ -447,14 +504,16 @@ export class AuthService {
       entityType: 'user',
       entityId: user.id,
       actorId: user.id,
+      ipAddress,
+      userAgent,
     });
 
-    return this.issueTokens(user);
+    return this.issueTokens(user, ipAddress, userAgent);
   }
 
   // --- Private helpers ---
 
-  private async issueTokens(user: User) {
+  private async issueTokens(user: User, ipAddress?: string, userAgent?: string) {
     const payload = {
       sub: user.id,
       email: user.email,
@@ -490,6 +549,8 @@ export class AuthService {
       entityType: 'user',
       entityId: user.id,
       actorId: user.id,
+      ipAddress,
+      userAgent,
     });
 
     return {
@@ -574,5 +635,21 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired OAuth state');
     }
     await this.cacheManager.del(cacheKey);
+  }
+
+  /**
+   * Mask email address for PII compliance in logs.
+   * Example: john.doe@example.com → j***@example.com
+   * Example: a@example.com → ***@example.com (single char)
+   * Example: ab@example.com → ***@example.com (two chars)
+   */
+  private maskEmail(email: string): string {
+    const [localPart, domain] = email.split('@');
+    if (!localPart || !domain) return '***';
+    if (localPart.length <= 2) {
+      return `***@${domain}`;
+    }
+    const masked = localPart.charAt(0) + '***';
+    return `${masked}@${domain}`;
   }
 }

@@ -1,16 +1,23 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { ClsService } from 'nestjs-cls';
 import { AuditService } from './audit.service';
-import { AuditLog } from '@/database/entities';
+import { AuditLog, User } from '@/database/entities';
 
 describe('AuditService', () => {
   let service: AuditService;
 
-  const mockRepository = {
+  const mockAuditRepository = {
     create: jest.fn(),
     save: jest.fn(),
     findAndCount: jest.fn(),
   };
+
+  const mockUserRepository = {
+    find: jest.fn().mockResolvedValue([]),
+  };
+
+  const mockClsService = { get: jest.fn() };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -18,7 +25,15 @@ describe('AuditService', () => {
         AuditService,
         {
           provide: getRepositoryToken(AuditLog),
-          useValue: mockRepository,
+          useValue: mockAuditRepository,
+        },
+        {
+          provide: getRepositoryToken(User),
+          useValue: mockUserRepository,
+        },
+        {
+          provide: ClsService,
+          useValue: mockClsService,
         },
       ],
     }).compile();
@@ -45,18 +60,19 @@ describe('AuditService', () => {
 
       const auditLog = { ...dto, id: '789', createdAt: new Date() };
 
-      mockRepository.create.mockReturnValue(auditLog);
-      mockRepository.save.mockResolvedValue(auditLog);
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
 
-      const result = await service.log(dto);
+      await service.log(dto);
 
-      expect(mockRepository.create).toHaveBeenCalledWith({
+      expect(mockAuditRepository.create).toHaveBeenCalledWith({
         ...dto,
+        ipAddress: undefined,
+        userAgent: undefined,
         oldValue: null,
         newValue: null,
       });
-      expect(mockRepository.save).toHaveBeenCalledWith(auditLog);
-      expect(result).toEqual(auditLog);
+      expect(mockAuditRepository.save).toHaveBeenCalledWith(auditLog);
     });
 
     it('should stringify oldValue when provided', async () => {
@@ -71,16 +87,18 @@ describe('AuditService', () => {
 
       const auditLog = { ...dto, id: '789', createdAt: new Date() };
 
-      mockRepository.create.mockReturnValue(auditLog);
-      mockRepository.save.mockResolvedValue(auditLog);
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
 
       await service.log(dto);
 
-      expect(mockRepository.create).toHaveBeenCalledWith({
+      expect(mockAuditRepository.create).toHaveBeenCalledWith({
         action: 'UPDATE',
         entityType: 'user',
         entityId: '123',
         actorId: '456',
+        ipAddress: undefined,
+        userAgent: undefined,
         oldValue: JSON.stringify(oldValue),
         newValue: null,
       });
@@ -98,16 +116,18 @@ describe('AuditService', () => {
 
       const auditLog = { ...dto, id: '789', createdAt: new Date() };
 
-      mockRepository.create.mockReturnValue(auditLog);
-      mockRepository.save.mockResolvedValue(auditLog);
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
 
       await service.log(dto);
 
-      expect(mockRepository.create).toHaveBeenCalledWith({
+      expect(mockAuditRepository.create).toHaveBeenCalledWith({
         action: 'UPDATE',
         entityType: 'user',
         entityId: '123',
         actorId: '456',
+        ipAddress: undefined,
+        userAgent: undefined,
         oldValue: null,
         newValue: JSON.stringify(newValue),
       });
@@ -126,12 +146,12 @@ describe('AuditService', () => {
       };
 
       const auditLog = { ...dto, id: '789', createdAt: new Date() };
-      mockRepository.create.mockReturnValue(auditLog);
-      mockRepository.save.mockResolvedValue(auditLog);
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
 
       await service.log(dto);
 
-      const createCall = mockRepository.create.mock.calls[0][0];
+      const createCall = mockAuditRepository.create.mock.calls[0][0];
       // oldValue and newValue are JSON strings after stripSensitive + JSON.stringify
       expect(createCall.oldValue).toContain('[REDACTED]');
       expect(createCall.oldValue).toContain('"id":"123"');
@@ -154,12 +174,12 @@ describe('AuditService', () => {
       };
 
       const auditLog = { ...dto, id: '789', createdAt: new Date() };
-      mockRepository.create.mockReturnValue(auditLog);
-      mockRepository.save.mockResolvedValue(auditLog);
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
 
       await service.log(dto);
 
-      const createCall = mockRepository.create.mock.calls[0][0];
+      const createCall = mockAuditRepository.create.mock.calls[0][0];
       // stripSensitive returns the string as-is, then JSON.stringify wraps it
       expect(createCall.oldValue).toBe('"plain-string"');
     });
@@ -175,12 +195,12 @@ describe('AuditService', () => {
       };
 
       const auditLog = { ...dto, id: '789', createdAt: new Date() };
-      mockRepository.create.mockReturnValue(auditLog);
-      mockRepository.save.mockResolvedValue(auditLog);
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
 
       await service.log(dto);
 
-      expect(mockRepository.create).toHaveBeenCalledWith(
+      expect(mockAuditRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
           oldValue: null,
           newValue: null,
@@ -202,19 +222,100 @@ describe('AuditService', () => {
 
       const auditLog = { ...dto, id: '789', createdAt: new Date() };
 
-      mockRepository.create.mockReturnValue(auditLog);
-      mockRepository.save.mockResolvedValue(auditLog);
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
 
       await service.log(dto);
 
-      expect(mockRepository.create).toHaveBeenCalledWith({
+      expect(mockAuditRepository.create).toHaveBeenCalledWith({
         action: 'UPDATE',
         entityType: 'user',
         entityId: '123',
         actorId: '456',
+        ipAddress: undefined,
+        userAgent: undefined,
         oldValue: JSON.stringify(oldValue),
         newValue: JSON.stringify(newValue),
       });
+    });
+
+    it('should use CLS ipAddress/userAgent as fallback when not in dto', async () => {
+      mockClsService.get.mockImplementation((key: string) => {
+        if (key === 'ipAddress') return '10.0.0.1';
+        if (key === 'userAgent') return 'TestAgent/1.0';
+        return undefined;
+      });
+
+      const dto = {
+        action: 'CREATE' as const,
+        entityType: 'user',
+        entityId: '123',
+        actorId: '456',
+      };
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
+
+      await service.log(dto);
+
+      expect(mockAuditRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ipAddress: '10.0.0.1',
+          userAgent: 'TestAgent/1.0',
+        }),
+      );
+    });
+
+    it('should prefer explicit dto ipAddress/userAgent values over CLS values', async () => {
+      mockClsService.get.mockImplementation((key: string) => {
+        if (key === 'ipAddress') return '10.0.0.1';
+        if (key === 'userAgent') return 'ClsAgent/1.0';
+        return undefined;
+      });
+
+      const dto = {
+        action: 'UPDATE' as const,
+        entityType: 'user',
+        entityId: '123',
+        actorId: '456',
+        ipAddress: '1.2.3.4',
+        userAgent: 'ExplicitAgent/2.0',
+      };
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
+
+      await service.log(dto);
+
+      expect(mockAuditRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ipAddress: '1.2.3.4',
+          userAgent: 'ExplicitAgent/2.0',
+        }),
+      );
+    });
+
+    it('should handle CLS returning undefined gracefully (no crash)', async () => {
+      mockClsService.get.mockReturnValue(undefined);
+
+      const dto = {
+        action: 'DELETE' as const,
+        entityType: 'user',
+        entityId: '123',
+        actorId: '456',
+      };
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
+
+      await expect(service.log(dto)).resolves.not.toThrow();
+
+      expect(mockAuditRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ipAddress: undefined,
+          userAgent: undefined,
+        }),
+      );
     });
   });
 
@@ -227,14 +328,21 @@ describe('AuditService', () => {
           return 0;
         },
       } as any;
-      const sort = { sortBy: 'createdAt', sortOrder: 'desc' } as any;
-      const mockData = [{ id: '1' }, { id: '2' }] as AuditLog[];
+      const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
+      const mockData = [
+        { id: '1', actorId: 'user-1', oldValue: null, newValue: null } as AuditLog,
+        { id: '2', actorId: 'user-2', oldValue: null, newValue: null } as AuditLog,
+      ];
 
-      mockRepository.findAndCount.mockResolvedValue([mockData, 2]);
+      mockAuditRepository.findAndCount.mockResolvedValue([mockData, 2]);
+      mockUserRepository.find.mockResolvedValue([
+        { id: 'user-1', firstName: 'John', lastName: 'Doe' },
+        { id: 'user-2', firstName: 'Jane', lastName: 'Smith' },
+      ]);
 
       const result = await service.findAll(query, sort);
 
-      expect(result.data).toEqual(mockData);
+      expect(result.data).toHaveLength(2);
       expect(result.meta.total).toBe(2);
       expect(result.meta.page).toBe(1);
       expect(result.meta.limit).toBe(20);
@@ -251,11 +359,11 @@ describe('AuditService', () => {
       } as any;
       const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
 
-      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll(query, sort);
 
-      expect(mockRepository.findAndCount).toHaveBeenCalledWith({
+      expect(mockAuditRepository.findAndCount).toHaveBeenCalledWith({
         where: { action: 'CREATE' },
         order: { createdAt: 'DESC' },
         skip: 0,
@@ -274,11 +382,11 @@ describe('AuditService', () => {
       } as any;
       const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
 
-      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll(query, sort);
 
-      expect(mockRepository.findAndCount).toHaveBeenCalledWith({
+      expect(mockAuditRepository.findAndCount).toHaveBeenCalledWith({
         where: { entityType: 'user' },
         order: { createdAt: 'DESC' },
         skip: 0,
@@ -297,11 +405,11 @@ describe('AuditService', () => {
       } as any;
       const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
 
-      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll(query, sort);
 
-      expect(mockRepository.findAndCount).toHaveBeenCalledWith({
+      expect(mockAuditRepository.findAndCount).toHaveBeenCalledWith({
         where: { entityId: 'entity-123' },
         order: { createdAt: 'DESC' },
         skip: 0,
@@ -320,11 +428,11 @@ describe('AuditService', () => {
       } as any;
       const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
 
-      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll(query, sort);
 
-      expect(mockRepository.findAndCount).toHaveBeenCalledWith({
+      expect(mockAuditRepository.findAndCount).toHaveBeenCalledWith({
         where: { actorId: 'actor-123' },
         order: { createdAt: 'DESC' },
         skip: 0,
@@ -346,11 +454,11 @@ describe('AuditService', () => {
       } as any;
       const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
 
-      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll(query, sort);
 
-      expect(mockRepository.findAndCount).toHaveBeenCalledWith({
+      expect(mockAuditRepository.findAndCount).toHaveBeenCalledWith({
         where: {
           action: 'UPDATE',
           entityType: 'case',
@@ -373,11 +481,11 @@ describe('AuditService', () => {
       } as any;
       const sort = { sortBy: 'action', sortOrder: 'ASC' } as any;
 
-      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll(query, sort);
 
-      expect(mockRepository.findAndCount).toHaveBeenCalledWith({
+      expect(mockAuditRepository.findAndCount).toHaveBeenCalledWith({
         where: {},
         order: { action: 'ASC' },
         skip: 0,
@@ -395,11 +503,11 @@ describe('AuditService', () => {
       } as any;
       const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
 
-      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll(query, sort);
 
-      expect(mockRepository.findAndCount).toHaveBeenCalledWith({
+      expect(mockAuditRepository.findAndCount).toHaveBeenCalledWith({
         where: {},
         order: { createdAt: 'DESC' },
         skip: 0,
@@ -411,11 +519,11 @@ describe('AuditService', () => {
       const query = {} as any;
       const sort = {} as any;
 
-      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll(query, sort);
 
-      expect(mockRepository.findAndCount).toHaveBeenCalledWith({
+      expect(mockAuditRepository.findAndCount).toHaveBeenCalledWith({
         where: {},
         order: { createdAt: 'DESC' },
         skip: 0,

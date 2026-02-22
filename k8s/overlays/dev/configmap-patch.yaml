@@ -3,6 +3,33 @@ kind: ConfigMap
 metadata:
   name: backend-config
 data:
+  # ── Environment ──────────────────────────────────────────────────────────────
   NODE_ENV: "development"
+
+  # ── CORS ─────────────────────────────────────────────────────────────────────
+  # Allow local dev + AKS load-balancer IP + Azure cloudapp domain
   ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000,http://powervision-dev.southeastasia.cloudapp.azure.com,https://powervision-dev.southeastasia.cloudapp.azure.com"
+
+  # ── Azure Key Vault ───────────────────────────────────────────────────────────
+  # Bicep output: keyVaultUri  (from: az deployment group show ... --query properties.outputs.keyVaultUri.value)
+  AZURE_KEYVAULT_URL: "https://powervision-dev-kv.vault.azure.net/"
+
+  # ── Azure Blob Storage (Managed Identity) ────────────────────────────────────
+  # Bicep output: storageEndpoint
   AZURE_STORAGE_ACCOUNT_URL: "https://powervisiondevsa.blob.core.windows.net"
+
+  # ── Azure SignalR (Managed Identity — disableLocalAuth=true) ─────────────────
+  # Bicep output: signalrEndpoint
+  # Backend UAMI must have "SignalR Service Owner" role
+  AZURE_SIGNALR_ENDPOINT: "https://powervision-dev-signalr.service.signalr.net"
+
+  # ── Azure Communication Services (Managed Identity) ──────────────────────────
+  # Bicep output: communicationEndpoint
+  # Backend UAMI must have "Communication and Email Service Owner" role
+  AZURE_COMMUNICATION_ENDPOINT: "https://powervision-dev-comms.communication.azure.com/"
+
+  # ── Azure Notification Hubs ───────────────────────────────────────────────────
+  # Bicep output: notificationHubName / notificationHubNamespaceName
+  # Connection string retrieved from Key Vault (NH doesn't support Managed Identity)
+  AZURE_NOTIFICATION_HUB_NAME: "powervision-dev-nh"
+  AZURE_NOTIFICATION_HUB_NAMESPACE: "powervision-dev-nh-ns"

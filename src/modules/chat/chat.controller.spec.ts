@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
+import { AzureSignalRService } from '@/integrations/azure-signalr/azure-signalr.service';
 import { SendMessageDto } from './dto';
 import { JwtPayload } from '@/common/decorators/current-user.decorator';
 
@@ -42,9 +43,19 @@ describe('ChatController', () => {
       leaveCaseGroup: jest.fn(),
     };
 
+    const mockSignalRService = {
+      sendToGroup: jest.fn().mockResolvedValue(undefined),
+      addUserToGroup: jest.fn().mockResolvedValue(undefined),
+      removeUserFromGroup: jest.fn().mockResolvedValue(undefined),
+      generateClientAccessUri: jest.fn().mockResolvedValue(null),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ChatController],
-      providers: [{ provide: ChatService, useValue: mockService }],
+      providers: [
+        { provide: ChatService, useValue: mockService },
+        { provide: AzureSignalRService, useValue: mockSignalRService },
+      ],
     }).compile();
 
     controller = module.get<ChatController>(ChatController);

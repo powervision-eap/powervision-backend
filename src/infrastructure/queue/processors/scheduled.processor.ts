@@ -21,6 +21,9 @@ interface ScheduledJobData {
   type: string;
 }
 
+/** Nil UUID used as actorId for system-initiated audit log entries (e.g. session timeout, scheduled cleanup) */
+const SYSTEM_ACTOR_ID = '00000000-0000-0000-0000-000000000000';
+
 /**
  * Scheduled processor - Handles all repeatable/cron jobs
  * Single Responsibility: Routes scheduled jobs to appropriate handlers
@@ -128,7 +131,7 @@ export class ScheduledProcessor extends WorkerHost {
             action: 'LOGOUT',
             entityType: 'user_session',
             entityId: session.id,
-            actorId: 'system',
+            actorId: SYSTEM_ACTOR_ID,
             newValue: JSON.stringify({ reason: 'session_timeout', inactiveMinutes: 30 }),
           }),
         );

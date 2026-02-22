@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUUID, IsEnum } from 'class-validator';
+import { IsOptional, IsString, IsUUID, IsEnum, IsISO8601, IsIn } from 'class-validator';
 import { PaginationDto, SortDto } from '@/common/dto';
 import { AUDIT_ACTION, type AuditAction } from '@/database/entities';
 
@@ -23,15 +23,27 @@ export class AuditQueryDto extends PaginationDto {
   @IsUUID()
   @IsOptional()
   actorId?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by date from (ISO 8601)' })
+  @IsISO8601()
+  @IsOptional()
+  dateFrom?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by date to (ISO 8601)' })
+  @IsISO8601()
+  @IsOptional()
+  dateTo?: string;
 }
+
+const AUDIT_SORT_FIELDS = ['createdAt', 'action', 'entityType'] as const;
 
 export class AuditSortDto extends SortDto {
   @ApiPropertyOptional({
     description: 'Sort field',
-    enum: ['createdAt', 'action', 'entityType'],
+    enum: AUDIT_SORT_FIELDS,
     default: 'createdAt',
   })
-  @IsString()
+  @IsIn(AUDIT_SORT_FIELDS)
   @IsOptional()
   sortBy?: string = 'createdAt';
 }

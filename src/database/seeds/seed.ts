@@ -742,10 +742,90 @@ async function seed() {
       code: 'PASSWORD_RESET',
       name: 'Password Reset',
       subject: 'Reset Your PowerVision Password',
-      bodyHtml:
-        '<p>Click the link below to reset your password:</p><p><a href="{{resetUrl}}">Reset Password</a></p><p>This link expires in 24 hours.</p>',
-      bodyText: 'Reset your password: {{resetUrl}}. This link expires in 24 hours.',
-      variables: ['resetUrl'],
+      bodyHtml: `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reset Your Password</title>
+  <style>
+    body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #F5F5F5; }
+    .email-wrapper { width: 100%; background-color: #F5F5F5; padding: 40px 0; }
+    .email-content { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .header { background-color: #1B7B3D; padding: 32px 40px; text-align: center; }
+    .logo-text { color: #ffffff; font-size: 28px; font-weight: 700; margin: 0; letter-spacing: -0.5px; }
+    .body-content { padding: 40px; color: #262626; }
+    .greeting { font-size: 20px; font-weight: 600; margin: 0 0 16px 0; color: #262626; }
+    .message { font-size: 15px; line-height: 24px; margin: 0 0 24px 0; color: #525252; }
+    .cta-button { display: inline-block; background-color: #1B7B3D; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 15px; margin: 8px 0 24px 0; }
+    .cta-button:hover { background-color: #157A3B; }
+    .expiry-notice { background-color: #ECFDF3; border-left: 4px solid #1B7B3D; padding: 16px; margin: 24px 0; border-radius: 4px; }
+    .expiry-notice p { margin: 0; font-size: 14px; color: #525252; }
+    .security-notice { font-size: 13px; color: #525252; line-height: 20px; margin: 24px 0 0 0; padding-top: 24px; border-top: 1px solid #E5E7EB; }
+    .footer { background-color: #FAFAFA; padding: 24px 40px; text-align: center; border-top: 1px solid #E5E7EB; }
+    .footer p { margin: 0; font-size: 12px; color: #525252; line-height: 18px; }
+    .footer a { color: #1B7B3D; text-decoration: none; }
+    @media only screen and (max-width: 600px) {
+      .email-content { margin: 0 16px; }
+      .header, .body-content, .footer { padding: 24px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <table class="email-wrapper" cellpadding="0" cellspacing="0" border="0" width="100%">
+    <tr>
+      <td align="center">
+        <table class="email-content" cellpadding="0" cellspacing="0" border="0" width="600">
+          <!-- Header -->
+          <tr>
+            <td class="header">
+              <h1 class="logo-text">PowerVision EAP</h1>
+            </td>
+          </tr>
+          
+          <!-- Body Content -->
+          <tr>
+            <td class="body-content">
+              <h2 class="greeting">Password Reset Request</h2>
+              <p class="message">
+                We received a request to reset the password for your PowerVision account (<strong>{{recipientEmail}}</strong>).
+              </p>
+              <p class="message">
+                Click the button below to create a new password:
+              </p>
+              <a href="{{resetLink}}" class="cta-button">Reset Password</a>
+              
+              <div class="expiry-notice">
+                <p><strong>⏱ Important:</strong> This link will expire in <strong>{{expiresIn}}</strong> for security reasons.</p>
+              </div>
+              
+              <p class="security-notice">
+                <strong>🔒 Security Notice</strong><br>
+                If you didn't request this password reset, please ignore this email or contact our support team if you have concerns about your account security.
+              </p>
+            </td>
+          </tr>
+          
+          <!-- Footer -->
+          <tr>
+            <td class="footer">
+              <p>
+                © 2025 PowerVision Employee Assistance Program<br>
+                This is an automated message, please do not reply to this email.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+      `,
+      bodyText:
+        'Reset your password: {{resetLink}}. This link expires in {{expiresIn}}. If you did not request this, please ignore this email.',
+      variables: ['resetLink', 'expiresIn', 'recipientEmail'],
       isActive: true,
     },
     {

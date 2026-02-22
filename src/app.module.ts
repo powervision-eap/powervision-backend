@@ -3,6 +3,7 @@ import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { CacheInterceptor } from '@nestjs/cache-manager';
+import { ClsModule } from 'nestjs-cls';
 import { appConfig, databaseConfig, redisConfig, azureConfig } from './config';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -11,6 +12,7 @@ import { ThrottleBehindLoginGuard } from './common/guards/throttle-behind-login.
 import { SessionActivityGuard } from './common/guards/session-activity.guard';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { RequestContextInterceptor } from './common/interceptors/request-context.interceptor';
 import { DatabaseModule } from './database/database.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
@@ -58,6 +60,9 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
       cache: true,
       load: [appConfig, databaseConfig, redisConfig, azureConfig],
     }),
+
+    // CLS (Continuation-Local Storage) — request-scoped context (IP, UA) for AuditService
+    ClsModule.forRoot({ global: true, middleware: { mount: true } }),
 
     // Rate limiting
     ThrottlerModule.forRootAsync({
@@ -128,6 +133,9 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
     { provide: APP_GUARD, useClass: ThrottleBehindLoginGuard },
     { provide: APP_GUARD, useClass: SessionActivityGuard },
     // Global interceptors — consistent response format and logging
+    // RequestContextInterceptor is outermost so CLS is populated for every in-flight
+    // request (including cache hits) before any other interceptor or handler runs.
+    { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
     { provide: APP_INTERCEPTOR, useClass: CacheInterceptor },
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },

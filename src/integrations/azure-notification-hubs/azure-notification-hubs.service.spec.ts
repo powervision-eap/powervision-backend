@@ -59,9 +59,9 @@ describe('AzureNotificationHubsService', () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
           'app.nodeEnv': 'production',
-          AZURE_NOTIFICATION_HUB_CONNECTION_STRING:
+          'azure.notificationHub.connectionString':
             'Endpoint=sb://test.servicebus.windows.net/;SharedAccessKeyName=key',
-          AZURE_NOTIFICATION_HUB_NAME: 'powervision-hub',
+          'azure.notificationHub.hubName': 'powervision-hub',
         };
         return config[key];
       });

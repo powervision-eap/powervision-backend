@@ -48,6 +48,9 @@ describe('AuthService', () => {
     isFirstLogin: false,
   });
 
+  const mockIp = '127.0.0.1';
+  const mockUserAgent = 'jest-test-agent';
+
   beforeEach(async () => {
     jwtService = createMockJwtService();
     auditService = createMockAuditService();
@@ -170,16 +173,28 @@ describe('AuthService', () => {
       (usersService.create as jest.Mock).mockResolvedValue(testUser);
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.register({
-        email: 'new@test.com',
-        password: 'Pass@123!',
-        firstName: 'New',
-        lastName: 'User',
-      });
+      const result = await service.register(
+        {
+          email: 'new@test.com',
+          password: 'Pass@123!',
+          firstName: 'New',
+          lastName: 'User',
+        },
+        mockIp,
+        mockUserAgent,
+      );
 
       expect(result.accessToken).toBe('mock-jwt-token');
       expect(result.refreshToken).toBe('mock-jwt-token');
       expect(result.user.email).toBe('test@test.com');
+      // Distinct USER_REGISTERED event must be emitted before the LOGIN event from issueTokens
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'USER_REGISTERED',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
     });
 
     it('should throw ConflictException if email exists', async () => {
@@ -197,33 +212,37 @@ describe('AuthService', () => {
   });
 
   describe('login', () => {
-    it('should return tokens with mfaEnrollmentRequired for user without MFA', async () => {
-      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
+    it('should always require MFA (OTP on every login)', async () => {
+      const result = await service.login(testUser as any, mockIp, mockUserAgent);
 
-      const result = await service.login(testUser as any);
-
-      expect(result).toHaveProperty('accessToken');
-      expect(result).toHaveProperty('refreshToken');
-      expect(result).toHaveProperty('mfaEnrollmentRequired', true);
-      expect(auditService.log).toHaveBeenCalled();
+      expect(result).toHaveProperty('requiresMfa', true);
+      expect(result).toHaveProperty('tempToken');
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN_MFA_REQUIRED',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
     });
 
     it('should return requiresMfa when MFA is enabled', async () => {
       const mfaUser = { ...testUser, mfaEnabled: true } as any;
 
-      const result = await service.login(mfaUser);
+      const result = await service.login(mfaUser, mockIp, mockUserAgent);
 
       expect(result).toHaveProperty('requiresMfa', true);
       expect(result).toHaveProperty('tempToken');
       expect(otpService.generate).toHaveBeenCalled();
     });
 
-    it('should return requiresPasswordChange for first login', async () => {
+    it('should still require MFA for first-login users (password change checked after MFA)', async () => {
       const firstLoginUser = { ...testUser, isFirstLogin: true } as any;
 
-      const result = await service.login(firstLoginUser);
+      const result = await service.login(firstLoginUser, mockIp, mockUserAgent);
 
-      expect(result).toHaveProperty('requiresPasswordChange', true);
+      // login() always demands MFA first; requiresPasswordChange is returned by verifyMfa()
+      expect(result).toHaveProperty('requiresMfa', true);
       expect(result).toHaveProperty('tempToken');
     });
   });
@@ -245,7 +264,13 @@ describe('AuthService', () => {
       });
       passwordHistoryRepo.save.mockResolvedValue({ id: 'ph-1' });
 
-      const result = await service.changePassword('user-1', 'oldPass', 'NewPass@1!');
+      const result = await service.changePassword(
+        'user-1',
+        'oldPass',
+        'NewPass@1!',
+        mockIp,
+        mockUserAgent,
+      );
 
       expect(result.message).toContain('Password changed');
       expect(usersService.update).toHaveBeenCalledWith(
@@ -254,6 +279,13 @@ describe('AuthService', () => {
         'user-1',
       );
       expect(passwordHistoryRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'PASSWORD_CHANGED',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
     });
 
     it('should throw BadRequestException on wrong current password', async () => {
@@ -305,7 +337,12 @@ describe('AuthService', () => {
       });
       passwordHistoryRepo.save.mockResolvedValue({ id: 'ph-1' });
 
-      const result = await service.setInitialPassword('temp-token', 'NewSecurePass@1!');
+      const result = await service.setInitialPassword(
+        'temp-token',
+        'NewSecurePass@1!',
+        mockIp,
+        mockUserAgent,
+      );
 
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
@@ -316,7 +353,11 @@ describe('AuthService', () => {
       );
       expect(passwordHistoryRepo.save).toHaveBeenCalled();
       expect(auditService.log).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'INITIAL_PASSWORD_SET' }),
+        expect.objectContaining({
+          action: 'INITIAL_PASSWORD_SET',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
       );
     });
 
@@ -349,7 +390,7 @@ describe('AuthService', () => {
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
       cacheManager.set.mockResolvedValue(undefined);
 
-      const result = await service.logout('user-1');
+      const result = await service.logout('user-1', mockIp, mockUserAgent);
 
       expect(result.message).toContain('Logged out');
       expect(usersService.findByIdWithSecrets).toHaveBeenCalledWith('user-1');
@@ -360,7 +401,13 @@ describe('AuthService', () => {
       );
       expect(usersService.updateRefreshToken).toHaveBeenCalledWith('user-1', null);
       expect(sessionRepo.update).toHaveBeenCalled();
-      expect(auditService.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'LOGOUT' }));
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGOUT',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
     });
   });
 
@@ -404,13 +451,17 @@ describe('AuthService', () => {
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
       (otpService.verify as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.verifyMfa('temp-token', '123456');
+      const result = await service.verifyMfa('temp-token', '123456', mockIp, mockUserAgent);
 
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
       expect(otpService.verify).toHaveBeenCalledWith('user-1', '123456', 'login_mfa');
       expect(auditService.log).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'LOGIN_MFA_VERIFIED' }),
+        expect.objectContaining({
+          action: 'LOGIN_MFA_VERIFIED',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
       );
     });
 
@@ -421,7 +472,7 @@ describe('AuthService', () => {
       (usersService.findById as jest.Mock).mockResolvedValue(firstLoginUser);
       (otpService.verify as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.verifyMfa('temp-token', '123456');
+      const result = await service.verifyMfa('temp-token', '123456', mockIp, mockUserAgent);
 
       expect(result).toHaveProperty('requiresPasswordChange', true);
       expect(result).toHaveProperty('tempToken');
@@ -467,24 +518,27 @@ describe('AuthService', () => {
   });
 
   describe('forgotPassword', () => {
-    it('should generate reset token and send OTP for valid email', async () => {
+    it('should generate reset token and send email for valid email', async () => {
       (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);
       (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-token');
+      resetTokenRepo.count.mockResolvedValue(0); // No recent tokens
       resetTokenRepo.update.mockResolvedValue(undefined);
       resetTokenRepo.create.mockReturnValue({ userId: 'user-1', tokenHash: 'hashed-token' });
       resetTokenRepo.save.mockResolvedValue({ id: 'token-1' });
-      (otpService.generate as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.forgotPassword('test@test.com');
+      const result = await service.forgotPassword('test@test.com', mockIp, mockUserAgent);
 
-      expect(result.message).toContain('reset code has been sent');
+      expect(result.message).toBe('If the email exists, a reset link has been sent.');
       expect(azureEmailService.sendPasswordResetEmail).toHaveBeenCalledWith(
         'test@test.com',
         expect.any(String),
       );
-      expect(otpService.generate).toHaveBeenCalledWith('user-1', 'password_reset', 'test@test.com');
       expect(auditService.log).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'PASSWORD_RESET_REQUESTED' }),
+        expect.objectContaining({
+          action: 'PASSWORD_RESET_REQUESTED',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
       );
     });
 
@@ -493,9 +547,95 @@ describe('AuthService', () => {
 
       const result = await service.forgotPassword('nonexistent@test.com');
 
-      expect(result.message).toContain('reset code has been sent');
-      expect(otpService.generate).not.toHaveBeenCalled();
+      expect(result.message).toBe('If the email exists, a reset link has been sent.');
+      expect(azureEmailService.sendPasswordResetEmail).not.toHaveBeenCalled();
       expect(auditService.log).not.toHaveBeenCalled();
+    });
+
+    it('should enforce rate limit of 5 password reset requests per day', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);
+      resetTokenRepo.count.mockResolvedValue(5); // At limit
+      const loggerSpy = jest.spyOn((service as any).logger, 'warn');
+
+      const result = await service.forgotPassword('test@test.com');
+
+      expect(result.message).toBe('If the email exists, a reset link has been sent.');
+      expect(loggerSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Password reset rate limit exceeded'),
+      );
+      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('t***@test.com'));
+      expect(azureEmailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+    });
+
+    it('should count all tokens including used/expired in rate limit', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);
+      resetTokenRepo.count.mockResolvedValue(3); // Below limit
+      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-token');
+      resetTokenRepo.update.mockResolvedValue(undefined);
+      resetTokenRepo.create.mockReturnValue({ userId: 'user-1', tokenHash: 'hashed-token' });
+      resetTokenRepo.save.mockResolvedValue({ id: 'token-1' });
+
+      const result = await service.forgotPassword('test@test.com', mockIp, mockUserAgent);
+
+      expect(result.message).toBe('If the email exists, a reset link has been sent.');
+      expect(resetTokenRepo.count).toHaveBeenCalledWith({
+        where: {
+          userId: 'user-1',
+          createdAt: expect.anything(), // MoreThan(oneDayAgo)
+        },
+      });
+      expect(azureEmailService.sendPasswordResetEmail).toHaveBeenCalled();
+    });
+
+    it('should still succeed when email sending fails', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);
+      resetTokenRepo.count.mockResolvedValue(0); // No recent tokens
+      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-token');
+      resetTokenRepo.update.mockResolvedValue(undefined);
+      resetTokenRepo.create.mockReturnValue({ userId: 'user-1', tokenHash: 'hashed-token' });
+      resetTokenRepo.save.mockResolvedValue({ id: 'token-1' });
+      azureEmailService.sendPasswordResetEmail.mockRejectedValue(new Error('Email service down'));
+      const loggerSpy = jest.spyOn((service as any).logger, 'error');
+
+      const result = await service.forgotPassword('test@test.com', mockIp, mockUserAgent);
+
+      expect(result.message).toBe('If the email exists, a reset link has been sent.');
+      expect(loggerSpy).toHaveBeenCalledWith(
+        'Failed to send password reset email',
+        expect.objectContaining({
+          email: 't***@test.com',
+          error: 'Email service down',
+        }),
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'PASSWORD_RESET_REQUESTED',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
+    });
+
+    it('should handle non-Error exceptions when email sending fails', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);
+      resetTokenRepo.count.mockResolvedValue(0); // No recent tokens
+      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-token');
+      resetTokenRepo.update.mockResolvedValue(undefined);
+      resetTokenRepo.create.mockReturnValue({ userId: 'user-1', tokenHash: 'hashed-token' });
+      resetTokenRepo.save.mockResolvedValue({ id: 'token-1' });
+      azureEmailService.sendPasswordResetEmail.mockRejectedValue('String error');
+      const loggerSpy = jest.spyOn((service as any).logger, 'error');
+
+      const result = await service.forgotPassword('test@test.com', mockIp, mockUserAgent);
+
+      expect(result.message).toBe('If the email exists, a reset link has been sent.');
+      expect(loggerSpy).toHaveBeenCalledWith(
+        'Failed to send password reset email',
+        expect.objectContaining({
+          email: 't***@test.com',
+          error: 'String error',
+        }),
+      );
     });
   });
 
@@ -524,7 +664,12 @@ describe('AuthService', () => {
       });
       passwordHistoryRepo.save.mockResolvedValue({ id: 'ph-1' });
 
-      const result = await service.resetPassword('raw-token01234567abcdef', 'NewPass@123!');
+      const result = await service.resetPassword(
+        'raw-token01234567abcdef',
+        'NewPass@123!',
+        mockIp,
+        mockUserAgent,
+      );
 
       expect(result.message).toContain('Password reset successful');
       expect(usersService.update).toHaveBeenCalledWith(
@@ -535,7 +680,11 @@ describe('AuthService', () => {
       expect(resetTokenRepo.update).toHaveBeenCalledWith('token-1', { isUsed: true });
       expect(passwordHistoryRepo.save).toHaveBeenCalled();
       expect(auditService.log).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'PASSWORD_RESET_COMPLETED' }),
+        expect.objectContaining({
+          action: 'PASSWORD_RESET_COMPLETED',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
       );
     });
 
@@ -592,7 +741,7 @@ describe('AuthService', () => {
       });
       passwordHistoryRepo.save.mockResolvedValue({ id: 'ph-1' });
 
-      await service.resetPassword('raw-token01234567abcdef', 'NewPass@123!');
+      await service.resetPassword('raw-token01234567abcdef', 'NewPass@123!', mockIp, mockUserAgent);
 
       expect(usersService.update).toHaveBeenCalledWith(
         'user-1',
@@ -613,11 +762,19 @@ describe('AuthService', () => {
       (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(userWithToken);
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.refreshToken(rawToken);
+      const result = await service.refreshToken(rawToken, mockIp, mockUserAgent);
 
       expect(cacheManager.get).toHaveBeenCalledWith(`blacklist:refresh:${tokenHash}`);
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
+      // IP and user-agent must propagate through refreshToken → issueTokens → audit log
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
     });
 
     it('should throw UnauthorizedException if refresh token is blacklisted', async () => {
@@ -679,7 +836,7 @@ describe('AuthService', () => {
       });
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.handleEntraCallback('auth-code');
+      const result = await service.handleEntraCallback('auth-code', mockIp, mockUserAgent);
 
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
@@ -692,7 +849,11 @@ describe('AuthService', () => {
         null,
       );
       expect(auditService.log).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'LOGIN_ENTRA_ID' }),
+        expect.objectContaining({
+          action: 'LOGIN_ENTRA_ID',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
       );
     });
 
@@ -709,7 +870,7 @@ describe('AuthService', () => {
       (usersService.update as jest.Mock).mockResolvedValue(existingUser);
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.handleEntraCallback('auth-code');
+      const result = await service.handleEntraCallback('auth-code', mockIp, mockUserAgent);
 
       expect(result).toHaveProperty('accessToken');
       expect(usersService.update).toHaveBeenCalledWith(
@@ -735,7 +896,7 @@ describe('AuthService', () => {
       });
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      await service.handleEntraCallback('auth-code');
+      await service.handleEntraCallback('auth-code', mockIp, mockUserAgent);
 
       expect(usersService.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -759,7 +920,7 @@ describe('AuthService', () => {
       (usersService.findByEmail as jest.Mock).mockResolvedValue(existingUser);
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await service.handleEntraCallback('auth-code');
+      const result = await service.handleEntraCallback('auth-code', mockIp, mockUserAgent);
 
       expect(result).toHaveProperty('accessToken');
       expect(usersService.update).not.toHaveBeenCalledWith(
@@ -792,12 +953,16 @@ describe('AuthService', () => {
       (usersService.create as jest.Mock).mockResolvedValue(testUser);
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      await service.register({
-        email: 'new@test.com',
-        password: 'Pass@123!',
-        firstName: 'New',
-        lastName: 'User',
-      });
+      await service.register(
+        {
+          email: 'new@test.com',
+          password: 'Pass@123!',
+          firstName: 'New',
+          lastName: 'User',
+        },
+        mockIp,
+        mockUserAgent,
+      );
 
       // The mock jwtService.sign returns 'mock-jwt-token'
       const expectedHash = crypto.createHash('sha256').update('mock-jwt-token').digest('hex');
@@ -850,12 +1015,16 @@ describe('AuthService', () => {
         return originalGet(key);
       });
 
-      await service.register({
-        email: 'fallback@test.com',
-        password: 'Pass@123!',
-        firstName: 'Fallback',
-        lastName: 'Test',
-      });
+      await service.register(
+        {
+          email: 'fallback@test.com',
+          password: 'Pass@123!',
+          firstName: 'Fallback',
+          lastName: 'Test',
+        },
+        mockIp,
+        mockUserAgent,
+      );
 
       expect(sessionRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -873,12 +1042,16 @@ describe('AuthService', () => {
       (usersService.create as jest.Mock).mockResolvedValue(testUser);
       (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
-      await service.register({
-        email: 'session@test.com',
-        password: 'Pass@123!',
-        firstName: 'Session',
-        lastName: 'Test',
-      });
+      await service.register(
+        {
+          email: 'session@test.com',
+          password: 'Pass@123!',
+          firstName: 'Session',
+          lastName: 'Test',
+        },
+        mockIp,
+        mockUserAgent,
+      );
 
       expect(sessionRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -889,6 +1062,13 @@ describe('AuthService', () => {
         }),
       );
       expect(sessionRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN',
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
     });
   });
 
@@ -909,6 +1089,39 @@ describe('AuthService', () => {
       await expect(service.validateEntraState('invalid-state')).rejects.toThrow(
         UnauthorizedException,
       );
+    });
+  });
+
+  describe('maskEmail', () => {
+    it('should mask normal email addresses', () => {
+      const result = (service as any).maskEmail('john.doe@example.com');
+      expect(result).toBe('j***@example.com');
+    });
+
+    it('should fully mask single character local part', () => {
+      const result = (service as any).maskEmail('a@example.com');
+      expect(result).toBe('***@example.com');
+    });
+
+    it('should fully mask two character local part', () => {
+      const result = (service as any).maskEmail('ab@example.com');
+      expect(result).toBe('***@example.com');
+    });
+
+    it('should handle missing @ symbol', () => {
+      const result = (service as any).maskEmail('johndoe');
+      expect(result).toBe('***');
+    });
+
+    it('should handle empty email', () => {
+      const result = (service as any).maskEmail('');
+      expect(result).toBe('***');
+    });
+
+    it('should handle malformed email with multiple @', () => {
+      const result = (service as any).maskEmail('john@doe@example.com');
+      // split('@') takes only the first part as local and rest as domain
+      expect(result).toBe('j***@doe');
     });
   });
 });

@@ -1,23 +1,31 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EmailClient } from '@azure/communication-email';
+import { DefaultAzureCredential } from '@azure/identity';
+import { EmailTemplatesService } from '@/modules/email-templates/email-templates.service';
 
 export interface SendEmailOptions {
   to: string | string[];
   subject: string;
   body: string;
   isHtml?: boolean;
+  plainText?: string;
   from?: string;
 }
 
 /**
  * Azure Communication Services Email Service
  *
- * Strategy: Always send real emails when AZURE_COMMUNICATION_CONNECTION_STRING is configured.
- * Falls back to console logging only when no connection string is provided (local dev without Azure).
+ * ✅ Azure MCP Best Practice: Managed Identity authentication (preferred)
+ * Auth priority:
+ *   1. AZURE_COMMUNICATION_ENDPOINT + DefaultAzureCredential (Managed Identity — preferred)
+ *   2. AZURE_COMMUNICATION_CONNECTION_STRING (AccessKey fallback — local dev without Managed Identity)
  *
- * Best practices:
- * - Connection string stored in Azure Key Vault, injected via K8s secrets
+ * Required RBAC: Communication Services Email Sender on the ACS resource
+ * Grant: az role assignment create --role "Communication Services Email Sender" \
+ *          --assignee <workload-identity-client-id> --scope <communication-service-id>
+ *
+ * Other practices:
  * - Sender address uses Azure-managed domain (*.azurecomm.net) for dev
  * - Production will use custom verified domain (powervision.com)
  * - 30-second timeouts on both beginSend and pollUntilDone
@@ -29,21 +37,35 @@ export class AzureEmailService {
   private emailClient: EmailClient | null = null;
   private readonly defaultSender: string;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly emailTemplatesService: EmailTemplatesService,
+  ) {
     this.defaultSender =
-      this.configService.get<string>('AZURE_EMAIL_SENDER') || 'DoNotReply@powervision.com';
+      this.configService.get<string>('azure.emailSender') || 'DoNotReply@powervision.com';
 
     if (this.defaultSender === 'DoNotReply@powervision.com') {
-      this.logger.warn('AZURE_EMAIL_SENDER not configured — using hardcoded fallback');
+      this.logger.warn('azure.emailSender config not set — using hardcoded fallback');
     }
 
+    // ✅ Priority 1: Managed Identity via endpoint URL (best practice)
+    const endpoint = this.configService.get<string>('azure.communication.endpoint');
+    if (endpoint) {
+      this.emailClient = new EmailClient(endpoint, new DefaultAzureCredential());
+      this.logger.log('Connected to Azure Communication Services (Email) via Managed Identity');
+      return;
+    }
+
+    // ⚠️ Fallback: AccessKey via connection string (local dev / legacy environments)
     const connectionString = this.configService.get<string>('azure.communication.connectionString');
     if (connectionString) {
       this.emailClient = new EmailClient(connectionString);
-      this.logger.log('Connected to Azure Communication Services (Email)');
+      this.logger.warn(
+        'ACS Email using AccessKey (connection string) — migrate to Managed Identity via AZURE_COMMUNICATION_ENDPOINT',
+      );
     } else {
       this.logger.warn(
-        'AZURE_COMMUNICATION_CONNECTION_STRING not set — Email will be logged to console only',
+        'Neither AZURE_COMMUNICATION_ENDPOINT nor AZURE_COMMUNICATION_CONNECTION_STRING set — Email will be logged to console only',
       );
     }
   }
@@ -60,8 +82,14 @@ export class AzureEmailService {
       this.logger.log(`To: ${recipients.join(', ')}`);
       this.logger.log(`From: ${options.from || this.defaultSender}`);
       this.logger.log(`Subject: ${options.subject}`);
-      this.logger.log(`Body (${options.isHtml ? 'HTML' : 'TEXT'}):`);
-      this.logger.log(options.body.substring(0, 200));
+      if (options.plainText && options.isHtml) {
+        this.logger.log(`Body (HTML + PLAINTEXT):`);
+        this.logger.log(options.body.substring(0, 200));
+        this.logger.log(`Plain text: ${options.plainText.substring(0, 200)}`);
+      } else {
+        this.logger.log(`Body (${options.isHtml ? 'HTML' : 'TEXT'}):`);
+        this.logger.log(options.body.substring(0, 200));
+      }
       this.logger.log('========================');
       return;
     }
@@ -70,7 +98,11 @@ export class AzureEmailService {
       senderAddress: options.from || this.defaultSender,
       content: {
         subject: options.subject,
-        ...(options.isHtml ? { html: options.body } : { plainText: options.body }),
+        ...(options.plainText && options.isHtml
+          ? { html: options.body, plainText: options.plainText }
+          : options.isHtml
+            ? { html: options.body }
+            : { plainText: options.body }),
       },
       recipients: {
         to: recipients.map((address) => ({ address })),
@@ -124,15 +156,40 @@ export class AzureEmailService {
   }
 
   /**
-   * Send password reset email
+   * Send password reset email using branded template
    */
   async sendPasswordResetEmail(email: string, resetToken: string): Promise<void> {
     const resetLink = `${this.configService.get('app.url')}/reset-password?token=${resetToken}`;
+
+    // Fetch and render the PASSWORD_RESET template
+    let template;
+    try {
+      template = await this.emailTemplatesService.findByCode('PASSWORD_RESET');
+    } catch (error) {
+      const errorMsg =
+        error instanceof NotFoundException
+          ? 'PASSWORD_RESET template not found. Run db:seed to initialize templates.'
+          : `Database error: ${error instanceof Error ? error.message : String(error)}`;
+      throw new Error(`Failed to send password reset email: ${errorMsg}`);
+    }
+
+    const variables = {
+      resetLink,
+      expiresIn: '1 hour',
+      recipientEmail: email,
+    };
+
+    const renderedHtml = this.emailTemplatesService.renderTemplate(template.bodyHtml, variables);
+    const renderedText = template.bodyText
+      ? this.emailTemplatesService.renderTemplate(template.bodyText, variables)
+      : null;
+
     await this.sendEmail({
       to: email,
-      subject: 'Password Reset Request',
-      body: `<p>Click the link below to reset your password:</p><p><a href="${resetLink}">${resetLink}</a></p><p>If you didn't request this, please ignore this email.</p>`,
+      subject: template.subject,
+      body: renderedHtml,
       isHtml: true,
+      plainText: renderedText || undefined,
     });
   }
 

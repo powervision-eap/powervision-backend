@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AzureEmailService } from './azure-email.service';
 import { EmailClient } from '@azure/communication-email';
+import { EmailTemplatesService } from '@/modules/email-templates/email-templates.service';
+import { NotFoundException } from '@nestjs/common';
 
 jest.mock('@azure/communication-email');
 
@@ -10,6 +13,7 @@ describe('AzureEmailService', () => {
   let mockConfigService: Partial<ConfigService>;
   let mockEmailClient: jest.Mocked<EmailClient>;
   let mockPoller: any;
+  let mockEmailTemplatesService: Partial<EmailTemplatesService>;
 
   beforeEach(async () => {
     mockPoller = {
@@ -27,15 +31,24 @@ describe('AzureEmailService', () => {
       get: jest.fn((key: string) => {
         const config: Record<string, any> = {
           'app.nodeEnv': 'development',
-          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+          'azure.emailSender': 'DoNotReply@powervision.com',
           'app.url': 'https://app.powervision.com',
         };
         return config[key];
       }),
     };
 
+    mockEmailTemplatesService = {
+      findByCode: jest.fn(),
+      renderTemplate: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
-      providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+      providers: [
+        AzureEmailService,
+        { provide: ConfigService, useValue: mockConfigService },
+        { provide: EmailTemplatesService, useValue: mockEmailTemplatesService },
+      ],
     }).compile();
 
     service = module.get<AzureEmailService>(AzureEmailService);
@@ -47,7 +60,7 @@ describe('AzureEmailService', () => {
 
   describe('constructor', () => {
     it('should initialize without email client when no connection string', () => {
-      expect(mockConfigService.get).toHaveBeenCalledWith('AZURE_EMAIL_SENDER');
+      expect(mockConfigService.get).toHaveBeenCalledWith('azure.emailSender');
       expect(EmailClient).not.toHaveBeenCalled();
     });
 
@@ -57,13 +70,17 @@ describe('AzureEmailService', () => {
           'app.nodeEnv': 'production',
           'azure.communication.connectionString':
             'endpoint=https://test.communication.azure.com/;accesskey=key',
-          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+          'azure.emailSender': 'DoNotReply@powervision.com',
         };
         return config[key];
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          AzureEmailService,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: EmailTemplatesService, useValue: mockEmailTemplatesService },
+        ],
       }).compile();
 
       module.get<AzureEmailService>(AzureEmailService);
@@ -77,17 +94,29 @@ describe('AzureEmailService', () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
           'app.nodeEnv': 'development',
-          AZURE_EMAIL_SENDER: undefined,
+          'azure.emailSender': undefined,
         };
         return config[key];
       });
 
+      // Spy on Logger's warn method before creating the service
+      const loggerWarnSpy = jest.spyOn(Logger.prototype, 'warn');
+
       const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          AzureEmailService,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: EmailTemplatesService, useValue: mockEmailTemplatesService },
+        ],
       }).compile();
 
       const svc = module.get<AzureEmailService>(AzureEmailService);
       expect((svc as any).defaultSender).toBe('DoNotReply@powervision.com');
+      expect(loggerWarnSpy).toHaveBeenCalledWith(
+        'azure.emailSender config not set — using hardcoded fallback',
+      );
+
+      loggerWarnSpy.mockRestore();
     });
 
     it('should warn when connection string is missing in production', async () => {
@@ -95,13 +124,17 @@ describe('AzureEmailService', () => {
         const config: Record<string, any> = {
           'app.nodeEnv': 'production',
           'azure.communication.connectionString': undefined,
-          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+          'azure.emailSender': 'DoNotReply@powervision.com',
         };
         return config[key];
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          AzureEmailService,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: EmailTemplatesService, useValue: mockEmailTemplatesService },
+        ],
       }).compile();
 
       module.get<AzureEmailService>(AzureEmailService);
@@ -166,6 +199,22 @@ describe('AzureEmailService', () => {
 
       expect(loggerSpy).toHaveBeenCalledWith('From: custom@powervision.com');
     });
+
+    it('should log both HTML and plainText in console fallback mode', async () => {
+      const loggerSpy = jest.spyOn((service as any).logger, 'log');
+
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: '<p>HTML Content</p>',
+        isHtml: true,
+        plainText: 'Plain text content',
+      });
+
+      expect(loggerSpy).toHaveBeenCalledWith('Body (HTML + PLAINTEXT):');
+      expect(loggerSpy).toHaveBeenCalledWith('<p>HTML Content</p>');
+      expect(loggerSpy).toHaveBeenCalledWith('Plain text: Plain text content');
+    });
   });
 
   describe('sendEmail - production mode', () => {
@@ -175,13 +224,17 @@ describe('AzureEmailService', () => {
           'app.nodeEnv': 'production',
           'azure.communication.connectionString':
             'endpoint=https://test.communication.azure.com/;accesskey=key',
-          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+          'azure.emailSender': 'DoNotReply@powervision.com',
         };
         return config[key];
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          AzureEmailService,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: EmailTemplatesService, useValue: mockEmailTemplatesService },
+        ],
       }).compile();
 
       service = module.get<AzureEmailService>(AzureEmailService);
@@ -221,6 +274,28 @@ describe('AzureEmailService', () => {
         content: {
           subject: 'Test Subject',
           html: '<p>HTML Content</p>',
+        },
+        recipients: {
+          to: [{ address: 'user@example.com' }],
+        },
+      });
+    });
+
+    it('should send multipart email when both html and plainText provided', async () => {
+      await service.sendEmail({
+        to: 'user@example.com',
+        subject: 'Test Subject',
+        body: '<p>HTML Content</p>',
+        isHtml: true,
+        plainText: 'Plain text content',
+      });
+
+      expect(mockEmailClient.beginSend).toHaveBeenCalledWith({
+        senderAddress: 'DoNotReply@powervision.com',
+        content: {
+          subject: 'Test Subject',
+          html: '<p>HTML Content</p>',
+          plainText: 'Plain text content',
         },
         recipients: {
           to: [{ address: 'user@example.com' }],
@@ -305,17 +380,91 @@ describe('AzureEmailService', () => {
 
   describe('sendPasswordResetEmail', () => {
     it('should send password reset email with correct content', async () => {
+      const mockTemplate = {
+        subject: 'Password Reset Request',
+        bodyHtml: '<p>Reset your password: {{resetLink}}</p>',
+        bodyText: 'Reset your password: {{resetLink}}',
+      };
+      (mockEmailTemplatesService.findByCode as jest.Mock).mockResolvedValue(mockTemplate);
+      (mockEmailTemplatesService.renderTemplate as jest.Mock)
+        .mockReturnValueOnce(
+          '<p>Reset your password: https://app.powervision.com/reset-password?token=reset-token-123</p>',
+        )
+        .mockReturnValueOnce(
+          'Reset your password: https://app.powervision.com/reset-password?token=reset-token-123',
+        );
+
       const sendEmailSpy = jest.spyOn(service, 'sendEmail').mockResolvedValue();
 
       await service.sendPasswordResetEmail('user@example.com', 'reset-token-123');
 
+      expect(mockEmailTemplatesService.findByCode).toHaveBeenCalledWith('PASSWORD_RESET');
+      expect(mockEmailTemplatesService.renderTemplate).toHaveBeenCalledTimes(2);
       expect(sendEmailSpy).toHaveBeenCalledWith({
         to: 'user@example.com',
         subject: 'Password Reset Request',
-        body: expect.stringContaining(
-          'https://app.powervision.com/reset-password?token=reset-token-123',
-        ),
+        body: expect.stringContaining('reset-token-123'),
         isHtml: true,
+        plainText: expect.stringContaining('reset-token-123'),
+      });
+    });
+
+    it('should throw descriptive error when PASSWORD_RESET template is missing (NotFoundException)', async () => {
+      (mockEmailTemplatesService.findByCode as jest.Mock).mockRejectedValue(
+        new NotFoundException('Template not found'),
+      );
+
+      await expect(
+        service.sendPasswordResetEmail('user@example.com', 'reset-token-123'),
+      ).rejects.toThrow(
+        'Failed to send password reset email: PASSWORD_RESET template not found. Run db:seed to initialize templates.',
+      );
+    });
+
+    it('should throw database error message when findByCode fails with non-NotFoundException', async () => {
+      (mockEmailTemplatesService.findByCode as jest.Mock).mockRejectedValue(
+        new Error('Connection timeout'),
+      );
+
+      await expect(
+        service.sendPasswordResetEmail('user@example.com', 'reset-token-123'),
+      ).rejects.toThrow('Failed to send password reset email: Database error: Connection timeout');
+    });
+
+    it('should handle non-Error exceptions from findByCode', async () => {
+      (mockEmailTemplatesService.findByCode as jest.Mock).mockRejectedValue(
+        'unexpected string error',
+      );
+
+      await expect(
+        service.sendPasswordResetEmail('user@example.com', 'reset-token-123'),
+      ).rejects.toThrow(
+        'Failed to send password reset email: Database error: unexpected string error',
+      );
+    });
+
+    it('should send password reset email with HTML only when bodyText is null', async () => {
+      const mockTemplate = {
+        subject: 'Password Reset Request',
+        bodyHtml: '<p>Reset your password: {{resetLink}}</p>',
+        bodyText: null,
+      };
+      (mockEmailTemplatesService.findByCode as jest.Mock).mockResolvedValue(mockTemplate);
+      (mockEmailTemplatesService.renderTemplate as jest.Mock).mockReturnValueOnce(
+        '<p>Reset your password: https://app.powervision.com/reset-password?token=reset-token-123</p>',
+      );
+
+      const sendEmailSpy = jest.spyOn(service, 'sendEmail').mockResolvedValue();
+
+      await service.sendPasswordResetEmail('user@example.com', 'reset-token-123');
+
+      expect(mockEmailTemplatesService.renderTemplate).toHaveBeenCalledTimes(1);
+      expect(sendEmailSpy).toHaveBeenCalledWith({
+        to: 'user@example.com',
+        subject: 'Password Reset Request',
+        body: expect.stringContaining('reset-token-123'),
+        isHtml: true,
+        plainText: undefined,
       });
     });
   });
@@ -347,13 +496,17 @@ describe('AzureEmailService', () => {
           'app.nodeEnv': 'production',
           'azure.communication.connectionString':
             'endpoint=https://test.communication.azure.com/;accesskey=key',
-          AZURE_EMAIL_SENDER: 'DoNotReply@powervision.com',
+          'azure.emailSender': 'DoNotReply@powervision.com',
         };
         return config[key];
       });
 
       const module: TestingModule = await Test.createTestingModule({
-        providers: [AzureEmailService, { provide: ConfigService, useValue: mockConfigService }],
+        providers: [
+          AzureEmailService,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: EmailTemplatesService, useValue: mockEmailTemplatesService },
+        ],
       }).compile();
 
       service = module.get<AzureEmailService>(AzureEmailService);

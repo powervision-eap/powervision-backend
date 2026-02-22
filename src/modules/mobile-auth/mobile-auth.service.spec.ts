@@ -143,6 +143,8 @@ describe('MobileAuthService', () => {
         entityId: newEmployee.id,
         actorId: newEmployee.id,
         newValue: { companyCode: 'COMP001', employeeNumber: 'EMP001' },
+        ipAddress,
+        userAgent: undefined,
       });
       expect(result).toEqual({
         message: 'Verification code sent to your email',
@@ -485,6 +487,8 @@ describe('MobileAuthService', () => {
         entityId: savedConsent.id,
         actorId: employeeId,
         newValue: { version },
+        ipAddress,
+        userAgent: undefined,
       });
       expect(result).toEqual(savedConsent);
     });

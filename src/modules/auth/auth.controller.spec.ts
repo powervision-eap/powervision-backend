@@ -22,6 +22,9 @@ describe('AuthController', () => {
     validateEntraState: jest.Mock;
   };
 
+  const mockIp = '127.0.0.1';
+  const mockUserAgent = 'test-agent';
+
   beforeEach(async () => {
     service = {
       register: jest.fn(),
@@ -65,8 +68,63 @@ describe('AuthController', () => {
       const result = { id: 'user-uuid', email: 'test@test.com' };
       service.register.mockResolvedValue(result as any);
 
-      expect(await controller.register(dto)).toEqual(result);
-      expect(service.register).toHaveBeenCalledWith(dto);
+      // xff=undefined → resolveIp falls back to ip
+      expect(await controller.register(dto, mockIp, undefined, mockUserAgent)).toEqual(result);
+      expect(service.register).toHaveBeenCalledWith(dto, mockIp, mockUserAgent);
+    });
+
+    it('should resolve client IP from X-Forwarded-For header when present', async () => {
+      const dto = {
+        email: 'test@test.com',
+        password: 'Password123!',
+        firstName: 'John',
+        lastName: 'Doe',
+        role: 'consultant',
+      };
+      service.register.mockResolvedValue({ id: 'user-uuid' } as any);
+
+      // XFF with multiple hops — first entry is the real client IP
+      await controller.register(dto, '10.0.0.1', '203.0.113.42, 10.0.0.1', mockUserAgent);
+      expect(service.register).toHaveBeenCalledWith(dto, '203.0.113.42', mockUserAgent);
+    });
+  });
+
+  describe('resolveIp (tested via register)', () => {
+    const dto = {
+      email: 'test@test.com',
+      password: 'Password123!',
+      firstName: 'John',
+      lastName: 'Doe',
+      role: 'consultant',
+    };
+
+    beforeEach(() => {
+      service.register.mockResolvedValue({ id: 'user-uuid' } as any);
+    });
+
+    it('falls back to Fastify ip when xff is undefined', async () => {
+      await controller.register(dto, '1.2.3.4', undefined, mockUserAgent);
+      expect(service.register).toHaveBeenCalledWith(dto, '1.2.3.4', mockUserAgent);
+    });
+
+    it('falls back to Fastify ip when xff is an empty string', async () => {
+      await controller.register(dto, '1.2.3.4', '', mockUserAgent);
+      expect(service.register).toHaveBeenCalledWith(dto, '1.2.3.4', mockUserAgent);
+    });
+
+    it('falls back to Fastify ip when xff is whitespace-only', async () => {
+      await controller.register(dto, '1.2.3.4', '   ', mockUserAgent);
+      expect(service.register).toHaveBeenCalledWith(dto, '1.2.3.4', mockUserAgent);
+    });
+
+    it('extracts the first entry from a multi-hop XFF header', async () => {
+      await controller.register(
+        dto,
+        '10.0.0.1',
+        '203.0.113.42, 10.0.0.1, 172.16.0.5',
+        mockUserAgent,
+      );
+      expect(service.register).toHaveBeenCalledWith(dto, '203.0.113.42', mockUserAgent);
     });
   });
 
@@ -79,16 +137,18 @@ describe('AuthController', () => {
       service.validateUser.mockResolvedValue(user as any);
       service.login.mockResolvedValue(tokens as any);
 
-      expect(await controller.login(dto)).toEqual(tokens);
+      expect(await controller.login(dto, mockIp, undefined, mockUserAgent)).toEqual(tokens);
       expect(service.validateUser).toHaveBeenCalledWith(dto.email, dto.password);
-      expect(service.login).toHaveBeenCalledWith(user);
+      expect(service.login).toHaveBeenCalledWith(user, mockIp, mockUserAgent);
     });
 
     it('should throw error for invalid credentials', async () => {
       const dto = { email: 'test@test.com', password: 'wrong' };
       service.validateUser.mockResolvedValue(null);
 
-      await expect(controller.login(dto)).rejects.toThrow('Invalid credentials');
+      await expect(controller.login(dto, mockIp, undefined, mockUserAgent)).rejects.toThrow(
+        'Invalid credentials',
+      );
     });
   });
 
@@ -98,8 +158,13 @@ describe('AuthController', () => {
       const result = { accessToken: 'token', refreshToken: 'refresh' };
       service.verifyMfa.mockResolvedValue(result as any);
 
-      expect(await controller.verifyMfa(dto)).toEqual(result);
-      expect(service.verifyMfa).toHaveBeenCalledWith(dto.tempToken, dto.code);
+      expect(await controller.verifyMfa(dto, mockIp, undefined, mockUserAgent)).toEqual(result);
+      expect(service.verifyMfa).toHaveBeenCalledWith(
+        dto.tempToken,
+        dto.code,
+        mockIp,
+        mockUserAgent,
+      );
     });
   });
 
@@ -109,8 +174,10 @@ describe('AuthController', () => {
       const result = { message: 'Reset email sent' };
       service.forgotPassword.mockResolvedValue(result as any);
 
-      expect(await controller.forgotPassword(dto)).toEqual(result);
-      expect(service.forgotPassword).toHaveBeenCalledWith(dto.email);
+      expect(await controller.forgotPassword(dto, mockIp, undefined, mockUserAgent)).toEqual(
+        result,
+      );
+      expect(service.forgotPassword).toHaveBeenCalledWith(dto.email, mockIp, mockUserAgent);
     });
   });
 
@@ -120,8 +187,13 @@ describe('AuthController', () => {
       const result = { message: 'Password reset' };
       service.resetPassword.mockResolvedValue(result as any);
 
-      expect(await controller.resetPassword(dto)).toEqual(result);
-      expect(service.resetPassword).toHaveBeenCalledWith(dto.token, dto.newPassword);
+      expect(await controller.resetPassword(dto, mockIp, undefined, mockUserAgent)).toEqual(result);
+      expect(service.resetPassword).toHaveBeenCalledWith(
+        dto.token,
+        dto.newPassword,
+        mockIp,
+        mockUserAgent,
+      );
     });
   });
 
@@ -132,11 +204,15 @@ describe('AuthController', () => {
       const result = { message: 'Password changed' };
       service.changePassword.mockResolvedValue(result as any);
 
-      expect(await controller.changePassword(dto, userId)).toEqual(result);
+      expect(
+        await controller.changePassword(dto, userId, mockIp, undefined, mockUserAgent),
+      ).toEqual(result);
       expect(service.changePassword).toHaveBeenCalledWith(
         userId,
         dto.currentPassword,
         dto.newPassword,
+        mockIp,
+        mockUserAgent,
       );
     });
   });
@@ -147,8 +223,15 @@ describe('AuthController', () => {
       const result = { accessToken: 'token', refreshToken: 'refresh' };
       service.setInitialPassword.mockResolvedValue(result as any);
 
-      expect(await controller.setInitialPassword(dto)).toEqual(result);
-      expect(service.setInitialPassword).toHaveBeenCalledWith(dto.tempToken, dto.newPassword);
+      expect(await controller.setInitialPassword(dto, mockIp, undefined, mockUserAgent)).toEqual(
+        result,
+      );
+      expect(service.setInitialPassword).toHaveBeenCalledWith(
+        dto.tempToken,
+        dto.newPassword,
+        mockIp,
+        mockUserAgent,
+      );
     });
   });
 
@@ -169,8 +252,8 @@ describe('AuthController', () => {
       const result = { accessToken: 'new-token' };
       service.refreshToken.mockResolvedValue(result as any);
 
-      expect(await controller.refresh(dto)).toEqual(result);
-      expect(service.refreshToken).toHaveBeenCalledWith(dto.refreshToken);
+      expect(await controller.refresh(dto, mockIp, undefined, mockUserAgent)).toEqual(result);
+      expect(service.refreshToken).toHaveBeenCalledWith(dto.refreshToken, mockIp, mockUserAgent);
     });
   });
 
@@ -180,8 +263,8 @@ describe('AuthController', () => {
       const result = { message: 'Logged out' };
       service.logout.mockResolvedValue(result as any);
 
-      expect(await controller.logout(userId)).toEqual(result);
-      expect(service.logout).toHaveBeenCalledWith(userId);
+      expect(await controller.logout(userId, mockIp, undefined, mockUserAgent)).toEqual(result);
+      expect(service.logout).toHaveBeenCalledWith(userId, mockIp, mockUserAgent);
     });
   });
 
@@ -214,16 +297,18 @@ describe('AuthController', () => {
       service.validateEntraState.mockResolvedValue(undefined);
       service.handleEntraCallback.mockResolvedValue(result as any);
 
-      expect(await controller.entraCallback(code, state)).toEqual(result);
+      expect(await controller.entraCallback(code, state, mockIp, undefined, mockUserAgent)).toEqual(
+        result,
+      );
       expect(service.validateEntraState).toHaveBeenCalledWith(state);
-      expect(service.handleEntraCallback).toHaveBeenCalledWith(code);
+      expect(service.handleEntraCallback).toHaveBeenCalledWith(code, mockIp, mockUserAgent);
     });
 
     it('should throw UnauthorizedException when state is missing', async () => {
       const code = 'auth-code';
-      await expect(controller.entraCallback(code, undefined as any)).rejects.toThrow(
-        'Missing OAuth state parameter',
-      );
+      await expect(
+        controller.entraCallback(code, undefined as any, mockIp, undefined, mockUserAgent),
+      ).rejects.toThrow('Missing OAuth state parameter');
     });
   });
 });

@@ -41,5 +41,7 @@ spec:
               value: "pgadmin"
             - name: DB_SSL
               value: "true"
-            - name: AZURE_KEY_VAULT_URL
-              value: "https://powervision-dev-kv.vault.azure.net"
+            # Correct var name — matches AZURE_KEYVAULT_URL in .env.example and azure.config.ts
+            # AZURE_KEY_VAULT_URL (old name) caused silent Key Vault failure
+            - name: AZURE_KEYVAULT_URL
+              value: "https://powervision-dev-kv.vault.azure.net/"

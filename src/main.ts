@@ -51,7 +51,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ logger: true, bodyLimit: 10 * 1024 * 1024 }), // 10MB limit
+    new FastifyAdapter({ logger: true, bodyLimit: 10 * 1024 * 1024, trustProxy: true }), // 10MB limit; trustProxy required for correct client IP behind Azure App Gateway
   );
 
   // Security: Helmet headers

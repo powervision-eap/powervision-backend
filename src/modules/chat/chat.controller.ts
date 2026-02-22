@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ChatService } from './chat.service';
+import { AzureSignalRService } from '@/integrations/azure-signalr/azure-signalr.service';
 import { SendMessageDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { JwtPayload } from '@/common/decorators/current-user.decorator';
@@ -18,7 +19,23 @@ function getSenderType(user: JwtPayload): string {
 @ApiBearerAuth()
 @Controller('mobile/chat')
 export class ChatController {
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly signalRService: AzureSignalRService,
+  ) {}
+
+  /**
+   * ✅ Azure MCP Best Practice: SignalR Serverless negotiate endpoint
+   * Client calls this to get the hub URL + access token for Azure SignalR
+   * The client then connects: HubConnectionBuilder().withUrl(url, { accessTokenFactory: () => accessToken })
+   * GET /api/mobile/chat/signalr/negotiate
+   */
+  @Get('signalr/negotiate')
+  @ApiOperation({ summary: 'Get Azure SignalR client access token (Serverless negotiate)' })
+  async negotiateSignalR(@CurrentUser() user: JwtPayload) {
+    const result = await this.signalRService.generateClientAccessUri('chat', user.sub);
+    return result ?? { url: null, accessToken: null, message: 'SignalR not configured' };
+  }
 
   @Get('conversations')
   @ApiOperation({ summary: 'List user conversations (cases with messages)' })

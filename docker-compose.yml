@@ -1,4 +1,4 @@
-name: powervision-backend
+name: pv-backend
 
 services:
   postgres:

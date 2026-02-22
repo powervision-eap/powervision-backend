@@ -1,4 +1,13 @@
-import { Controller, Post, Get, Body, Query, UnauthorizedException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Query,
+  UnauthorizedException,
+  Ip,
+  Headers,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
@@ -14,6 +23,7 @@ import {
   ResendOtpDto,
 } from './dto';
 import { Public, CurrentUser } from '@/common/decorators';
+import { resolveIp } from '@/common/utils';
 import { User } from '@/database/entities';
 
 @ApiTags('Auth')
@@ -25,59 +35,111 @@ export class AuthController {
   @Post('register')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Register new user' })
-  register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  register(
+    @Body() dto: RegisterDto,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.register(dto, resolveIp(xff, ip), userAgent);
   }
 
   @Public()
   @Post('login')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Login with email and password' })
-  async login(@Body() dto: LoginDto) {
+  async login(
+    @Body() dto: LoginDto,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
     const user = (await this.authService.validateUser(dto.email, dto.password)) as User | null;
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
     }
-    return this.authService.login(user);
+    return this.authService.login(user, resolveIp(xff, ip), userAgent);
   }
 
   @Public()
   @Post('verify-mfa')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Verify MFA code after login' })
-  verifyMfa(@Body() dto: VerifyMfaDto) {
-    return this.authService.verifyMfa(dto.tempToken, dto.code);
+  verifyMfa(
+    @Body() dto: VerifyMfaDto,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.verifyMfa(dto.tempToken, dto.code, resolveIp(xff, ip), userAgent);
   }
 
   @Public()
   @Post('forgot-password')
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   @ApiOperation({ summary: 'Request password reset' })
-  forgotPassword(@Body() dto: ForgotPasswordDto) {
-    return this.authService.forgotPassword(dto.email);
+  forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.forgotPassword(dto.email, resolveIp(xff, ip), userAgent);
   }
 
   @Public()
   @Post('reset-password')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Reset password with token' })
-  resetPassword(@Body() dto: ResetPasswordDto) {
-    return this.authService.resetPassword(dto.token, dto.newPassword);
+  resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.resetPassword(
+      dto.token,
+      dto.newPassword,
+      resolveIp(xff, ip),
+      userAgent,
+    );
   }
 
   @Post('change-password')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Change password (authenticated)' })
-  changePassword(@Body() dto: ChangePasswordDto, @CurrentUser('sub') userId: string) {
-    return this.authService.changePassword(userId, dto.currentPassword, dto.newPassword);
+  changePassword(
+    @Body() dto: ChangePasswordDto,
+    @CurrentUser('sub') userId: string,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.changePassword(
+      userId,
+      dto.currentPassword,
+      dto.newPassword,
+      resolveIp(xff, ip),
+      userAgent,
+    );
   }
 
   @Public()
   @Post('set-initial-password')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Set initial password on first login' })
-  setInitialPassword(@Body() dto: SetInitialPasswordDto) {
-    return this.authService.setInitialPassword(dto.tempToken, dto.newPassword);
+  setInitialPassword(
+    @Body() dto: SetInitialPasswordDto,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.setInitialPassword(
+      dto.tempToken,
+      dto.newPassword,
+      resolveIp(xff, ip),
+      userAgent,
+    );
   }
 
   @Public()
@@ -92,15 +154,25 @@ export class AuthController {
   @Post('refresh')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Refresh access token' })
-  refresh(@Body() dto: RefreshTokenDto) {
-    return this.authService.refreshToken(dto.refreshToken);
+  refresh(
+    @Body() dto: RefreshTokenDto,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.refreshToken(dto.refreshToken, resolveIp(xff, ip), userAgent);
   }
 
   @Post('logout')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout and revoke sessions' })
-  logout(@CurrentUser('sub') userId: string) {
-    return this.authService.logout(userId);
+  logout(
+    @CurrentUser('sub') userId: string,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.logout(userId, resolveIp(xff, ip), userAgent);
   }
 
   @Get('profile')
@@ -122,12 +194,18 @@ export class AuthController {
   @Public()
   @Get('entra/callback')
   @ApiOperation({ summary: 'Entra ID SSO callback' })
-  async entraCallback(@Query('code') code: string, @Query('state') state: string) {
+  async entraCallback(
+    @Query('code') code: string,
+    @Query('state') state: string,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
     // Validate CSRF state parameter
     if (!state) {
       throw new UnauthorizedException('Missing OAuth state parameter');
     }
     await this.authService.validateEntraState(state);
-    return this.authService.handleEntraCallback(code);
+    return this.authService.handleEntraCallback(code, resolveIp(xff, ip), userAgent);
   }
 }

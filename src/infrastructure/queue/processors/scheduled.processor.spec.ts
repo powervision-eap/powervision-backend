@@ -138,7 +138,7 @@ describe('ScheduledProcessor', () => {
           action: 'LOGOUT',
           entityType: 'user_session',
           entityId: 'session-1',
-          actorId: 'system',
+          actorId: '00000000-0000-0000-0000-000000000000',
         }),
       );
     });

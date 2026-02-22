@@ -32,7 +32,7 @@ export class MobileAuthService {
     private readonly configService: ConfigService,
   ) {}
 
-  async register(dto: MobileRegisterDto, _ipAddress: string) {
+  async register(dto: MobileRegisterDto, ipAddress?: string, userAgent?: string) {
     // Validate company code
     const account = await this.accountRepository.findOne({
       where: { companyCode: dto.companyCode, isActive: true, deletedAt: IsNull() },
@@ -102,6 +102,8 @@ export class MobileAuthService {
       entityId: employee.id,
       actorId: employee.id,
       newValue: { companyCode: dto.companyCode, employeeNumber: dto.employeeNumber },
+      ipAddress,
+      userAgent,
     });
 
     return {
@@ -111,7 +113,7 @@ export class MobileAuthService {
     };
   }
 
-  async login(dto: MobileLoginDto) {
+  async login(dto: MobileLoginDto, ipAddress?: string, userAgent?: string) {
     // Find account by company code
     const account = await this.accountRepository.findOne({
       where: { companyCode: dto.companyCode, isActive: true, deletedAt: IsNull() },
@@ -146,6 +148,8 @@ export class MobileAuthService {
       entityType: 'employee',
       entityId: employee.id,
       actorId: employee.id,
+      ipAddress,
+      userAgent,
     });
 
     return {
@@ -154,7 +158,7 @@ export class MobileAuthService {
     };
   }
 
-  async verifyOtp(tempToken: string, code: string) {
+  async verifyOtp(tempToken: string, code: string, ipAddress?: string, userAgent?: string) {
     let payload: { sub: string; purpose: string };
     try {
       payload = this.jwtService.verify<{ sub: string; purpose: string }>(tempToken);
@@ -175,10 +179,10 @@ export class MobileAuthService {
       throw new NotFoundException('Employee not found');
     }
 
-    return this.issueTokens(employee);
+    return this.issueTokens(employee, ipAddress, userAgent);
   }
 
-  async refreshToken(refreshToken: string) {
+  async refreshToken(refreshToken: string, ipAddress?: string, userAgent?: string) {
     try {
       const payload = this.jwtService.verify<{ sub: string; type: string }>(refreshToken);
       if (payload.type !== 'mobile_refresh') {
@@ -192,13 +196,19 @@ export class MobileAuthService {
         throw new UnauthorizedException('Employee not found or inactive');
       }
 
-      return this.issueTokens(employee);
+      return this.issueTokens(employee, ipAddress, userAgent);
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
   }
 
-  async acceptConsent(employeeId: string, version: string, consentText: string, ipAddress: string) {
+  async acceptConsent(
+    employeeId: string,
+    version: string,
+    consentText: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
     const consent = this.consentRepository.create({
       employeeId,
       version,
@@ -217,6 +227,8 @@ export class MobileAuthService {
       entityId: saved.id,
       actorId: employeeId,
       newValue: { version },
+      ipAddress,
+      userAgent,
     });
 
     return saved;
@@ -269,7 +281,7 @@ export class MobileAuthService {
     return saved;
   }
 
-  private async issueTokens(employee: Employee) {
+  private async issueTokens(employee: Employee, ipAddress?: string, userAgent?: string) {
     const payload = {
       sub: employee.id,
       type: 'mobile',
@@ -290,6 +302,8 @@ export class MobileAuthService {
       entityType: 'employee',
       entityId: employee.id,
       actorId: employee.id,
+      ipAddress,
+      userAgent,
     });
 
     return {
