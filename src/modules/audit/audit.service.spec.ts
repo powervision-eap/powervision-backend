@@ -530,5 +530,204 @@ describe('AuditService', () => {
         take: 20,
       });
     });
+
+    it('should filter by dateFrom and dateTo using Between', async () => {
+      // Covers the date range branch (line 146: if (dateFrom || dateTo))
+      const query = {
+        page: 1,
+        limit: 20,
+        dateFrom: '2026-01-01',
+        dateTo: '2026-12-31',
+        get skip() {
+          return 0;
+        },
+      } as any;
+      const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
+
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(query, sort);
+
+      const call = mockAuditRepository.findAndCount.mock.calls[0][0];
+      expect(call.where.createdAt).toBeDefined();
+    });
+
+    it('should apply dateFrom only (dateTo defaults to now)', async () => {
+      const query = {
+        page: 1,
+        limit: 20,
+        dateFrom: '2026-01-01',
+        get skip() {
+          return 0;
+        },
+      } as any;
+      const sort = {} as any;
+
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(query, sort);
+
+      const call = mockAuditRepository.findAndCount.mock.calls[0][0];
+      expect(call.where.createdAt).toBeDefined();
+    });
+
+    it('should apply dateTo only — dateFrom defaults to epoch (line 147 false branch)', async () => {
+      // Covers line 147: dateFrom ? new Date(dateFrom) : new Date(0)
+      // When only dateTo is set, dateFrom ternary takes the false branch → new Date(0)
+      const query = {
+        page: 1,
+        limit: 20,
+        dateTo: '2026-12-31',
+        get skip() {
+          return 0;
+        },
+      } as any;
+      const sort = {} as any;
+
+      mockAuditRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(query, sort);
+
+      const call = mockAuditRepository.findAndCount.mock.calls[0][0];
+      expect(call.where.createdAt).toBeDefined();
+    });
+
+    it('should use Unknown User fallback when actorId not in user map — line 174', async () => {
+      // Covers line 174: userMap.get(entity.actorId) || 'Unknown User'
+      // The actor's user record is not returned from the repository (e.g., deleted user)
+      const query = {
+        page: 1,
+        limit: 20,
+        get skip() {
+          return 0;
+        },
+      } as any;
+      const sort = { sortBy: 'createdAt', sortOrder: 'DESC' } as any;
+
+      const mockData = [
+        { id: '1', actorId: 'deleted-user-id', oldValue: null, newValue: null } as AuditLog,
+      ];
+
+      mockAuditRepository.findAndCount.mockResolvedValue([mockData, 1]);
+      // User repository returns empty — no match for 'deleted-user-id'
+      mockUserRepository.find.mockResolvedValue([]);
+
+      const result = await service.findAll(query, sort);
+
+      expect(result.data[0].userName).toBe('Unknown User');
+    });
+  });
+
+  describe('stripSensitive (via log)', () => {
+    it('should handle falsy element inside array — covers line 62 (if !obj return obj)', async () => {
+      // stripSensitive is called recursively on array items.
+      // A null item triggers line 62: if (!obj) return obj
+      const oldValue = [null, { id: '1', name: 'Alice' }] as any;
+      const dto = {
+        action: 'UPDATE' as const,
+        entityType: 'user',
+        entityId: '1',
+        actorId: '456',
+        oldValue,
+      };
+
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
+
+      await service.log(dto);
+
+      const createCall = mockAuditRepository.create.mock.calls[0][0];
+      const parsed = JSON.parse(createCall.oldValue as string) as unknown[];
+      expect(parsed[0]).toBeNull();
+      expect((parsed[1] as Record<string, unknown>).name).toBe('Alice');
+    });
+
+    it('should handle array oldValue — recursively strips each item', async () => {
+      // Covers line 66: return obj.map((item) => this.stripSensitive(item))
+      const oldValue = [
+        { id: '1', password: 'secret', name: 'Alice' },
+        { id: '2', name: 'Bob' },
+      ];
+      const dto = {
+        action: 'UPDATE' as const,
+        entityType: 'user',
+        entityId: '1',
+        actorId: '456',
+        oldValue,
+      };
+
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
+
+      await service.log(dto);
+
+      const createCall = mockAuditRepository.create.mock.calls[0][0];
+      const parsed = JSON.parse(createCall.oldValue as string) as Array<Record<string, unknown>>;
+      expect(Array.isArray(parsed)).toBe(true);
+      expect(parsed[0].password).toBe('[REDACTED]');
+      expect(parsed[0].name).toBe('Alice');
+      expect(parsed[1].name).toBe('Bob');
+    });
+
+    it('should recursively strip nested objects — covers nested object branch', async () => {
+      // Covers line 83: cleaned[key] = this.stripSensitive(value) for nested objects
+      const oldValue = {
+        id: '1',
+        profile: { email: 'a@b.com', refreshToken: 'should-be-redacted' },
+      };
+      const dto = {
+        action: 'UPDATE' as const,
+        entityType: 'user',
+        entityId: '1',
+        actorId: '456',
+        oldValue,
+      };
+
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockResolvedValue(auditLog);
+
+      await service.log(dto);
+
+      const createCall = mockAuditRepository.create.mock.calls[0][0];
+      const parsed = JSON.parse(createCall.oldValue as string) as Record<string, unknown>;
+      expect((parsed.profile as Record<string, unknown>).refreshToken).toBe('[REDACTED]');
+      expect((parsed.profile as Record<string, unknown>).email).toBe('a@b.com');
+    });
+
+    it('should not throw when save fails — catch block logs error silently', async () => {
+      // Covers line 116: this.logger.error(...) in the catch block
+      const dto = {
+        action: 'CREATE' as const,
+        entityType: 'user',
+        entityId: '123',
+        actorId: '456',
+      };
+
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockRejectedValue(new Error('DB connection lost'));
+
+      // Must not throw — audit failures are non-blocking
+      await expect(service.log(dto)).resolves.not.toThrow();
+    });
+
+    it('should not throw when save fails with non-Error value', async () => {
+      // Covers the `String(error)` branch in the catch block
+      const dto = {
+        action: 'DELETE' as const,
+        entityType: 'user',
+        entityId: '123',
+        actorId: '456',
+      };
+
+      const auditLog = { ...dto, id: '789', createdAt: new Date() };
+      mockAuditRepository.create.mockReturnValue(auditLog);
+      mockAuditRepository.save.mockRejectedValue('string-error');
+
+      await expect(service.log(dto)).resolves.not.toThrow();
+    });
   });
 });

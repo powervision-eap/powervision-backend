@@ -357,6 +357,199 @@ describe('AzureSignalRService', () => {
   });
 
   // ==============================
+  // addUserToGroup / removeUserFromGroup ERROR PATHS — PRODUCTION
+  // ==============================
+
+  describe('addUserToGroup - production error paths', () => {
+    beforeEach(async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, unknown> = {
+          'app.nodeEnv': 'production',
+          'azure.signalR.endpoint': 'https://test.service.signalr.net',
+        };
+        return config[key];
+      });
+
+      const module = await Test.createTestingModule({
+        providers: [AzureSignalRService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      service = module.get<AzureSignalRService>(AzureSignalRService);
+    });
+
+    it('should log error when addUserToGroup receives HTTP error response — line 186', async () => {
+      // Covers line 186: this.logger.error(`SignalR addUserToGroup failed: ${response.status}`)
+      (fetch as jest.Mock).mockResolvedValue({ ok: false, status: 404 });
+      const errorSpy = jest.spyOn((service as any).logger, 'error');
+
+      await service.addUserToGroup('user-1', 'group-1');
+
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('addUserToGroup failed: 404'));
+    });
+
+    it('should log error when addUserToGroup throws network error — line 189', async () => {
+      // Covers line 189: this.logger.error(`SignalR addUserToGroup error: ${...message}`)
+      (fetch as jest.Mock).mockRejectedValue(new Error('Network timeout'));
+      const errorSpy = jest.spyOn((service as any).logger, 'error');
+
+      await service.addUserToGroup('user-1', 'group-1');
+
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('addUserToGroup error'));
+    });
+  });
+
+  describe('removeUserFromGroup - production error paths', () => {
+    beforeEach(async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, unknown> = {
+          'app.nodeEnv': 'production',
+          'azure.signalR.endpoint': 'https://test.service.signalr.net',
+        };
+        return config[key];
+      });
+
+      const module = await Test.createTestingModule({
+        providers: [AzureSignalRService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      service = module.get<AzureSignalRService>(AzureSignalRService);
+    });
+
+    it('should log error when removeUserFromGroup receives HTTP error response — line 289', async () => {
+      // Covers line 289: this.logger.error(`SignalR removeUserFromGroup failed: ${response.status}`)
+      (fetch as jest.Mock).mockResolvedValue({ ok: false, status: 500 });
+      const errorSpy = jest.spyOn((service as any).logger, 'error');
+
+      await service.removeUserFromGroup('user-1', 'group-1');
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('removeUserFromGroup failed: 500'),
+      );
+    });
+
+    it('should log error when removeUserFromGroup throws network error — line 292', async () => {
+      // Covers line 292: this.logger.error(`SignalR removeUserFromGroup error: ${...message}`)
+      (fetch as jest.Mock).mockRejectedValue(new Error('Connection refused'));
+      const errorSpy = jest.spyOn((service as any).logger, 'error');
+
+      await service.removeUserFromGroup('user-1', 'group-1');
+
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('removeUserFromGroup error'));
+    });
+  });
+
+  // ==============================
+  // generateClientAccessUri — PRODUCTION
+  // ==============================
+
+  describe('generateClientAccessUri - production mode', () => {
+    beforeEach(async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, unknown> = {
+          'app.nodeEnv': 'production',
+          'azure.signalR.endpoint': 'https://test.service.signalr.net',
+        };
+        return config[key];
+      });
+
+      const module = await Test.createTestingModule({
+        providers: [AzureSignalRService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      service = module.get<AzureSignalRService>(AzureSignalRService);
+    });
+
+    it('should return url and accessToken on success — lines 222-255', async () => {
+      // Covers the full production generateClientAccessUri path
+      const tokenResponse = { token: 'client-token-xyz', url: 'https://hub.signalr.net/client' };
+      (fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue(tokenResponse),
+      });
+
+      const result = await service.generateClientAccessUri('chat', 'user-123');
+
+      expect(result).toEqual({ url: tokenResponse.url, accessToken: tokenResponse.token });
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining(':generateToken'),
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+
+    it('should fall back to constructed client URL when response has no url field', async () => {
+      // Covers line 249: clientUrl = data.url || `${this.endpoint}/client/?hub=${hubName}`
+      (fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue({ token: 'tok' }), // no url field
+      });
+
+      const result = await service.generateClientAccessUri('chat', 'user-123');
+
+      expect(result?.url).toContain('/client/?hub=chat');
+      expect(result?.accessToken).toBe('tok');
+    });
+
+    it('should return empty string accessToken when response has no token field — line 250', async () => {
+      // Covers line 250: clientToken = data.token || ''  (false branch: no token)
+      (fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue({ url: 'https://hub.signalr.net/client' }), // no token
+      });
+
+      const result = await service.generateClientAccessUri('chat', 'user-123');
+
+      expect(result?.url).toBe('https://hub.signalr.net/client');
+      expect(result?.accessToken).toBe('');
+    });
+
+    it('should log error and return null when response is not ok — lines 241-245', async () => {
+      // Covers line 242-245: logger.error + return null on HTTP error
+      (fetch as jest.Mock).mockResolvedValue({ ok: false, status: 403, statusText: 'Forbidden' });
+      const errorSpy = jest.spyOn((service as any).logger, 'error');
+
+      const result = await service.generateClientAccessUri('chat', 'user-123');
+
+      expect(result).toBeNull();
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('generateClientAccessUri failed: 403'),
+      );
+    });
+
+    it('should log error and return null on network failure — lines 256-258', async () => {
+      // Covers line 257-258: catch block logger.error + return null
+      (fetch as jest.Mock).mockRejectedValue(new Error('ECONNREFUSED'));
+      const errorSpy = jest.spyOn((service as any).logger, 'error');
+
+      const result = await service.generateClientAccessUri('chat', 'user-123');
+
+      expect(result).toBeNull();
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('generateClientAccessUri error'),
+      );
+    });
+
+    it('should include optional claims in request body when provided', async () => {
+      // Covers line 227: if (claims) body.claims = claims
+      // Signature: generateClientAccessUri(hubName, userId, claims?: string[], expiresAfterMinutes?)
+      (fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue({ token: 'tok', url: 'https://hub.signalr.net' }),
+      });
+
+      await service.generateClientAccessUri('chat', 'user-123', ['role:admin']);
+
+      const fetchBody = JSON.parse((fetch as jest.Mock).mock.calls[0][1].body as string) as {
+        claims: unknown;
+      };
+      expect(fetchBody.claims).toEqual(['role:admin']);
+    });
+  });
+
+  // ==============================
   // MANAGED IDENTITY TOKEN FAILURE
   // ==============================
 

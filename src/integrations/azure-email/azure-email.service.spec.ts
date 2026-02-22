@@ -7,6 +7,9 @@ import { EmailTemplatesService } from '@/modules/email-templates/email-templates
 import { NotFoundException } from '@nestjs/common';
 
 jest.mock('@azure/communication-email');
+jest.mock('@azure/identity', () => ({
+  DefaultAzureCredential: jest.fn().mockImplementation(() => ({ getToken: jest.fn() })),
+}));
 
 describe('AzureEmailService', () => {
   let service: AzureEmailService;
@@ -87,6 +90,35 @@ describe('AzureEmailService', () => {
 
       expect(EmailClient).toHaveBeenCalledWith(
         'endpoint=https://test.communication.azure.com/;accesskey=key',
+      );
+    });
+
+    it('should initialize with Managed Identity when endpoint is set (preferred path)', async () => {
+      // Covers lines 54-56: new EmailClient(endpoint, new DefaultAzureCredential())
+      // Endpoint takes priority over connection string (Azure MCP best practice)
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'production',
+          'azure.communication.endpoint': 'https://test.communication.azure.com/',
+          'azure.emailSender': 'DoNotReply@powervision.com',
+        };
+        return config[key];
+      });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          AzureEmailService,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: EmailTemplatesService, useValue: mockEmailTemplatesService },
+        ],
+      }).compile();
+
+      module.get<AzureEmailService>(AzureEmailService);
+
+      // EmailClient called with endpoint + DefaultAzureCredential (2 args)
+      expect(EmailClient).toHaveBeenCalledWith(
+        'https://test.communication.azure.com/',
+        expect.any(Object), // DefaultAzureCredential instance
       );
     });
 

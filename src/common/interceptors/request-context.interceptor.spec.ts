@@ -138,4 +138,39 @@ describe('RequestContextInterceptor', () => {
 
     expect(mockCls.set).toHaveBeenCalledWith('ipAddress', '8.8.8.8');
   });
+
+  it('should handle x-forwarded-for as an array — picks first entry', () => {
+    // Covers line 28: Array.isArray(xffHeader) === true branch
+    // NestJS can pass multi-value headers as string[]
+    const request = {
+      headers: { 'x-forwarded-for': ['11.22.33.44', '10.0.0.1'] as string[] },
+      ip: '10.0.0.5',
+    };
+    const ctx = {
+      getType: () => 'http',
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as unknown as ExecutionContext;
+    const next = buildNextHandler();
+
+    interceptor.intercept(ctx, next);
+
+    expect(mockCls.set).toHaveBeenCalledWith('ipAddress', '11.22.33.44');
+  });
+
+  it('should handle user-agent as an array — picks first entry', () => {
+    // Covers line 32: Array.isArray(uaHeader) === true branch
+    const request = {
+      headers: { 'user-agent': ['ArrayAgent/1.0', 'ArrayAgent/2.0'] as string[] },
+      ip: '10.0.0.1',
+    };
+    const ctx = {
+      getType: () => 'http',
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as unknown as ExecutionContext;
+    const next = buildNextHandler();
+
+    interceptor.intercept(ctx, next);
+
+    expect(mockCls.set).toHaveBeenCalledWith('userAgent', 'ArrayAgent/1.0');
+  });
 });
