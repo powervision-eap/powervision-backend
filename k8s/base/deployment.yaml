@@ -21,6 +21,7 @@ spec:
       labels:
         app: powervision
         component: backend
+        azure.workload.identity/use: "true"
       annotations:
         # NOTE: /metrics endpoint requires prom-client or @willsoto/nestjs-prometheus to be installed
         prometheus.io/scrape: "true"

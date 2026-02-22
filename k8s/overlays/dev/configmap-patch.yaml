@@ -10,11 +10,10 @@ data:
   # Allow local dev + AKS load-balancer IP + Azure cloudapp domain
   ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000,http://powervision-dev.southeastasia.cloudapp.azure.com,https://powervision-dev.southeastasia.cloudapp.azure.com"
 
-  # ── Azure Key Vault ───────────────────────────────────────────────────────────
-  # Bicep output: keyVaultUri  (from: az deployment group show ... --query properties.outputs.keyVaultUri.value)
-  AZURE_KEYVAULT_URL: "https://powervision-dev-kv.vault.azure.net/"
-
   # ── Azure Blob Storage (Managed Identity) ────────────────────────────────────
+  # Note: AZURE_KEYVAULT_URL is set as a direct env var in deployment-patch.yaml
+  # (not here) so it takes precedence over envFrom and is never accidentally
+  # overwritten by a ConfigMap update.
   # Bicep output: storageEndpoint
   AZURE_STORAGE_ACCOUNT_URL: "https://powervisiondevsa.blob.core.windows.net"
 

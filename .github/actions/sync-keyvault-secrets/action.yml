@@ -26,4 +26,5 @@ runs:
           --from-literal=REDIS_PASSWORD=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name REDIS-PASSWORD --query value -o tsv) \
           --from-literal=AZURE_COMMUNICATION_CONNECTION_STRING=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name AZURE-COMMUNICATION-CONNECTION-STRING --query value -o tsv 2>/dev/null || echo "") \
           --from-literal=AZURE_EMAIL_SENDER=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name AZURE-EMAIL-SENDER --query value -o tsv 2>/dev/null || echo "") \
+          --from-literal=AZURE_NOTIFICATION_HUB_CONNECTION_STRING=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name NOTIFICATION-HUB-CONNECTION-STRING --query value -o tsv 2>/dev/null || echo "") \
           --dry-run=client -o yaml | kubectl apply -f -
