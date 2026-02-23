@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsUUID, IsOptional, IsEnum } from 'class-validator';
+import { IsNotEmpty, IsString, IsUUID, IsOptional, IsEnum, ValidateIf } from 'class-validator';
 import { AUDIT_ACTION, type AuditAction } from '@/database/entities';
 
 /**
@@ -14,9 +14,9 @@ export class CreateAuditLogDto {
   @IsNotEmpty()
   entityType: string;
 
+  @ValidateIf((o: CreateAuditLogDto) => o.entityId !== null && o.entityId !== undefined)
   @IsUUID()
-  @IsNotEmpty()
-  entityId: string;
+  entityId?: string | null;
 
   @IsUUID()
   @IsNotEmpty()

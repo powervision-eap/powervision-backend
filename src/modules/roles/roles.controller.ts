@@ -25,15 +25,15 @@ export class RolesController {
   }
 
   @Post()
-  @Roles('super_admin', 'admin')
-  @ApiOperation({ summary: 'Create role' })
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Create role (super_admin only)' })
   create(@Body() dto: CreateRoleDto, @CurrentUser('sub') actorId: string) {
     return this.rolesService.create(dto, actorId);
   }
 
   @Patch(':id')
-  @Roles('super_admin', 'admin')
-  @ApiOperation({ summary: 'Update role' })
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Update role (super_admin only)' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateRoleDto,
@@ -57,8 +57,8 @@ export class RolesController {
   }
 
   @Post(':id/permissions')
-  @Roles('super_admin', 'admin')
-  @ApiOperation({ summary: 'Set role permissions (replaces all)' })
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Set role permissions (super_admin only)' })
   setPermissions(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SetPermissionsDto,

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan } from 'typeorm';
+import { Repository, MoreThan, DataSource } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import * as bcrypt from 'bcrypt';
@@ -35,6 +35,7 @@ export class AuthService {
     private readonly azureEmailService: AzureEmailService,
     private readonly entraIdStrategy: EntraIdStrategy,
     private readonly configService: ConfigService,
+    private readonly dataSource: DataSource,
     @InjectRepository(PasswordResetToken)
     private readonly resetTokenRepository: Repository<PasswordResetToken>,
     @InjectRepository(UserSession)
@@ -421,6 +422,11 @@ export class AuthService {
         throw new UnauthorizedException('Invalid refresh token');
       }
 
+      // Req 9.7 — Single-session enforcement applies across all tabs.
+      // When the active tab refreshes its token, the old session is revoked and a new one is
+      // issued. Other open tabs will be forcibly logged out the next time they attempt to
+      // refresh their access token (typically within 15 min when it expires), because their
+      // refresh token is now stale.
       return this.issueTokens(user, ipAddress, userAgent);
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
@@ -530,19 +536,29 @@ export class AuthService {
 
     // NC1: Hash refresh token with SHA-256 before DB storage
     const refreshTokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-    await this.usersService.updateRefreshToken(user.id, refreshTokenHash);
 
     // Create a session record so the SessionActivityGuard can track inactivity
     const refreshExpiry = this.configService.get<string>('app.jwtRefreshExpiry') || '7d';
     const expiresMs = this.parseExpiry(refreshExpiry);
-    await this.sessionRepository.save(
-      this.sessionRepository.create({
-        userId: user.id,
-        refreshTokenHash,
-        lastActivityAt: new Date(),
-        expiresAt: new Date(Date.now() + expiresMs),
-      }),
-    );
+
+    // Req 9.7: Single session enforcement — revoke all existing active sessions for this user,
+    // then create the new one atomically so a partial failure never leaves the user locked out.
+    // updateRefreshToken is also inside this transaction to guarantee atomicity: if the session
+    // save fails and rolls back, the users.refresh_token column is also rolled back, preventing
+    // a state where the hash is stored in the user row but no matching active session exists
+    // (which would leave the user effectively locked out with an unresolvable token mismatch).
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(User, { id: user.id }, { refreshToken: refreshTokenHash });
+      await manager.update(UserSession, { userId: user.id, isRevoked: false }, { isRevoked: true });
+      await manager.save(
+        manager.create(UserSession, {
+          userId: user.id,
+          refreshTokenHash,
+          lastActivityAt: new Date(),
+          expiresAt: new Date(Date.now() + expiresMs),
+        }),
+      );
+    });
 
     await this.auditService.log({
       action: 'LOGIN',

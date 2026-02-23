@@ -72,10 +72,14 @@ export class AuditService {
     const cleaned: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
       const lowerKey = key.toLowerCase();
-      // Check if key contains any sensitive field name using pre-computed set
-      const isSensitive = Array.from(AuditService.SENSITIVE_FIELDS_LOWER).some((field) =>
-        lowerKey.includes(field),
-      );
+      // Iterate the Set directly — avoids Array.from() allocation on every key
+      let isSensitive = false;
+      for (const field of AuditService.SENSITIVE_FIELDS_LOWER) {
+        if (lowerKey.includes(field)) {
+          isSensitive = true;
+          break;
+        }
+      }
 
       if (isSensitive) {
         cleaned[key] = '[REDACTED]';

@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { DataSource } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { AuthService } from './auth.service';
@@ -17,7 +18,7 @@ import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
-import { PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
+import { User, PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
 import {
   createMockRepository,
   createMockAuditService,
@@ -39,6 +40,8 @@ describe('AuthService', () => {
   let sessionRepo: ReturnType<typeof createMockRepository>;
   let passwordHistoryRepo: ReturnType<typeof createMockRepository>;
   let cacheManager: any;
+  let mockTransactionManager: { update: jest.Mock; save: jest.Mock; create: jest.Mock };
+  let dataSource: { transaction: jest.Mock };
 
   const testUser = createUser({
     id: 'user-1',
@@ -62,6 +65,16 @@ describe('AuthService', () => {
       get: jest.fn(),
       set: jest.fn(),
       del: jest.fn(),
+    };
+
+    mockTransactionManager = {
+      update: jest.fn().mockResolvedValue(undefined),
+      save: jest.fn().mockResolvedValue({}),
+      create: jest.fn((_, data) => data),
+    };
+
+    dataSource = {
+      transaction: jest.fn((cb) => cb(mockTransactionManager)),
     };
 
     usersService = {
@@ -111,6 +124,7 @@ describe('AuthService', () => {
             }),
           },
         },
+        { provide: DataSource, useValue: dataSource },
         { provide: getRepositoryToken(PasswordResetToken), useValue: resetTokenRepo },
         { provide: getRepositoryToken(UserSession), useValue: sessionRepo },
         { provide: getRepositoryToken(PasswordHistory), useValue: passwordHistoryRepo },
@@ -951,7 +965,6 @@ describe('AuthService', () => {
     it('should store SHA-256 hash of refresh token, not the raw token', async () => {
       (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
       (usersService.create as jest.Mock).mockResolvedValue(testUser);
-      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
       await service.register(
         {
@@ -965,10 +978,12 @@ describe('AuthService', () => {
       );
 
       // The mock jwtService.sign returns 'mock-jwt-token'
+      // NC1: refreshToken hash must be written inside the transaction via manager.update(User, ...)
       const expectedHash = crypto.createHash('sha256').update('mock-jwt-token').digest('hex');
-      expect(usersService.updateRefreshToken).toHaveBeenCalledWith(
-        expect.any(String),
-        expectedHash,
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(
+        User,
+        { id: testUser.id },
+        { refreshToken: expectedHash },
       );
     });
   });
@@ -1005,7 +1020,6 @@ describe('AuthService', () => {
     it('should default to 7d when jwtRefreshExpiry config is not set', async () => {
       (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
       (usersService.create as jest.Mock).mockResolvedValue(testUser);
-      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
       // Override configService.get to return undefined for jwtRefreshExpiry
       const cfgService = (service as any).configService as { get: jest.Mock };
@@ -1026,7 +1040,9 @@ describe('AuthService', () => {
         mockUserAgent,
       );
 
-      expect(sessionRepo.create).toHaveBeenCalledWith(
+      // Session creation happens inside the DataSource transaction via the manager
+      expect(mockTransactionManager.create).toHaveBeenCalledWith(
+        UserSession,
         expect.objectContaining({
           expiresAt: expect.any(Date) as Date,
         }),
@@ -1040,7 +1056,6 @@ describe('AuthService', () => {
     it('should create a UserSession record when issuing tokens', async () => {
       (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
       (usersService.create as jest.Mock).mockResolvedValue(testUser);
-      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
 
       await service.register(
         {
@@ -1053,7 +1068,9 @@ describe('AuthService', () => {
         mockUserAgent,
       );
 
-      expect(sessionRepo.create).toHaveBeenCalledWith(
+      // Session creation happens inside the DataSource transaction via the manager
+      expect(mockTransactionManager.create).toHaveBeenCalledWith(
+        UserSession,
         expect.objectContaining({
           userId: testUser.id,
           refreshTokenHash: expect.any(String) as string,
@@ -1061,7 +1078,7 @@ describe('AuthService', () => {
           expiresAt: expect.any(Date) as Date,
         }),
       );
-      expect(sessionRepo.save).toHaveBeenCalled();
+      expect(mockTransactionManager.save).toHaveBeenCalled();
       expect(auditService.log).toHaveBeenCalledWith(
         expect.objectContaining({
           action: 'LOGIN',

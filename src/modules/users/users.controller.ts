@@ -12,8 +12,8 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
-  @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Create user (admin only)' })
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Create user (super_admin only)' })
   create(@Body() dto: CreateUserDto, @CurrentUser('sub') actorId: string) {
     return this.usersService.create(dto, actorId);
   }
@@ -33,8 +33,8 @@ export class UsersController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Update user (admin only)' })
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Update user (super_admin only)' })
   update(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: UpdateUserDto,
@@ -44,16 +44,16 @@ export class UsersController {
   }
 
   @Post(':id/unlock')
-  @Roles('super_admin', 'admin')
-  @ApiOperation({ summary: 'Unlock a locked user account' })
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Unlock a locked user account (super_admin only)' })
   @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
   unlock(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.usersService.unlock(id, actorId);
   }
 
   @Delete(':id')
-  @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Delete user (admin only)' })
+  @Roles('super_admin')
+  @ApiOperation({ summary: 'Delete user (super_admin only)' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.usersService.softDelete(id, actorId);
   }

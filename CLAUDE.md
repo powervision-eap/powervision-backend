@@ -18,6 +18,7 @@ npm run migration:run           # Run pending migrations
 
 ## Critical Rules
 
+- **NEVER commit agent work artifacts** — audit reports, review summaries, verify scripts, change logs, or any file generated as an agent session side-effect. Delete them before committing. If documentation is worth keeping, write it to `docs/sessions/YYYY-MM-DD-description.md` or use a detailed git commit message. See `.claude/rules/agent-artifacts.md` for full guidance.
 - **NEVER push directly to `main`** — main is updated via PR from `staging` only
 - **NEVER hard delete** — all entities use soft delete via `BaseEntity.deletedAt`
 - **NEVER skip audit logging** — all mutations MUST call `auditService.log()`
