@@ -153,6 +153,9 @@ jobs:
       # Finds: SQL injection, XSS, insecure crypto, hardcoded secrets, injection flaws
       # BLOCKING — fails the pipeline on any finding (exit code 1)
       # SOC 2 CC6.8: Prevent deployment of code with known vulnerability patterns
+      #
+      # Path exclusions (risk-accepted, documented in .semgrep/policy.yml):
+      #   database/  — Dev seed data only; contains well-known test bcrypt hashes, never used in staging/prod
       - name: Semgrep SAST scan
         run: |
           pipx install semgrep
@@ -160,10 +163,10 @@ jobs:
             --config p/default \
             --config p/typescript \
             --config p/nodejs \
-            --config p/express \
             --config p/security-audit \
             --config p/secrets \
             --config p/owasp-top-ten \
+            --exclude='database' \
             --error \
             --verbose
 

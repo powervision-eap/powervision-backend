@@ -40,31 +40,37 @@ jobs:
 
       - name: Determine action
         id: action
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ACTION: ${{ inputs.action }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "action=${{ inputs.action }}" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event.schedule }}" = "0 23 * * 0-4" ]; then
-            echo "action=start" >> $GITHUB_OUTPUT
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "action=$INPUT_ACTION" >> "$GITHUB_OUTPUT"
+          elif [ "$SCHEDULE" = "0 23 * * 0-4" ]; then
+            echo "action=start" >> "$GITHUB_OUTPUT"
           else
-            echo "action=stop" >> $GITHUB_OUTPUT
+            echo "action=stop" >> "$GITHUB_OUTPUT"
           fi
 
       - name: ${{ steps.action.outputs.action == 'start' && 'Start' || 'Stop' }} PostgreSQL
+        env:
+          ACTION: ${{ steps.action.outputs.action }}
         run: |
-          ACTION="${{ steps.action.outputs.action }}"
           echo "Running: az postgres flexible-server ${ACTION}"
-          az postgres flexible-server ${ACTION} \
-            --resource-group ${{ env.RESOURCE_GROUP }} \
-            --name ${{ env.POSTGRES_NAME }} \
+          az postgres flexible-server "${ACTION}" \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$POSTGRES_NAME" \
             --no-wait
           echo "PostgreSQL ${ACTION} initiated"
 
       - name: ${{ steps.action.outputs.action == 'start' && 'Start' || 'Stop' }} AKS
+        env:
+          ACTION: ${{ steps.action.outputs.action }}
         run: |
-          ACTION="${{ steps.action.outputs.action }}"
           echo "Running: az aks ${ACTION}"
-          az aks ${ACTION} \
-            --resource-group ${{ env.RESOURCE_GROUP }} \
-            --name ${{ env.AKS_NAME }} \
+          az aks "${ACTION}" \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$AKS_NAME" \
             --no-wait
-          echo "AKS ${ACTION} initiated (takes ~3–5 min to complete)"
+          echo "AKS ${ACTION} initiated (takes ~3-5 min to complete)"

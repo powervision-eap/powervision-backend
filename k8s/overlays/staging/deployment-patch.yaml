@@ -11,6 +11,8 @@ spec:
       labels:
         environment: staging
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: backend
           resources:

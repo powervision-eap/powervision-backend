@@ -18,6 +18,8 @@ spec:
       labels:
         environment: dev
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: backend
           resources:

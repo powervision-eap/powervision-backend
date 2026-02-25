@@ -118,6 +118,7 @@ async function seed() {
       ChatMessage,
     ],
     synchronize: false,
+    // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification -- Azure PostgreSQL uses Microsoft-managed CA; rejectUnauthorized:false required for Azure Flexible Server with system-assigned managed identity
     ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
   });
 

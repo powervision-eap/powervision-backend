@@ -9,6 +9,8 @@ spec:
     type: Recreate
   template:
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: redis
           resources:
