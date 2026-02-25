@@ -15,6 +15,7 @@ permissions:
   id-token: write
   contents: read
   actions: read
+  security-events: write  # Required for CodeQL to upload SARIF results to Security tab
 
 env:
   NODE_VERSION: "24"
@@ -148,6 +149,16 @@ jobs:
 
       - run: npm ci
 
+      # CodeQL SAST — Static analysis of TypeScript/JavaScript source code
+      # Finds: SQL injection, XSS, insecure crypto, hardcoded secrets, etc.
+      # Results: GitHub Security tab → Code scanning (informational, non-blocking)
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended  # Security + extra quality rules
+        continue-on-error: true  # Don't block deploys on CodeQL findings
+
       # npm audit for known vulnerabilities in production dependencies
       # Level: critical (not high) — known high-severity false positives with no upstream fix:
       #   - minimatch ReDoS (GHSA-3ppc-4f35-3m26) via exceljs→archiver chain (archiver@5.x, pinned by exceljs@4.4.0 latest)
@@ -156,6 +167,18 @@ jobs:
       #   Trivy image scan (below) covers OS + library CVEs at the container level.
       - name: Dependency audit
         run: npm audit --audit-level=critical --omit=dev
+
+      # CodeQL autobuild — Automatically builds TypeScript project for analysis
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/autobuild@v3
+        continue-on-error: true
+
+      # Upload results to GitHub Security tab
+      - name: Upload CodeQL Results
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"
+        continue-on-error: true
 
   build:
     name: Build
