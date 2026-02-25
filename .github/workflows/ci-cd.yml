@@ -15,7 +15,6 @@ permissions:
   id-token: write
   contents: read
   actions: read
-  security-events: write  # Required for Semgrep SARIF upload to Security tab
 
 env:
   NODE_VERSION: "24"
@@ -150,30 +149,24 @@ jobs:
       - run: npm ci
 
       # Semgrep SAST — Static analysis of TypeScript/JavaScript/NestJS source code
-      # Free for private repos (no GitHub Advanced Security required)
+      # Free & open-source (no GitHub Advanced Security required)
       # Finds: SQL injection, XSS, insecure crypto, hardcoded secrets, injection flaws
-      # Rules: semgrep default + typescript + nodejs + express + security-audit + secrets
-      # Results: SARIF uploaded to GitHub Security tab → Code scanning (BLOCKING)
+      # BLOCKING — fails the pipeline on any finding (exit code 1)
+      # SOC 2 CC6.8: Prevent deployment of code with known vulnerability patterns
       - name: Semgrep SAST scan
-        uses: returntocorp/semgrep-action@v1
-        with:
-          config: >-
-            p/default
-            p/typescript
-            p/nodejs
-            p/express
-            p/security-audit
-            p/secrets
-            p/owasp-top-ten
-          generateSarif: "1"
-
-      # Upload Semgrep results to GitHub Security tab
-      - name: Upload Semgrep SARIF
-        if: always()
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: semgrep.sarif
-          category: semgrep
+        run: |
+          pip install semgrep --quiet
+          semgrep scan \
+            --config p/default \
+            --config p/typescript \
+            --config p/nodejs \
+            --config p/express \
+            --config p/security-audit \
+            --config p/secrets \
+            --config p/owasp-top-ten \
+            --error \
+            --strict \
+            --verbose
 
       # npm audit for known vulnerabilities in production dependencies
       # Level: critical (not high) — known high-severity false positives with no upstream fix:
