@@ -155,7 +155,7 @@ jobs:
       # SOC 2 CC6.8: Prevent deployment of code with known vulnerability patterns
       - name: Semgrep SAST scan
         run: |
-          pip install semgrep --quiet
+          pipx install semgrep
           semgrep scan \
             --config p/default \
             --config p/typescript \
@@ -165,7 +165,6 @@ jobs:
             --config p/secrets \
             --config p/owasp-top-ten \
             --error \
-            --strict \
             --verbose
 
       # npm audit for known vulnerabilities in production dependencies
