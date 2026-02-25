@@ -15,7 +15,7 @@ permissions:
   id-token: write
   contents: read
   actions: read
-  security-events: write  # Required for CodeQL to upload SARIF results to Security tab
+  security-events: write  # Required for Semgrep SARIF upload to Security tab
 
 env:
   NODE_VERSION: "24"
@@ -149,14 +149,31 @@ jobs:
 
       - run: npm ci
 
-      # CodeQL SAST — Static analysis of TypeScript/JavaScript source code
-      # Finds: SQL injection, XSS, insecure crypto, hardcoded secrets, etc.
-      # Results: GitHub Security tab → Code scanning (BLOCKING — fails pipeline on findings)
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+      # Semgrep SAST — Static analysis of TypeScript/JavaScript/NestJS source code
+      # Free for private repos (no GitHub Advanced Security required)
+      # Finds: SQL injection, XSS, insecure crypto, hardcoded secrets, injection flaws
+      # Rules: semgrep default + typescript + nodejs + express + security-audit + secrets
+      # Results: SARIF uploaded to GitHub Security tab → Code scanning (BLOCKING)
+      - name: Semgrep SAST scan
+        uses: returntocorp/semgrep-action@v1
         with:
-          languages: javascript-typescript
-          queries: security-extended  # Security + extra quality rules
+          config: >-
+            p/default
+            p/typescript
+            p/nodejs
+            p/express
+            p/security-audit
+            p/secrets
+            p/owasp-top-ten
+          generateSarif: "1"
+
+      # Upload Semgrep results to GitHub Security tab
+      - name: Upload Semgrep SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
 
       # npm audit for known vulnerabilities in production dependencies
       # Level: critical (not high) — known high-severity false positives with no upstream fix:
@@ -166,16 +183,6 @@ jobs:
       #   Trivy image scan (below) covers OS + library CVEs at the container level.
       - name: Dependency audit
         run: npm audit --audit-level=critical --omit=dev
-
-      # CodeQL autobuild — Automatically builds TypeScript project for analysis
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/autobuild@v3
-
-      # Upload results to GitHub Security tab
-      - name: Upload CodeQL Results
-        uses: github/codeql-action/analyze@v3
-        with:
-          category: "/language:javascript-typescript"
 
   build:
     name: Build
