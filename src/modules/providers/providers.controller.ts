@@ -8,32 +8,49 @@ import {
   Param,
   Query,
   ParseIntPipe,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ProvidersService } from './providers.service';
 import { CreateProviderDto, UpdateProviderDto } from './dto';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
+import { PermissionGuard } from '@/common/guards/permission.guard';
 import { PaginatedResponseDto } from '@/common/dto';
 import { Provider } from '@/database/entities';
 
 @ApiTags('Providers')
 @ApiBearerAuth()
 @Controller('providers')
+@UseGuards(PermissionGuard)
 export class ProvidersController {
   constructor(private readonly providersService: ProvidersService) {}
 
   @Post()
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+  )
+  @RequirePermission('provider_portal', 'create')
   @ApiOperation({ summary: 'Create new provider' })
   async create(@Body() dto: CreateProviderDto, @CurrentUser('sub') actorId: string) {
     return this.providersService.create(dto, actorId);
   }
 
   @Get()
-  @Roles('admin', 'manager', 'consultant')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get all providers (paginated)' })
   @ApiPaginated(Provider)
   async findAll(
@@ -44,7 +61,13 @@ export class ProvidersController {
   }
 
   @Get('active')
-  @Roles('admin', 'manager', 'consultant')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
   @ApiOperation({ summary: 'Get active providers (paginated)' })
   @ApiPaginated(Provider)
   async findActive(
@@ -55,21 +78,39 @@ export class ProvidersController {
   }
 
   @Get('user/:userId')
-  @Roles('admin', 'manager', 'consultant')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
   @ApiOperation({ summary: 'Get provider by user ID' })
   async findByUser(@Param('userId', ParseUuidPipe) userId: string) {
     return this.providersService.findByUserId(userId);
   }
 
   @Get(':id')
-  @Roles('admin', 'manager', 'consultant')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
   @ApiOperation({ summary: 'Get provider by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
     return this.providersService.findById(id);
   }
 
   @Patch(':id')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+  )
+  @RequirePermission('provider_portal', 'update')
   @ApiOperation({ summary: 'Update provider' })
   async update(
     @Param('id', ParseUuidPipe) id: string,
@@ -80,7 +121,8 @@ export class ProvidersController {
   }
 
   @Delete(':id')
-  @Roles('admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @RequirePermission('provider_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete provider' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.providersService.softDelete(id, actorId);

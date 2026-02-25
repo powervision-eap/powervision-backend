@@ -21,18 +21,24 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<{ user?: { role: string } }>();
+    const request = context
+      .switchToHttp()
+      .getRequest<{ user?: { role: string; adminAccess?: boolean } }>();
     const { user } = request;
 
     if (!user) {
       return false;
     }
 
-    // super_admin always has access
-    if (user.role === 'super_admin') {
+    // Case-insensitive comparison for backward compatibility during migration
+    const userRole = user.role?.toLowerCase().trim();
+    const normalizedRoles = requiredRoles.map((r) => r.toLowerCase().trim());
+
+    // Users with adminAccess flag (Super_Admin, etc.) have unrestricted access
+    if (user.adminAccess === true) {
       return true;
     }
 
-    return requiredRoles.includes(user.role);
+    return normalizedRoles.includes(userRole);
   }
 }

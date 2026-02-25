@@ -24,7 +24,7 @@ export class HealthController {
    * Shows that connection pooling is working correctly
    */
   @Get('db/pool')
-  @Roles('admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   checkDatabasePool() {
     const driver = this.dataSource.driver as unknown as {
       master: {

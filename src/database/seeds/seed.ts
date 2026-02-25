@@ -134,55 +134,159 @@ async function seed() {
   const faqRepo = dataSource.getRepository(Faq);
   const categorySetRepo = dataSource.getRepository(CategorySet);
 
-  // 1. Seed default roles
-  const defaultRoles = [
+  // ── 1. Seed roles aligned with PV App Account Matrix ──────────────────────
+  //
+  //  name           = system security role key (used in JWT + guards)
+  //  displayName    = human-readable label shown in the CMS
+  //  adminAccess    = col 6  in the PV matrix (can access admin panel)
+  //  cmsAccess      = col 7  in the PV matrix (can log into CMS)
+  //  mobileAccess   = col 8  in the PV matrix (can log into mobile app)
+  //
+  const defaultRoles: Array<{
+    name: string;
+    displayName: string;
+    description: string;
+    isSystem: boolean;
+    adminAccess: boolean;
+    cmsAccess: boolean;
+    mobileAccess: boolean;
+  }> = [
+    // ── Internal staff ──────────────────────────────────────────────────────
     {
-      name: 'super_admin',
-      displayName: 'Super Admin',
-      description: 'Full system access',
-      isSystem: true,
-    },
-    {
-      name: 'admin',
+      name: 'Super_Admin',
       displayName: 'Administrator',
-      description: 'System administration',
+      description: 'Full unrestricted access to all modules and platforms.',
       isSystem: true,
+      adminAccess: true,
+      cmsAccess: true,
+      mobileAccess: true,
     },
     {
-      name: 'hotline',
-      displayName: 'Hotline Agent',
-      description: 'Hotline call management',
+      name: 'InformationSystems_Admin',
+      displayName: 'Information Systems Admin',
+      description: 'IS Manager / DPO / System Administrator / Analyst — full CMS & admin access.',
       isSystem: true,
+      adminAccess: true,
+      cmsAccess: true,
+      mobileAccess: false,
     },
     {
-      name: 'counselor',
-      displayName: 'Counselor',
-      description: 'Clinical session management',
+      name: 'SystemsMaintenance_Admin',
+      displayName: 'Systems Maintenance',
+      description: 'System maintenance role with full platform access.',
       isSystem: true,
+      adminAccess: true,
+      cmsAccess: true,
+      mobileAccess: true,
     },
     {
-      name: 'account_manager',
-      displayName: 'Account Manager',
-      description: 'Client account management',
+      name: 'AccountManagement_Admin',
+      displayName: 'Managing Director',
+      description: 'Executive-level — full CMS access, no admin panel.',
       isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
     },
     {
-      name: 'dpo',
-      displayName: 'Data Privacy Officer',
-      description: 'Data privacy oversight',
+      name: 'EAPCounseling_Manager',
+      displayName: 'EAP Counseling Manager',
+      description: 'EAP Services Manager, Counseling Lead, Clinical Manager.',
       isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
     },
     {
-      name: 'hr_poc',
-      displayName: 'HR Point of Contact',
-      description: 'Company HR representative',
+      name: 'EAPCounseling_Counselor',
+      displayName: 'EAP Counselor',
+      description: 'EAP Counselors and Consultants (legal, financial, general).',
       isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
     },
     {
-      name: 'scheduler',
-      displayName: 'Scheduler',
-      description: 'Session scheduling',
+      name: 'EAPIntakeSupport_Manager',
+      displayName: 'EAP Hotline Lead',
+      description: 'Manages hotline and intake operations.',
       isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: true,
+    },
+    {
+      name: 'EAPIntakeSupport_Staff',
+      displayName: 'EAP Hotline / Intake Specialist',
+      description: 'Hotline Specialists and Intake Specialists.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: true,
+    },
+    {
+      name: 'AccountManagement_Manager',
+      displayName: 'Account Management Manager',
+      description: 'Sales & Marketing Manager overseeing client accounts.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
+    },
+    {
+      name: 'AccountManagement_Staff',
+      displayName: 'Account Management Staff',
+      description: 'RDO / BDO / Multimedia Content Associate.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
+    },
+    {
+      name: 'TrainingServices_Manager',
+      displayName: 'Training Services Lead',
+      description: 'Manages organizational training services.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
+    },
+    {
+      name: 'TrainingServices_Staff',
+      displayName: 'Training Services Staff',
+      description: 'Training Specialists and Associates.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
+    },
+    {
+      name: 'Accounting_Manager',
+      displayName: 'Accounting Manager',
+      description: 'Oversees accounting operations.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
+    },
+    {
+      name: 'Accounting_Staff',
+      displayName: 'Accounting Associate',
+      description: 'Accounting data entry and reporting.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
+      mobileAccess: false,
+    },
+    // ── Client users (mobile app) ────────────────────────────────────────────
+    {
+      name: 'Regular_User',
+      displayName: 'Client User',
+      description: 'Client HR, People Leader, Employee, and Employee Dependents.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: false,
+      mobileAccess: true,
     },
   ];
 
@@ -191,97 +295,294 @@ async function seed() {
     let role = await roleRepo.findOne({ where: { name: data.name } });
     if (!role) {
       role = await roleRepo.save(roleRepo.create(data));
+    } else {
+      // Update platform flags if role already existed
+      Object.assign(role, {
+        adminAccess: data.adminAccess,
+        cmsAccess: data.cmsAccess,
+        mobileAccess: data.mobileAccess,
+      });
+      role = await roleRepo.save(role);
     }
     roleMap[data.name] = role;
   }
   console.log(`Seeded ${defaultRoles.length} roles`);
 
-  // 2. Seed default permissions per role
-  const modules = [
-    'users',
-    'accounts',
-    'employees',
-    'cases',
-    'sessions',
-    'hotline',
-    'reports',
-    'audit',
-    'roles',
-    'assessments',
-    'import',
-    'export',
-  ];
+  // ── 2. Seed module permissions per role ─────────────────────────────────────
+  //
+  //  Module keys match the PV Account Matrix column groups.
+  //  CMS modules (cols 9-162 in matrix) + Mobile modules (cols 163-204).
+  //
+  //  Access levels (7-tier, matching matrix RE/NA/N/R/C/W/D):
+  //    'none'       = NA – no access
+  //    'restricted' = RE – limited/partial view
+  //    'navigate'   = N  – can see menu item, no content
+  //    'read'       = R  – full read (implies navigate)
+  //    'create'     = C  – can create (implies read)
+  //    'write'      = W  – can create + edit (implies create + read)
+  //    'full'       = D  – full CRUD incl. delete
+  //
+  //  These levels are converted to CRUD flags using legacyLevelToFlags()
+  //
+  type AL = 'none' | 'restricted' | 'navigate' | 'read' | 'create' | 'write' | 'full';
 
-  const rolePermissions: Record<string, Record<string, [boolean, boolean, boolean, boolean]>> = {
-    super_admin: Object.fromEntries(modules.map((m) => [m, [true, true, true, true]])),
-    admin: Object.fromEntries(modules.map((m) => [m, [true, true, true, m !== 'audit']])),
-    hotline: {
-      hotline: [true, true, true, false],
-      cases: [true, true, true, false],
-      sessions: [true, true, true, false],
-      employees: [false, true, false, false],
-      accounts: [false, true, false, false],
-    },
-    counselor: {
-      cases: [false, true, true, false],
-      sessions: [false, true, true, false],
-      employees: [false, true, false, false],
-      assessments: [true, true, false, false],
-    },
-    account_manager: {
-      accounts: [true, true, true, false],
-      employees: [false, true, false, false],
-      reports: [false, true, false, false],
-      import: [true, true, false, false],
-      export: [false, true, false, false],
-    },
-    hr_poc: {
-      employees: [false, true, false, false],
-      reports: [false, true, false, false],
-      export: [false, true, false, false],
-    },
-    dpo: {
-      audit: [false, true, false, false],
-      users: [false, true, false, false],
-      reports: [false, true, false, false],
-    },
-    scheduler: {
-      sessions: [true, true, true, false],
-      cases: [false, true, false, false],
-      employees: [false, true, false, false],
-    },
+  // Import the conversion function
+  const { legacyLevelToFlags } = await import('../entities/role-permission.entity');
+
+  // Helper: build a full module map where every module defaults to 'none'
+  const ALL_CMS_MODULES = [
+    'user_profile',
+    'user_role_security',
+    'counselor_availability',
+    'account_management',
+    'eap_contract',
+    'employee_bulk_upload',
+    'scheduler_portal',
+    'provider_portal',
+    'session_log',
+    'hotline_portal',
+    'hotline_session_log',
+    'critical_case',
+    'org_services_portal',
+    'org_services_log',
+    'account_audit',
+    'provider_audit',
+    'hotline_audit',
+    'utilization_reports',
+    'regular_reports',
+    'assessments',
+    'feedbacks',
+    'dashboard',
+  ] as const;
+
+  const ALL_MOBILE_MODULES = [
+    'mobile_client_portal',
+    'mobile_scheduler',
+    'mobile_client_history',
+    'mobile_feedback',
+    'mobile_dashboard',
+    'mobile_reports',
+  ] as const;
+
+  const ALL_MODULES = [...ALL_CMS_MODULES, ...ALL_MOBILE_MODULES];
+
+  function defaultPerms(
+    overrides: Partial<Record<(typeof ALL_MODULES)[number], AL>>,
+  ): Record<string, AL> {
+    const base: Record<string, AL> = Object.fromEntries(ALL_MODULES.map((m) => [m, 'none']));
+    return { ...base, ...overrides };
+  }
+
+  // Permission matrix — derived from PV App Account Matrix xlsx
+  const rolePermissions: Record<string, Record<string, AL>> = {
+    Super_Admin: defaultPerms(
+      Object.fromEntries(ALL_MODULES.map((m) => [m, 'full'])) as Partial<
+        Record<(typeof ALL_MODULES)[number], AL>
+      >,
+    ),
+
+    InformationSystems_Admin: defaultPerms(
+      Object.fromEntries(ALL_CMS_MODULES.map((m) => [m, 'full'])) as Partial<
+        Record<(typeof ALL_MODULES)[number], AL>
+      >,
+    ),
+
+    SystemsMaintenance_Admin: defaultPerms(
+      Object.fromEntries(ALL_MODULES.map((m) => [m, 'full'])) as Partial<
+        Record<(typeof ALL_MODULES)[number], AL>
+      >,
+    ),
+
+    AccountManagement_Admin: defaultPerms({
+      user_profile: 'read',
+      user_role_security: 'none',
+      counselor_availability: 'full',
+      account_management: 'full',
+      eap_contract: 'full',
+      employee_bulk_upload: 'full',
+      scheduler_portal: 'full',
+      provider_portal: 'full',
+      session_log: 'full',
+      hotline_portal: 'full',
+      hotline_session_log: 'full',
+      critical_case: 'full',
+      org_services_portal: 'full',
+      org_services_log: 'full',
+      account_audit: 'read',
+      provider_audit: 'read',
+      hotline_audit: 'read',
+      utilization_reports: 'full',
+      regular_reports: 'full',
+      assessments: 'full',
+      feedbacks: 'full',
+      dashboard: 'full',
+    }),
+
+    EAPCounseling_Manager: defaultPerms({
+      user_profile: 'read',
+      counselor_availability: 'full',
+      scheduler_portal: 'read',
+      provider_portal: 'full',
+      session_log: 'full',
+      critical_case: 'full',
+      org_services_portal: 'write',
+      org_services_log: 'write',
+      provider_audit: 'read',
+      utilization_reports: 'read',
+      regular_reports: 'read',
+      assessments: 'write',
+      feedbacks: 'read',
+      dashboard: 'read',
+    }),
+
+    EAPCounseling_Counselor: defaultPerms({
+      user_profile: 'read',
+      counselor_availability: 'write',
+      scheduler_portal: 'read',
+      provider_portal: 'write',
+      session_log: 'write',
+      critical_case: 'write',
+      assessments: 'write',
+      dashboard: 'navigate',
+    }),
+
+    EAPIntakeSupport_Manager: defaultPerms({
+      user_profile: 'read',
+      counselor_availability: 'write',
+      scheduler_portal: 'write',
+      provider_portal: 'read',
+      session_log: 'read',
+      hotline_portal: 'full',
+      hotline_session_log: 'full',
+      critical_case: 'write',
+      hotline_audit: 'read',
+      utilization_reports: 'read',
+      regular_reports: 'read',
+      dashboard: 'read',
+      mobile_client_portal: 'read',
+      mobile_scheduler: 'write',
+      mobile_client_history: 'read',
+      mobile_feedback: 'read',
+      mobile_dashboard: 'read',
+    }),
+
+    EAPIntakeSupport_Staff: defaultPerms({
+      user_profile: 'read',
+      counselor_availability: 'read',
+      scheduler_portal: 'write',
+      provider_portal: 'read',
+      session_log: 'read',
+      hotline_portal: 'write',
+      hotline_session_log: 'write',
+      critical_case: 'write',
+      dashboard: 'navigate',
+      mobile_client_portal: 'read',
+      mobile_scheduler: 'write',
+      mobile_client_history: 'read',
+      mobile_dashboard: 'navigate',
+    }),
+
+    AccountManagement_Manager: defaultPerms({
+      user_profile: 'read',
+      account_management: 'full',
+      eap_contract: 'full',
+      employee_bulk_upload: 'full',
+      scheduler_portal: 'read',
+      org_services_portal: 'full',
+      org_services_log: 'read',
+      account_audit: 'read',
+      utilization_reports: 'full',
+      regular_reports: 'read',
+      dashboard: 'read',
+    }),
+
+    AccountManagement_Staff: defaultPerms({
+      user_profile: 'read',
+      account_management: 'write',
+      eap_contract: 'write',
+      employee_bulk_upload: 'write',
+      scheduler_portal: 'read',
+      org_services_portal: 'write',
+      org_services_log: 'read',
+      utilization_reports: 'read',
+      regular_reports: 'read',
+      dashboard: 'navigate',
+    }),
+
+    TrainingServices_Manager: defaultPerms({
+      user_profile: 'read',
+      scheduler_portal: 'write',
+      org_services_portal: 'full',
+      org_services_log: 'full',
+      utilization_reports: 'read',
+      regular_reports: 'read',
+      dashboard: 'navigate',
+    }),
+
+    TrainingServices_Staff: defaultPerms({
+      user_profile: 'read',
+      scheduler_portal: 'write',
+      org_services_portal: 'write',
+      org_services_log: 'write',
+      dashboard: 'navigate',
+    }),
+
+    Accounting_Manager: defaultPerms({
+      user_profile: 'read',
+      account_management: 'read',
+      eap_contract: 'read',
+      org_services_log: 'read',
+      account_audit: 'read',
+      utilization_reports: 'full',
+      regular_reports: 'full',
+      dashboard: 'read',
+    }),
+
+    Accounting_Staff: defaultPerms({
+      user_profile: 'read',
+      account_management: 'read',
+      eap_contract: 'read',
+      utilization_reports: 'read',
+      regular_reports: 'read',
+      dashboard: 'navigate',
+    }),
+
+    Regular_User: defaultPerms({
+      mobile_client_portal: 'write',
+      mobile_scheduler: 'write',
+      mobile_client_history: 'read',
+      mobile_feedback: 'create',
+      mobile_dashboard: 'read',
+      mobile_reports: 'read',
+    }),
   };
 
   for (const [roleName, modulePerms] of Object.entries(rolePermissions)) {
     const role = roleMap[roleName];
     if (!role) continue;
 
-    for (const [moduleName, [canCreate, canRead, canUpdate, canDelete]] of Object.entries(
-      modulePerms,
-    )) {
-      const existing = await permissionRepo.findOne({
-        where: { roleId: role.id, module: moduleName },
+    // Delete existing permissions and replace — idempotent
+    await permissionRepo.delete({ roleId: role.id });
+
+    const perms = Object.entries(modulePerms)
+      .filter(([, level]) => level !== 'none') // skip 'none' — absence = no access
+      .map(([module, level]) => {
+        const flags = legacyLevelToFlags(level);
+        return permissionRepo.create({
+          roleId: role.id,
+          module,
+          ...flags,
+        });
       });
-      if (!existing) {
-        await permissionRepo.save(
-          permissionRepo.create({
-            roleId: role.id,
-            module: moduleName,
-            canCreate,
-            canRead,
-            canUpdate,
-            canDelete,
-          }),
-        );
-      }
-    }
+
+    if (perms.length > 0) await permissionRepo.save(perms);
   }
-  console.log('Seeded role permissions');
+  console.log('Seeded role permissions (15 roles × 28 modules)');
 
   // 3. Create super admin user via secure admin setup
   // NOTE: Initial admin account must be created via secure admin-setup script or environment variable.
   // DO NOT hardcode admin credentials in seed file.
-  const superAdminRole = roleMap['super_admin'];
+  const superAdminRole = roleMap['Super_Admin'];
   const existingAdmin = await userRepo.findOne({
     where: { email: process.env.ADMIN_EMAIL || 'admin@powervision.com' },
   });
@@ -293,7 +594,6 @@ async function seed() {
       passwordHash,
       firstName: 'System',
       lastName: 'Administrator',
-      role: 'super_admin',
       roleId: superAdminRole?.id || null,
       isActive: true,
       isFirstLogin: true,

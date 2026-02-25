@@ -23,7 +23,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     email?: string;
     role?: string;
     roleId?: string;
+    adminAccess?: boolean;
+    cmsAccess?: boolean;
+    mobileAccess?: boolean;
+    permissionsVersion?: number;
     purpose?: string;
+    iat?: number;
+    exp?: number;
     [key: string]: unknown;
   }) {
     // Skip user lookup for temp tokens (MFA, password change)
@@ -40,6 +46,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: payload.email,
       role: payload.role,
       roleId: payload.roleId,
+      adminAccess: payload.adminAccess || false,
+      cmsAccess: payload.cmsAccess || false,
+      mobileAccess: payload.mobileAccess || false,
+      permissionsVersion: payload.permissionsVersion,
     };
   }
 }

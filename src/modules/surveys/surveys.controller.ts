@@ -3,7 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { SurveysService } from './surveys.service';
 import { SubmitSurveyDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { Roles, RequirePermission } from '@/common/decorators';
 
 @ApiTags('Surveys')
 @ApiBearerAuth()
@@ -24,7 +24,14 @@ export class SurveysController {
   }
 
   @Get('results')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('feedbacks', 'read')
   @ApiOperation({ summary: 'Get survey results (admin view)' })
   async getResults(
     @Query('accountId') accountId?: string,

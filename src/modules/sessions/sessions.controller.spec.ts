@@ -4,6 +4,7 @@ import { SessionsService } from './sessions.service';
 import { CreateSessionDto, UpdateSessionDto, CompleteSessionDto, RecordAttendanceDto } from './dto';
 import { PaginatedResponseDto } from '@/common/dto';
 import { Session } from '@/database/entities';
+import { PermissionGuard } from '@/common/guards';
 
 describe('SessionsController', () => {
   let controller: SessionsController;
@@ -43,7 +44,10 @@ describe('SessionsController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SessionsController],
       providers: [{ provide: SessionsService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<SessionsController>(SessionsController);
   });

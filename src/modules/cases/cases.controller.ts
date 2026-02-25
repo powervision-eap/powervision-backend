@@ -13,6 +13,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CasesService } from './cases.service';
 import { CreateCaseDto, UpdateCaseDto, CreateCaseNoteDto, UpdateCaseNoteDto } from './dto';
 import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
@@ -26,14 +27,26 @@ export class CasesController {
   constructor(private readonly casesService: CasesService) {}
 
   @Post()
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'create')
   @ApiOperation({ summary: 'Create new case (auto-generates case number)' })
   async create(@Body() dto: CreateCaseDto, @CurrentUser('sub') actorId: string) {
     return this.casesService.create(dto, actorId);
   }
 
   @Get()
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get all cases (paginated)' })
   @ApiPaginated(Case)
   async findAll(
@@ -44,7 +57,13 @@ export class CasesController {
   }
 
   @Get('account/:accountId')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get cases by account (paginated)' })
   @ApiPaginated(Case)
   async findByAccount(
@@ -56,7 +75,13 @@ export class CasesController {
   }
 
   @Get('employee/:employeeId')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get cases by employee (paginated)' })
   @ApiPaginated(Case)
   async findByEmployee(
@@ -68,21 +93,39 @@ export class CasesController {
   }
 
   @Get(':id')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get case by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
     return this.casesService.findById(id);
   }
 
   @Get(':id/notes')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get case notes' })
   async getNotes(@Param('id', ParseUuidPipe) id: string) {
     return this.casesService.getNotes(id);
   }
 
   @Post(':id/notes')
-  @Roles('counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'create')
   @ApiOperation({ summary: 'Add a case note (counselor only)' })
   async addNote(
     @Param('id', ParseUuidPipe) id: string,
@@ -94,7 +137,13 @@ export class CasesController {
   }
 
   @Patch(':id/notes/:noteId')
-  @Roles('counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'update')
   @ApiOperation({ summary: 'Edit own case note (counselor only)' })
   async updateNote(
     @Param('id', ParseUuidPipe) id: string,
@@ -107,7 +156,13 @@ export class CasesController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('session_log', 'update')
   @ApiOperation({ summary: 'Update case' })
   async update(
     @Param('id', ParseUuidPipe) id: string,
@@ -118,7 +173,8 @@ export class CasesController {
   }
 
   @Delete(':id')
-  @Roles('admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin')
+  @RequirePermission('session_log', 'delete')
   @ApiOperation({ summary: 'Soft delete case' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.casesService.softDelete(id, actorId);

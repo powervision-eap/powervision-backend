@@ -1,28 +1,27 @@
-import { IsString, IsBoolean, MaxLength, IsArray, ValidateNested } from 'class-validator';
+import { IsString, IsIn, MaxLength, IsArray, ValidateNested } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import {
+  LEGACY_ACCESS_LEVELS,
+  LegacyAccessLevel,
+} from '@/database/entities/role-permission.entity';
 
 export class PermissionDto {
-  @ApiProperty({ example: 'users' })
+  @ApiProperty({
+    example: 'scheduler_portal',
+    description: 'Module key (must match a PV_MODULES constant)',
+  })
   @IsString()
-  @MaxLength(50)
+  @MaxLength(60)
   module: string;
 
-  @ApiProperty({ default: false })
-  @IsBoolean()
-  canCreate: boolean;
-
-  @ApiProperty({ default: false })
-  @IsBoolean()
-  canRead: boolean;
-
-  @ApiProperty({ default: false })
-  @IsBoolean()
-  canUpdate: boolean;
-
-  @ApiProperty({ default: false })
-  @IsBoolean()
-  canDelete: boolean;
+  @ApiProperty({
+    enum: LEGACY_ACCESS_LEVELS,
+    example: 'read',
+    description: 'Access level: none | restricted | navigate | read | create | write | full',
+  })
+  @IsIn([...LEGACY_ACCESS_LEVELS])
+  accessLevel: LegacyAccessLevel;
 }
 
 export class SetPermissionsDto {

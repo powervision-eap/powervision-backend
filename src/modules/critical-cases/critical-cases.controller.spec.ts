@@ -7,6 +7,7 @@ import {
   CreateRiskFactorDto,
   CreateSafetyPlanDto,
 } from './dto';
+import { PermissionGuard } from '@/common/guards';
 
 describe('CriticalCasesController', () => {
   let controller: CriticalCasesController;
@@ -76,7 +77,10 @@ describe('CriticalCasesController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CriticalCasesController],
       providers: [{ provide: CriticalCasesService, useValue: mockService }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<CriticalCasesController>(CriticalCasesController);
     service = module.get(CriticalCasesService);

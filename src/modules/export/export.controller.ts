@@ -2,6 +2,7 @@ import { Controller, Get, Post, Query, Res, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { FastifyReply } from 'fastify';
 import { Roles } from '@/common/decorators';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { ExportService } from './export.service';
 import { QueueExportDto } from './dto';
 
@@ -12,7 +13,8 @@ export class ExportController {
   constructor(private readonly exportService: ExportService) {}
 
   @Get('employees')
-  @Roles('admin', 'super_admin', 'account_manager')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'AccountManagement_Manager')
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Export employees as CSV or XLSX' })
   @ApiQuery({ name: 'accountId', required: true, type: String })
   @ApiQuery({ name: 'format', required: false, enum: ['csv', 'xlsx'], example: 'csv' })
@@ -30,7 +32,8 @@ export class ExportController {
   }
 
   @Get('cases')
-  @Roles('admin', 'super_admin', 'account_manager')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'AccountManagement_Manager')
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Export cases as CSV or XLSX' })
   @ApiQuery({ name: 'accountId', required: false, type: String })
   @ApiQuery({ name: 'format', required: false, enum: ['csv', 'xlsx'], example: 'csv' })
@@ -48,7 +51,8 @@ export class ExportController {
   }
 
   @Post('queue')
-  @Roles('admin', 'super_admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin')
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Queue large export for background processing' })
   async queueExport(@Body() dto: QueueExportDto) {
     return this.exportService.queueExport(dto.type, dto.format, dto.filters || {});

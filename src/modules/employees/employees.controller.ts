@@ -12,7 +12,7 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { EmployeesService } from './employees.service';
 import { CreateEmployeeDto, UpdateEmployeeDto } from './dto';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { Roles, RequirePermission } from '@/common/decorators';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
@@ -26,14 +26,26 @@ export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
 
   @Post()
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'create')
   @ApiOperation({ summary: 'Create new employee' })
   async create(@Body() dto: CreateEmployeeDto, @CurrentUser('sub') actorId: string) {
     return this.employeesService.create(dto, actorId);
   }
 
   @Get()
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all employees (paginated)' })
   @ApiPaginated(Employee)
   async findAll(
@@ -44,7 +56,13 @@ export class EmployeesController {
   }
 
   @Get('pending')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get pending employees (paginated)' })
   @ApiPaginated(Employee)
   async findPending(
@@ -55,7 +73,13 @@ export class EmployeesController {
   }
 
   @Get('account/:accountId')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get employees by account (paginated)' })
   @ApiPaginated(Employee)
   async findByAccount(
@@ -67,14 +91,26 @@ export class EmployeesController {
   }
 
   @Get(':id')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get employee by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
     return this.employeesService.findById(id);
   }
 
   @Patch(':id')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update employee' })
   async update(
     @Param('id', ParseUuidPipe) id: string,
@@ -85,14 +121,21 @@ export class EmployeesController {
   }
 
   @Patch(':id/approve')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Approve pending employee' })
   async approve(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.employeesService.approve(id, actorId);
   }
 
   @Delete(':id')
-  @Roles('admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Soft delete employee' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.employeesService.softDelete(id, actorId);

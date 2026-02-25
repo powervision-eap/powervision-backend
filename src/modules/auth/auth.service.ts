@@ -3,12 +3,13 @@ import {
   UnauthorizedException,
   ConflictException,
   BadRequestException,
+  NotFoundException,
   Inject,
   Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan, DataSource } from 'typeorm';
+import { Repository, MoreThan, DataSource, IsNull } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import * as bcrypt from 'bcrypt';
@@ -20,7 +21,7 @@ import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { RegisterDto } from './dto';
-import { User, PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
+import { User, PasswordResetToken, UserSession, PasswordHistory, Role } from '@/database/entities';
 
 @Injectable()
 export class AuthService {
@@ -80,7 +81,20 @@ export class AuthService {
       throw new ConflictException('Email already exists');
     }
 
-    const user = await this.usersService.create({ ...dto, role: 'hr_poc' }, null);
+    // Find the default role (Regular_User for new registrations via public signup)
+    const defaultRole = await this.dataSource.getRepository(Role).findOne({
+      where: { name: 'Regular_User' },
+      select: ['id', 'name'],
+    });
+
+    const user = await this.usersService.create(
+      {
+        ...dto,
+        role: defaultRole?.name || 'Regular_User', // Keep string for backward compat
+        roleId: defaultRole?.id || undefined,
+      },
+      null,
+    );
 
     // USER_REGISTERED is emitted *before* issueTokens() — this ordering is intentional.
     // SOC 2 / audit trail: account creation is a distinct security event from the subsequent
@@ -209,7 +223,10 @@ export class AuthService {
       userId: user.id,
       tokenHash,
       tokenPrefix,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour (OWASP recommendation for healthcare)
+      // Password reset token expires in 1 hour (OWASP recommendation for healthcare environments)
+      // This short window balances security with usability. Alternative: 24 hours for less sensitive contexts.
+      // Sprint 1 Requirement: 1-hour expiry aligns with SOC 2 Type II compliance and HIPAA guidelines.
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
     });
     await this.resetTokenRepository.save(resetToken);
 
@@ -464,9 +481,35 @@ export class AuthService {
   }
 
   async getProfile(userId: string) {
-    const user = await this.usersService.findById(userId);
+    // Single query with JOIN to avoid N+1 issue (called on every page load via /api/auth/me)
+    const user = await this.dataSource.getRepository(User).findOne({
+      where: { id: userId, deletedAt: IsNull() },
+      relations: ['roleEntity'],
+    });
+
+    if (!user) {
+      throw new NotFoundException(`User ${userId} not found`);
+    }
+
     const { passwordHash: _pw, refreshToken: _rt, ...profile } = user;
-    return profile;
+
+    // Build role data from joined entity
+    let roleData = null;
+    if (user.roleEntity) {
+      roleData = {
+        name: user.roleEntity.name,
+        displayName: user.roleEntity.displayName,
+        adminAccess: user.roleEntity.adminAccess,
+        cmsAccess: user.roleEntity.cmsAccess,
+        mobileAccess: user.roleEntity.mobileAccess,
+        permissionsVersion: user.roleEntity.permissionsVersion.getTime(),
+      };
+    }
+
+    return {
+      ...profile,
+      roleEntity: roleData,
+    };
   }
 
   // --- Entra ID (CMS Staff SSO) ---
@@ -488,13 +531,26 @@ export class AuthService {
     if (!user) {
       // Auto-create CMS staff user from Entra ID
       const nameParts = entraUser.name.split(' ');
+
+      // Look up default role for SSO-provisioned users
+      const defaultRole = await this.dataSource.getRepository(Role).findOne({
+        where: { name: 'Regular_User' },
+        select: ['id', 'name'],
+      });
+
+      if (!defaultRole) {
+        this.logger.error('Regular_User role not found in database during Entra ID auto-provision');
+        throw new BadRequestException('System configuration error: default role missing');
+      }
+
       user = await this.usersService.create(
         {
           email: entraUser.email,
           password: crypto.randomBytes(32).toString('hex'), // random password — SSO only
           firstName: nameParts[0] || entraUser.preferred_username,
           lastName: nameParts.slice(1).join(' ') || '',
-          role: 'consultant', // default, admin assigns proper role
+          role: defaultRole.name,
+          roleId: defaultRole.id,
         },
         null,
       );
@@ -520,11 +576,23 @@ export class AuthService {
   // --- Private helpers ---
 
   private async issueTokens(user: User, ipAddress?: string, userAgent?: string) {
+    // Fetch role entity to get actual role name and platform flags
+    const roleEntity = user.roleId
+      ? await this.dataSource.getRepository(Role).findOne({
+          where: { id: user.roleId },
+          select: ['name', 'adminAccess', 'cmsAccess', 'mobileAccess', 'permissionsVersion'],
+        })
+      : null;
+
     const payload = {
       sub: user.id,
       email: user.email,
-      role: user.role,
+      role: roleEntity?.name || user.role, // Use role entity name (PascalCase)
       roleId: user.roleId,
+      adminAccess: roleEntity?.adminAccess || false,
+      cmsAccess: roleEntity?.cmsAccess || false,
+      mobileAccess: roleEntity?.mobileAccess || false,
+      permissionsVersion: roleEntity?.permissionsVersion?.getTime() || Date.now(),
     };
 
     const accessToken = this.jwtService.sign(payload, {

@@ -1,6 +1,6 @@
-import { ExecutionContext } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
 import { RolesGuard } from './roles.guard';
+import { Reflector } from '@nestjs/core';
+import { ExecutionContext } from '@nestjs/common';
 import { ROLES_KEY } from '@/common/decorators';
 
 describe('RolesGuard', () => {
@@ -12,96 +12,121 @@ describe('RolesGuard', () => {
     guard = new RolesGuard(reflector);
   });
 
-  const createMockExecutionContext = (user?: { role: string }): ExecutionContext => {
+  const createMockContext = (user?: { role?: string; adminAccess?: boolean }): ExecutionContext => {
     return {
+      switchToHttp: () => ({
+        getRequest: () => ({ user }),
+      }),
       getHandler: jest.fn(),
       getClass: jest.fn(),
-      switchToHttp: jest.fn().mockReturnValue({
-        getRequest: jest.fn().mockReturnValue({ user }),
-      }),
-      getArgs: jest.fn(),
-      getArgByIndex: jest.fn(),
-      switchToRpc: jest.fn(),
-      switchToWs: jest.fn(),
-      getType: jest.fn(),
     } as unknown as ExecutionContext;
   };
 
-  describe('canActivate', () => {
-    it('should return true when no roles are required', () => {
-      const context = createMockExecutionContext({ role: 'admin' });
-      const spy = jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(undefined);
+  describe('No @Roles decorator', () => {
+    it('should allow access when no roles are required', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(undefined);
+      const context = createMockContext({ role: 'Regular_User' });
 
-      const result = guard.canActivate(context);
-
-      expect(result).toBe(true);
-
-      expect(spy).toHaveBeenCalledWith(ROLES_KEY, [context.getHandler(), context.getClass()]);
+      expect(guard.canActivate(context)).toBe(true);
     });
 
-    it('should return true when required roles array is empty', () => {
-      const context = createMockExecutionContext({ role: 'admin' });
+    it('should allow access when roles array is empty', () => {
       jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue([]);
+      const context = createMockContext({ role: 'Regular_User' });
 
-      const result = guard.canActivate(context);
+      expect(guard.canActivate(context)).toBe(true);
+    });
+  });
 
-      expect(result).toBe(true);
+  describe('Unauthenticated requests', () => {
+    it('should deny access if user is undefined', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['Super_Admin']);
+      const context = createMockContext(undefined);
+
+      expect(guard.canActivate(context)).toBe(false);
     });
 
-    it('should return false when user is not present', () => {
-      const context = createMockExecutionContext();
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['admin']);
+    it('should deny access if user object exists but has no role', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['Super_Admin']);
+      const context = createMockContext({ role: undefined, adminAccess: false });
 
-      const result = guard.canActivate(context);
+      expect(guard.canActivate(context)).toBe(false);
+    });
+  });
 
-      expect(result).toBe(false);
+  describe('Super_Admin bypass', () => {
+    it('should allow Super_Admin to bypass all role restrictions via adminAccess flag', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['EAPCounseling_Counselor']);
+      const context = createMockContext({ role: 'Super_Admin', adminAccess: true });
+
+      expect(guard.canActivate(context)).toBe(true);
     });
 
-    it('should return true for super_admin regardless of required roles', () => {
-      const context = createMockExecutionContext({ role: 'super_admin' });
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['admin', 'manager']);
+    it('should allow any role with adminAccess=true to bypass restrictions', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['EAPCounseling_Counselor']);
+      const context = createMockContext({ role: 'Custom_Admin', adminAccess: true });
 
-      const result = guard.canActivate(context);
+      expect(guard.canActivate(context)).toBe(true);
+    });
+  });
 
-      expect(result).toBe(true);
+  describe('Role matching', () => {
+    it('should allow access when user role matches required role (case-insensitive)', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['Regular_User']);
+      const context = createMockContext({ role: 'regular_user' });
+
+      expect(guard.canActivate(context)).toBe(true);
     });
 
-    it('should return true when user role matches required role', () => {
-      const context = createMockExecutionContext({ role: 'admin' });
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['admin', 'manager']);
+    it('should allow access when user role matches one of multiple required roles', () => {
+      jest
+        .spyOn(reflector, 'getAllAndOverride')
+        .mockReturnValue(['Super_Admin', 'EAPCounseling_Counselor', 'Regular_User']);
+      const context = createMockContext({ role: 'EAPCounseling_Counselor' });
 
-      const result = guard.canActivate(context);
-
-      expect(result).toBe(true);
+      expect(guard.canActivate(context)).toBe(true);
     });
 
-    it('should return false when user role does not match required roles', () => {
-      const context = createMockExecutionContext({ role: 'consultant' });
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['admin', 'manager']);
+    it('should deny access when user role does not match any required role', () => {
+      jest
+        .spyOn(reflector, 'getAllAndOverride')
+        .mockReturnValue(['Super_Admin', 'EAPCounseling_Counselor']);
+      const context = createMockContext({ role: 'Regular_User' });
 
-      const result = guard.canActivate(context);
+      expect(guard.canActivate(context)).toBe(false);
+    });
+  });
 
-      expect(result).toBe(false);
+  describe('Edge cases', () => {
+    it('should handle empty role string gracefully', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['Regular_User']);
+      const context = createMockContext({ role: '' });
+
+      expect(guard.canActivate(context)).toBe(false);
     });
 
-    it('should check both handler and class for @Roles() decorator', () => {
-      const context = createMockExecutionContext({ role: 'admin' });
-      const spy = jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['admin']);
+    it('should handle role with leading/trailing spaces (case-insensitive)', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['Regular_User']);
+      const context = createMockContext({ role: ' Regular_User ' });
+
+      // With trim() added, whitespace is normalized and role matches
+      expect(guard.canActivate(context)).toBe(true);
+    });
+  });
+
+  describe('Reflector integration', () => {
+    it('should merge decorator metadata from handler and class', () => {
+      const getAllAndOverrideSpy = jest
+        .spyOn(reflector, 'getAllAndOverride')
+        .mockReturnValue(['Super_Admin']);
+      const context = createMockContext({ role: 'Super_Admin', adminAccess: true });
 
       guard.canActivate(context);
 
-      expect(spy).toHaveBeenCalledWith(ROLES_KEY, [context.getHandler(), context.getClass()]);
-    });
-
-    it('should return true when one of multiple required roles matches', () => {
-      const context = createMockExecutionContext({ role: 'manager' });
-      jest
-        .spyOn(reflector, 'getAllAndOverride')
-        .mockReturnValue(['admin', 'manager', 'consultant']);
-
-      const result = guard.canActivate(context);
-
-      expect(result).toBe(true);
+      expect(getAllAndOverrideSpy).toHaveBeenCalledWith(ROLES_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]);
     });
   });
 });

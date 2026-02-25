@@ -12,7 +12,7 @@ import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
  * Mobile employees have role 'employee', counselors have role 'counselor'.
  */
 function getSenderType(user: JwtPayload): string {
-  return user.role === 'counselor' ? 'provider' : 'employee';
+  return user.role === 'EAPCounseling_Counselor' ? 'provider' : 'employee';
 }
 
 @ApiTags('Chat')

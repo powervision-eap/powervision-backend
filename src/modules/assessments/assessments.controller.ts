@@ -1,28 +1,44 @@
-import { Controller, Get, Post, Put, Delete, Param, Body } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AssessmentsService } from './assessments.service';
 import { SubmitAssessmentDto, StartAssessmentDto, SaveProgressDto } from './dto';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { Roles, RequirePermission } from '@/common/decorators';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
+import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Assessments')
 @ApiBearerAuth()
 @Controller('assessments')
+@UseGuards(PermissionGuard)
 export class AssessmentsController {
   constructor(private readonly assessmentsService: AssessmentsService) {}
 
   // --- Templates ---
 
   @Get('templates')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get all active assessment templates' })
   async getTemplates() {
     return this.assessmentsService.getTemplates();
   }
 
   @Get('templates/:id')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get assessment template by ID' })
   async getTemplateById(@Param('id', ParseUuidPipe) id: string) {
     return this.assessmentsService.getTemplateById(id);
@@ -31,14 +47,30 @@ export class AssessmentsController {
   // --- Draft Workflow ---
 
   @Post('responses')
-  @Roles('admin', 'manager', 'counselor', 'employee')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'Regular_User',
+  )
+  @RequirePermission('assessments', 'create')
   @ApiOperation({ summary: 'Start a new assessment (creates draft)' })
   async startAssessment(@Body() dto: StartAssessmentDto, @CurrentUser('sub') actorId: string) {
     return this.assessmentsService.startAssessment(dto, actorId);
   }
 
   @Put('responses/:id/progress')
-  @Roles('admin', 'manager', 'counselor', 'employee')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'Regular_User',
+  )
+  @RequirePermission('assessments', 'update')
   @ApiOperation({ summary: 'Save draft progress (partial answers)' })
   async saveProgress(
     @Param('id', ParseUuidPipe) id: string,
@@ -49,14 +81,30 @@ export class AssessmentsController {
   }
 
   @Get('in-progress/:type')
-  @Roles('admin', 'manager', 'counselor', 'employee')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'Regular_User',
+  )
+  @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Check for incomplete assessment of given type' })
   async getInProgress(@Param('type') type: string, @CurrentUser('sub') employeeId: string) {
     return this.assessmentsService.getInProgress(employeeId, type);
   }
 
   @Delete('responses/:id')
-  @Roles('admin', 'manager', 'counselor', 'employee')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'Regular_User',
+  )
+  @RequirePermission('assessments', 'delete')
   @ApiOperation({ summary: 'Cancel a draft assessment (soft delete)' })
   async cancelDraft(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.assessmentsService.cancelDraft(id, actorId);
@@ -65,7 +113,14 @@ export class AssessmentsController {
   // --- Submit & Score ---
 
   @Post('submit')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('assessments', 'create')
   @ApiOperation({ summary: 'Submit and score an assessment' })
   async submit(@Body() dto: SubmitAssessmentDto, @CurrentUser('sub') actorId: string) {
     return this.assessmentsService.submit(dto, actorId);
@@ -74,28 +129,58 @@ export class AssessmentsController {
   // --- Results ---
 
   @Get('results/:id')
-  @Roles('admin', 'manager', 'counselor', 'employee')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'Regular_User',
+  )
+  @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get a specific assessment result by ID' })
   async getResultById(@Param('id', ParseUuidPipe) id: string) {
     return this.assessmentsService.getResultById(id);
   }
 
   @Get('history')
-  @Roles('admin', 'manager', 'counselor', 'employee')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'Regular_User',
+  )
+  @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: "Get current user's completed assessment history" })
   async getHistory(@CurrentUser('sub') employeeId: string) {
     return this.assessmentsService.getHistory(employeeId);
   }
 
   @Get('results/employee/:employeeId')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get assessment results for an employee' })
   async getResults(@Param('employeeId', ParseUuidPipe) employeeId: string) {
     return this.assessmentsService.getResults(employeeId);
   }
 
   @Get('results/case/:caseId')
-  @Roles('admin', 'manager', 'counselor')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get assessment results for a case' })
   async getResultsByCaseId(@Param('caseId', ParseUuidPipe) caseId: string) {
     return this.assessmentsService.getResultsByCaseId(caseId);
@@ -104,14 +189,22 @@ export class AssessmentsController {
   // --- Account Config ---
 
   @Get('account/:accountId/config')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get assessment config for an account' })
   async getAccountConfig(@Param('accountId', ParseUuidPipe) accountId: string) {
     return this.assessmentsService.getAccountConfig(accountId);
   }
 
   @Put('account/:accountId/config')
-  @Roles('admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @RequirePermission('assessments', 'update')
   @ApiOperation({ summary: 'Set assessment config for an account (replaces all)' })
   async setAccountConfig(
     @Param('accountId', ParseUuidPipe) accountId: string,

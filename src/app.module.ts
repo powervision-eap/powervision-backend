@@ -8,6 +8,7 @@ import { appConfig, databaseConfig, redisConfig, azureConfig } from './config';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { PermissionGuard } from './common/guards/permission.guard';
 import { ThrottleBehindLoginGuard } from './common/guards/throttle-behind-login.guard';
 import { SessionActivityGuard } from './common/guards/session-activity.guard';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
@@ -128,10 +129,12 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
     // Global exception filter — consistent error responses
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     // Global guards — secure by default, use @Public() to opt out
-    { provide: APP_GUARD, useClass: JwtAuthGuard },
-    { provide: APP_GUARD, useClass: RolesGuard },
-    { provide: APP_GUARD, useClass: ThrottleBehindLoginGuard },
-    { provide: APP_GUARD, useClass: SessionActivityGuard },
+    // Guard order matters: JWT → Roles → Permissions → Throttle → SessionActivity
+    { provide: APP_GUARD, useClass: JwtAuthGuard }, // 1. Authenticate
+    { provide: APP_GUARD, useClass: RolesGuard }, // 2. Check @Roles() decorator
+    { provide: APP_GUARD, useClass: PermissionGuard }, // 3. Check @RequirePermission()
+    { provide: APP_GUARD, useClass: ThrottleBehindLoginGuard }, // 4. Rate limiting
+    { provide: APP_GUARD, useClass: SessionActivityGuard }, // 5. Update session timestamp
     // Global interceptors — consistent response format and logging
     // RequestContextInterceptor is outermost so CLS is populated for every in-flight
     // request (including cache hits) before any other interceptor or handler runs.

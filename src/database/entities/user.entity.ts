@@ -24,8 +24,8 @@ export class User extends BaseEntity {
   @Column({ name: 'last_name', type: 'varchar', length: 100 })
   lastName: string;
 
-  @Column({ type: 'varchar', length: 50, default: 'consultant' })
-  role: string;
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  role: string | null;
 
   @Column({ name: 'role_id', type: 'uuid', nullable: true })
   roleId: string | null;
@@ -58,7 +58,3 @@ export class User extends BaseEntity {
   @Column({ name: 'refresh_token', type: 'varchar', length: 500, nullable: true, select: false })
   refreshToken: string | null;
 }
-
-export const USER_ROLES = ['super_admin', 'admin', 'manager', 'consultant', 'hr_poc'] as const;
-
-export type UserRole = (typeof USER_ROLES)[number];

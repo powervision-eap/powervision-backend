@@ -31,7 +31,12 @@ export class ImportController {
   constructor(private readonly importService: ImportService) {}
 
   @Post('employees')
-  @Roles('admin', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
   @ApiOperation({ summary: 'Start employee bulk import' })
   createImport(@Body() dto: CreateImportJobDto, @CurrentUser('sub') actorId: string) {
     return this.importService.createJob(
@@ -45,14 +50,24 @@ export class ImportController {
   }
 
   @Get('jobs')
-  @Roles('admin', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
   @ApiOperation({ summary: 'List import jobs by account' })
   getJobs(@Param('accountId') accountId: string) {
     return this.importService.findByAccount(accountId);
   }
 
   @Get('jobs/:id')
-  @Roles('admin', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
   @ApiOperation({ summary: 'Get import job status' })
   getJob(@Param('id', ParseUUIDPipe) id: string) {
     return this.importService.findById(id);

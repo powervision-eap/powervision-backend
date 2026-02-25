@@ -8,6 +8,7 @@ import {
   CreateProgramScopeDto,
 } from './dto';
 import { PaginationDto } from '@/common/dto';
+import { PermissionGuard } from '@/common/guards';
 
 describe('AccountsController', () => {
   let controller: AccountsController;
@@ -43,7 +44,10 @@ describe('AccountsController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AccountsController],
       providers: [{ provide: AccountsService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<AccountsController>(AccountsController);
   });

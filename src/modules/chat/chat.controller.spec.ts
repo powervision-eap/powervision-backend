@@ -18,7 +18,7 @@ describe('ChatController', () => {
   const mockCounselorUser: JwtPayload = {
     sub: 'counselor-uuid',
     email: 'counselor@example.com',
-    role: 'counselor',
+    role: 'EAPCounseling_Counselor',
   };
 
   const mockMessage = {
@@ -64,6 +64,60 @@ describe('ChatController', () => {
 
   it('should be defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  describe('getSenderType', () => {
+    it('should return "provider" for EAPCounseling_Counselor role', async () => {
+      const counselorUser: JwtPayload = {
+        sub: 'counselor-1',
+        email: 'counselor@example.com',
+        role: 'EAPCounseling_Counselor',
+      };
+      service.getConversations.mockResolvedValue({ conversations: [] });
+
+      await controller.getConversations(counselorUser);
+
+      expect(service.getConversations).toHaveBeenCalledWith('counselor-1', 'provider');
+    });
+
+    it('should return "employee" for Regular_User role', async () => {
+      const regularUser: JwtPayload = {
+        sub: 'user-1',
+        email: 'user@example.com',
+        role: 'Regular_User',
+      };
+      service.getConversations.mockResolvedValue({ conversations: [] });
+
+      await controller.getConversations(regularUser);
+
+      expect(service.getConversations).toHaveBeenCalledWith('user-1', 'employee');
+    });
+
+    it('should return "employee" for Super_Admin role (default)', async () => {
+      const adminUser: JwtPayload = {
+        sub: 'admin-1',
+        email: 'admin@example.com',
+        role: 'Super_Admin',
+      };
+      service.getConversations.mockResolvedValue({ conversations: [] });
+
+      await controller.getConversations(adminUser);
+
+      expect(service.getConversations).toHaveBeenCalledWith('admin-1', 'employee');
+    });
+
+    it('should return "employee" for any unrecognized role', async () => {
+      const unknownUser: JwtPayload = {
+        sub: 'user-2',
+        email: 'unknown@example.com',
+        role: 'UnknownRole',
+      };
+      service.getConversations.mockResolvedValue({ conversations: [] });
+
+      await controller.getConversations(unknownUser);
+
+      expect(service.getConversations).toHaveBeenCalledWith('user-2', 'employee');
+    });
   });
 
   describe('negotiateSignalR', () => {

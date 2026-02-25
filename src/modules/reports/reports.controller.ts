@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger'
 import { ReportsService } from './reports.service';
 import { QueueReportExportDto } from './dto';
 import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 
 @ApiTags('Reports')
@@ -12,14 +13,28 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Get('dashboard')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get dashboard summary (overall stats)' })
   async getDashboardSummary() {
     return this.reportsService.getDashboardSummary();
   }
 
   @Get('utilization')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('utilization_reports', 'read')
   @ApiOperation({ summary: 'Get utilization report (sessions completed vs contract limits)' })
   @ApiQuery({ name: 'startDate', required: false, type: String })
   @ApiQuery({ name: 'endDate', required: false, type: String })
@@ -33,7 +48,14 @@ export class ReportsController {
   }
 
   @Get('utilization/detailed')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('utilization_reports', 'read')
   @ApiOperation({ summary: 'Get detailed utilization report with demographics and trends' })
   @ApiQuery({ name: 'accountId', required: true, type: String })
   @ApiQuery({ name: 'startDate', required: true, type: String })
@@ -51,7 +73,14 @@ export class ReportsController {
   }
 
   @Get('accounts/listing')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({
     summary: 'Get all accounts listing with contracts, utilization, employee counts',
   })
@@ -60,21 +89,43 @@ export class ReportsController {
   }
 
   @Get('account/:accountId')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get account report (cases, sessions, employees)' })
   async getAccountReport(@Param('accountId', ParseUuidPipe) accountId: string) {
     return this.reportsService.getAccountReport(accountId);
   }
 
   @Get('hr-dashboard/:accountId')
-  @Roles('admin', 'manager', 'hr_poc')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get HR POC read-only dashboard for a company' })
   async getHrDashboard(@Param('accountId', ParseUuidPipe) accountId: string) {
     return this.reportsService.getHrDashboard(accountId);
   }
 
   @Get('engagement')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get engagement report (cases, sessions, cancellation/no-show rates)' })
   @ApiQuery({ name: 'startDate', required: true, type: String })
   @ApiQuery({ name: 'endDate', required: true, type: String })
@@ -86,7 +137,14 @@ export class ReportsController {
   }
 
   @Post('export')
-  @Roles('admin', 'manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Queue a report export (PDF/CSV/XLSX)' })
   async queueExport(@Body() dto: QueueReportExportDto) {
     return this.reportsService.queueExport(dto.type, dto.format, dto.filters || {});

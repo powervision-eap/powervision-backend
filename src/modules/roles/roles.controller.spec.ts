@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { RolesController } from './roles.controller';
 import { RolesService } from './roles.service';
 import { CreateRoleDto, UpdateRoleDto, SetPermissionsDto } from './dto';
+import { PermissionGuard } from '@/common/guards';
 
 describe('RolesController', () => {
   let controller: RolesController;
@@ -29,7 +30,10 @@ describe('RolesController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RolesController],
       providers: [{ provide: RolesService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<RolesController>(RolesController);
   });
@@ -118,8 +122,8 @@ describe('RolesController', () => {
       const id = 'role-uuid';
       const dto: SetPermissionsDto = {
         permissions: [
-          { module: 'users', canCreate: true, canRead: true, canUpdate: false, canDelete: false },
-          { module: 'cases', canCreate: true, canRead: true, canUpdate: true, canDelete: false },
+          { module: 'user_profile', accessLevel: 'read' },
+          { module: 'provider_portal', accessLevel: 'write' },
         ],
       };
       const actorId = 'actor-uuid';

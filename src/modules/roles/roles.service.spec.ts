@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { RolesService } from './roles.service';
-import { Role, RolePermission } from '@/database/entities';
+import { Role, RolePermission, User } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createRole } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
@@ -11,11 +11,13 @@ describe('RolesService', () => {
   let service: RolesService;
   let roleRepo: ReturnType<typeof createMockRepository>;
   let permissionRepo: ReturnType<typeof createMockRepository>;
+  let userRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
 
   beforeEach(async () => {
     roleRepo = createMockRepository();
     permissionRepo = createMockRepository();
+    userRepo = createMockRepository();
     auditService = createMockAuditService();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -23,6 +25,7 @@ describe('RolesService', () => {
         RolesService,
         { provide: getRepositoryToken(Role), useValue: roleRepo },
         { provide: getRepositoryToken(RolePermission), useValue: permissionRepo },
+        { provide: getRepositoryToken(User), useValue: userRepo },
         { provide: AuditService, useValue: auditService },
       ],
     }).compile();
@@ -32,6 +35,8 @@ describe('RolesService', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    // Clear permission cache between tests
+    (service as any).permissionCache.clear();
   });
 
   describe('findAll', () => {
@@ -130,17 +135,29 @@ describe('RolesService', () => {
   });
 
   describe('setPermissions', () => {
-    it('should replace permissions for a role', async () => {
+    it('should replace permissions for a role and convert legacy levels to CRUD flags', async () => {
       const role = createRole({ id: 'role-1' });
       roleRepo.findOne.mockResolvedValue(role);
       permissionRepo.save.mockResolvedValue([
         {
           roleId: 'role-1',
-          module: 'users',
-          canCreate: true,
+          module: 'user_profile',
+          canNavigate: true,
           canRead: true,
+          canCreate: false,
           canUpdate: false,
           canDelete: false,
+          isRestricted: false,
+        },
+        {
+          roleId: 'role-1',
+          module: 'scheduler_portal',
+          canNavigate: true,
+          canRead: true,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: false,
+          isRestricted: false,
         },
       ]);
 
@@ -148,14 +165,17 @@ describe('RolesService', () => {
         'role-1',
         {
           permissions: [
-            { module: 'users', canCreate: true, canRead: true, canUpdate: false, canDelete: false },
+            { module: 'user_profile', accessLevel: 'read' as const },
+            { module: 'scheduler_portal', accessLevel: 'write' as const },
           ],
         },
         'actor',
       );
 
       expect(permissionRepo.delete).toHaveBeenCalledWith({ roleId: 'role-1' });
-      expect(result).toHaveLength(1);
+      expect(result).toHaveLength(2);
+      expect(result[0].canRead).toBe(true);
+      expect(result[1].canUpdate).toBe(true);
     });
   });
 
@@ -183,54 +203,330 @@ describe('RolesService', () => {
   });
 
   describe('getPermissions', () => {
-    it('should return permissions for a role', async () => {
+    it('should return permissions for a role with computed accessLevel', async () => {
       const role = createRole({ id: 'role-1' });
       roleRepo.findOne.mockResolvedValue(role);
       const permissions = [
         {
           roleId: 'role-1',
-          module: 'users',
-          canCreate: true,
+          module: 'user_profile',
+          canNavigate: true,
           canRead: true,
+          canCreate: false,
           canUpdate: false,
           canDelete: false,
+          isRestricted: false,
+        },
+        {
+          roleId: 'role-1',
+          module: 'provider_portal',
+          canNavigate: true,
+          canRead: true,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: false,
+          isRestricted: false,
         },
       ];
       permissionRepo.find.mockResolvedValue(permissions);
 
       const result = await service.getPermissions('role-1');
 
-      expect(result).toEqual(permissions);
-      expect(permissionRepo.find).toHaveBeenCalledWith({ where: { roleId: 'role-1' } });
+      expect(result).toHaveLength(2);
+      expect(result[0].accessLevel).toBe('read');
+      expect(result[1].accessLevel).toBe('write');
+      expect(permissionRepo.find).toHaveBeenCalledWith({
+        where: { roleId: 'role-1' },
+        order: { module: 'ASC' },
+      });
     });
 
     it('should throw NotFoundException if role not found', async () => {
       roleRepo.findOne.mockResolvedValue(null);
-
       await expect(service.getPermissions('missing')).rejects.toThrow(NotFoundException);
     });
   });
 
-  describe('hasPermission', () => {
-    it('should return true if permission exists', async () => {
-      permissionRepo.findOne.mockResolvedValue({
+  describe('can', () => {
+    it('should grant navigate permission when canNavigate is true', async () => {
+      const permission = {
         roleId: 'role-1',
-        module: 'users',
-        canCreate: true,
-        canRead: true,
+        module: 'scheduler_portal',
+        canNavigate: true,
+        canRead: false,
+        canCreate: false,
         canUpdate: false,
         canDelete: false,
-      });
+        isRestricted: false,
+      };
+      permissionRepo.find.mockResolvedValue([permission]);
 
-      const result = await service.hasPermission('role-1', 'users', 'canCreate');
+      const result = await service.can('role-1', 'scheduler_portal', 'navigate');
       expect(result).toBe(true);
     });
 
-    it('should return false if no permission found', async () => {
-      permissionRepo.findOne.mockResolvedValue(null);
+    it('should deny read when only navigate is granted', async () => {
+      const permission = {
+        module: 'scheduler_portal',
+        canNavigate: true,
+        canRead: false,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+        isRestricted: false,
+      };
+      permissionRepo.find.mockResolvedValue([permission]);
 
-      const result = await service.hasPermission('role-1', 'users', 'canDelete');
+      const result = await service.can('role-1', 'scheduler_portal', 'read');
       expect(result).toBe(false);
+    });
+
+    it('should grant all actions when all flags are true', async () => {
+      const permission = {
+        module: 'provider_portal',
+        canNavigate: true,
+        canRead: true,
+        canCreate: true,
+        canUpdate: true,
+        canDelete: true,
+        isRestricted: false,
+      };
+      permissionRepo.find.mockResolvedValue([permission]);
+
+      expect(await service.can('role-1', 'provider_portal', 'navigate')).toBe(true);
+      expect(await service.can('role-1', 'provider_portal', 'read')).toBe(true);
+      expect(await service.can('role-1', 'provider_portal', 'create')).toBe(true);
+      expect(await service.can('role-1', 'provider_portal', 'update')).toBe(true);
+      expect(await service.can('role-1', 'provider_portal', 'delete')).toBe(true);
+    });
+
+    it('should return false if no permission record found', async () => {
+      permissionRepo.find.mockResolvedValue([]);
+      const result = await service.can('role-1', 'user_profile', 'read');
+      expect(result).toBe(false);
+    });
+
+    it('should enforce restricted scope when checking ownership', async () => {
+      const permission = {
+        module: 'provider_portal',
+        canRead: true,
+        isRestricted: true,
+        canNavigate: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      };
+      permissionRepo.find.mockResolvedValue([permission]);
+
+      const allowed = await service.can(
+        'role-1',
+        'provider_portal',
+        'read',
+        'user-123',
+        'user-123',
+      );
+      const denied = await service.can('role-1', 'provider_portal', 'read', 'user-456', 'user-123');
+
+      expect(allowed).toBe(true);
+      expect(denied).toBe(false);
+    });
+
+    it('should grant access when isRestricted but no ownership check provided', async () => {
+      const permission = {
+        module: 'provider_portal',
+        canRead: true,
+        isRestricted: true,
+        canNavigate: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      };
+      permissionRepo.find.mockResolvedValue([permission]);
+
+      // If no ownerId/userId provided, we don't enforce restriction
+      const result = await service.can('role-1', 'provider_portal', 'read');
+      expect(result).toBe(true);
+    });
+  });
+
+  describe('isRestricted', () => {
+    it('should return true when permission has isRestricted flag', async () => {
+      const permission = {
+        module: 'provider_portal',
+        canRead: true,
+        isRestricted: true,
+        canNavigate: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      };
+      permissionRepo.find.mockResolvedValue([permission]);
+
+      const result = await service.isRestricted('role-1', 'provider_portal');
+      expect(result).toBe(true);
+    });
+
+    it('should return false when permission is not restricted', async () => {
+      const permission = {
+        module: 'provider_portal',
+        canRead: true,
+        isRestricted: false,
+        canNavigate: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      };
+      permissionRepo.find.mockResolvedValue([permission]);
+
+      const result = await service.isRestricted('role-1', 'provider_portal');
+      expect(result).toBe(false);
+    });
+
+    it('should return false when no permission record found', async () => {
+      permissionRepo.find.mockResolvedValue([]);
+      const result = await service.isRestricted('role-1', 'user_profile');
+      expect(result).toBe(false);
+    });
+  });
+
+  describe('getUserCount', () => {
+    it('should return the count of users assigned to a role', async () => {
+      const role = createRole();
+      roleRepo.findOne.mockResolvedValue(role);
+      userRepo.count.mockResolvedValue(5);
+
+      const result = await service.getUserCount(role.id);
+
+      expect(result).toBe(5);
+      expect(roleRepo.findOne).toHaveBeenCalledWith({
+        where: { id: role.id },
+        relations: ['permissions'],
+      });
+      expect(userRepo.count).toHaveBeenCalledWith({ where: { roleId: role.id } });
+    });
+
+    it('should throw NotFoundException if role does not exist', async () => {
+      roleRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.getUserCount('non-existent-id')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should return 0 when no users are assigned to the role', async () => {
+      const role = createRole();
+      roleRepo.findOne.mockResolvedValue(role);
+      userRepo.count.mockResolvedValue(0);
+
+      const result = await service.getUserCount(role.id);
+
+      expect(result).toBe(0);
+    });
+  });
+
+  describe('assignRoleToUser', () => {
+    it('should update both roleId and role string atomically', async () => {
+      const role = createRole({ id: 'role-123', name: 'EAPCounseling_Counselor' });
+      const user = { id: 'user-456', roleId: 'old-role-id', role: 'Regular_User' } as User;
+      const updatedUser = {
+        ...user,
+        roleId: 'role-123',
+        role: 'EAPCounseling_Counselor',
+        roleEntity: role,
+      };
+
+      roleRepo.findOne.mockResolvedValue(role); // For findById(roleId)
+      userRepo.findOne
+        .mockResolvedValueOnce(user) // First call: verify user exists
+        .mockResolvedValueOnce(updatedUser); // Second call: return updated user
+      userRepo.update.mockResolvedValue({ affected: 1 } as any);
+
+      const result = await service.assignRoleToUser('user-456', 'role-123', 'actor-789');
+
+      expect(result.roleId).toBe('role-123');
+      expect(result.role).toBe('EAPCounseling_Counselor');
+      expect(userRepo.update).toHaveBeenCalledWith('user-456', {
+        roleId: 'role-123',
+        role: 'EAPCounseling_Counselor',
+      });
+    });
+
+    it('should throw NotFoundException if user does not exist', async () => {
+      const role = createRole({ id: 'role-123' });
+      roleRepo.findOne.mockResolvedValue(role);
+      userRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.assignRoleToUser('missing-user', 'role-123', 'actor-789'),
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        service.assignRoleToUser('missing-user', 'role-123', 'actor-789'),
+      ).rejects.toThrow('User missing-user not found');
+    });
+
+    it('should throw NotFoundException if role does not exist', async () => {
+      roleRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.assignRoleToUser('user-456', 'missing-role', 'actor-789'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should audit the role assignment with before/after values', async () => {
+      const role = createRole({ id: 'role-123', name: 'Super_Admin' });
+      const user = { id: 'user-456', roleId: 'old-role-id', role: 'Regular_User' } as User;
+      const updatedUser = {
+        ...user,
+        roleId: 'role-123',
+        role: 'Super_Admin',
+        roleEntity: role,
+      };
+
+      roleRepo.findOne.mockResolvedValue(role); // For findById(roleId)
+      userRepo.findOne
+        .mockResolvedValueOnce(user) // First call: verify user exists
+        .mockResolvedValueOnce(updatedUser); // Second call: return updated user
+      userRepo.update.mockResolvedValue({ affected: 1 } as any);
+
+      await service.assignRoleToUser('user-456', 'role-123', 'actor-789');
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'user',
+          entityId: 'user-456',
+          actorId: 'actor-789',
+          oldValue: { roleId: 'old-role-id', role: 'Regular_User' },
+          newValue: { roleId: 'role-123', role: 'Super_Admin' },
+        }),
+      );
+    });
+
+    it('should sync role string to match roleEntity.name', async () => {
+      const role = createRole({ id: 'role-999', name: 'InformationSystems_Admin' });
+      const user = {
+        id: 'user-111',
+        roleId: 'role-999',
+        role: 'stale_role_string', // Out of sync
+      } as User;
+      const updatedUser = {
+        ...user,
+        roleId: 'role-999',
+        role: 'InformationSystems_Admin', // Synced
+        roleEntity: role,
+      };
+
+      roleRepo.findOne.mockResolvedValue(role); // For findById(roleId)
+      userRepo.findOne
+        .mockResolvedValueOnce(user) // First call: verify user exists
+        .mockResolvedValueOnce(updatedUser); // Second call: return updated user
+      userRepo.update.mockResolvedValue({ affected: 1 } as any);
+
+      const result = await service.assignRoleToUser('user-111', 'role-999', 'actor-sync');
+
+      expect(result.role).toBe('InformationSystems_Admin');
+      expect(userRepo.update).toHaveBeenCalledWith('user-111', {
+        roleId: 'role-999',
+        role: 'InformationSystems_Admin',
+      });
     });
   });
 });

@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { EmailTemplatesController } from './email-templates.controller';
 import { EmailTemplatesService } from './email-templates.service';
+import { PermissionGuard } from '@/common/guards';
 
 describe('EmailTemplatesController', () => {
   let controller: EmailTemplatesController;
@@ -24,7 +25,10 @@ describe('EmailTemplatesController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [EmailTemplatesController],
       providers: [{ provide: EmailTemplatesService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<EmailTemplatesController>(EmailTemplatesController);
   });

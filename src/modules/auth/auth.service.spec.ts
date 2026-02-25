@@ -41,7 +41,7 @@ describe('AuthService', () => {
   let passwordHistoryRepo: ReturnType<typeof createMockRepository>;
   let cacheManager: any;
   let mockTransactionManager: { update: jest.Mock; save: jest.Mock; create: jest.Mock };
-  let dataSource: { transaction: jest.Mock };
+  let dataSource: { transaction: jest.Mock; getRepository: jest.Mock };
 
   const testUser = createUser({
     id: 'user-1',
@@ -73,8 +73,16 @@ describe('AuthService', () => {
       create: jest.fn((_, data) => data),
     };
 
+    const mockRoleRepository = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 'role-id-regular-user',
+        name: 'Regular_User',
+      }),
+    };
+
     dataSource = {
       transaction: jest.fn((cb) => cb(mockTransactionManager)),
+      getRepository: jest.fn().mockReturnValue(mockRoleRepository),
     };
 
     usersService = {
@@ -427,13 +435,30 @@ describe('AuthService', () => {
 
   describe('getProfile', () => {
     it('should return user profile without sensitive fields', async () => {
-      (usersService.findById as jest.Mock).mockResolvedValue(testUser);
+      const mockUserRepo = {
+        findOne: jest.fn().mockResolvedValue({
+          ...testUser,
+          roleEntity: {
+            name: 'Regular_User',
+            displayName: 'Regular User',
+            adminAccess: false,
+            cmsAccess: false,
+            mobileAccess: true,
+            permissionsVersion: new Date('2025-01-01'),
+          },
+        }),
+      };
+      dataSource.getRepository.mockReturnValue(mockUserRepo);
 
       const result = (await service.getProfile('user-1')) as any;
 
       expect(result.passwordHash).toBeUndefined();
       expect(result.refreshToken).toBeUndefined();
       expect(result.email).toBe('test@test.com');
+      expect(mockUserRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 'user-1', deletedAt: expect.anything() },
+        relations: ['roleEntity'],
+      });
     });
   });
 

@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { AccountsService } from './accounts.service';
 import {
@@ -7,53 +17,99 @@ import {
   CreateAccountPocDto,
   CreateProgramScopeDto,
 } from './dto';
-import { Roles, CurrentUser } from '@/common/decorators';
+import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
 import { PaginationDto } from '@/common/dto';
+import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Accounts')
 @ApiBearerAuth()
 @Controller('accounts')
+@UseGuards(PermissionGuard)
 export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
   @Post()
-  @Roles('admin', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('account_management', 'create')
   @ApiOperation({ summary: 'Create account (admin only)' })
   create(@Body() dto: CreateAccountDto, @CurrentUser('sub') actorId: string) {
     return this.accountsService.create(dto, actorId);
   }
 
   @Get()
-  @Roles('admin', 'manager', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all accounts' })
   findAll(@Query() pagination: PaginationDto) {
     return this.accountsService.findAll(pagination.page, pagination.limit);
   }
 
   @Get(':id')
-  @Roles('admin', 'manager', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.findById(id);
   }
 
   @Get(':id/contracts')
-  @Roles('admin', 'manager', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get account contracts' })
   getContracts(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getContracts(id);
   }
 
   @Get(':id/headcount-history')
-  @Roles('admin', 'manager', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account headcount history' })
   getHeadcountHistory(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getHeadcountHistory(id);
   }
 
   @Patch(':id')
-  @Roles('admin', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account (admin only)' })
   update(
     @Param('id', ParseUuidPipe) id: string,
@@ -64,7 +120,8 @@ export class AccountsController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'super_admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete account (admin only)' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.accountsService.softDelete(id, actorId);
@@ -73,14 +130,28 @@ export class AccountsController {
   // --- POC Management ---
 
   @Get(':id/pocs')
-  @Roles('admin', 'manager', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account POCs' })
   getPocs(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getPocs(id);
   }
 
   @Post(':id/pocs')
-  @Roles('admin', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('account_management', 'create')
   @ApiOperation({ summary: 'Create account POC' })
   createPoc(
     @Param('id', ParseUuidPipe) id: string,
@@ -93,7 +164,15 @@ export class AccountsController {
   // --- Program Scope Management ---
 
   @Get(':id/contracts/:contractId/scopes')
-  @Roles('admin', 'manager', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get contract program scopes' })
   getScopes(
     @Param('id', ParseUuidPipe) id: string,
@@ -103,7 +182,13 @@ export class AccountsController {
   }
 
   @Post(':id/contracts/:contractId/scopes')
-  @Roles('admin', 'super_admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('eap_contract', 'create')
   @ApiOperation({ summary: 'Create contract program scope' })
   createScope(
     @Param('id', ParseUuidPipe) id: string,

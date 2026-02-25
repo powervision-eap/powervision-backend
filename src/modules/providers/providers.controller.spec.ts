@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProvidersController } from './providers.controller';
 import { ProvidersService } from './providers.service';
 import { CreateProviderDto, UpdateProviderDto } from './dto';
+import { PermissionGuard } from '@/common/guards';
 
 describe('ProvidersController', () => {
   let controller: ProvidersController;
@@ -55,7 +56,10 @@ describe('ProvidersController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ProvidersController],
       providers: [{ provide: ProvidersService, useValue: mockService }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<ProvidersController>(ProvidersController);
     service = module.get(ProvidersService);

@@ -109,6 +109,10 @@ describe('JwtStrategy', () => {
         email: payload.email,
         role: payload.role,
         roleId: payload.roleId,
+        adminAccess: false,
+        cmsAccess: false,
+        mobileAccess: false,
+        permissionsVersion: undefined,
       });
     });
 
@@ -171,6 +175,10 @@ describe('JwtStrategy', () => {
         email: 'admin@example.com',
         role: 'admin',
         roleId: 'role-789',
+        adminAccess: false,
+        cmsAccess: false,
+        mobileAccess: false,
+        permissionsVersion: undefined,
       });
     });
 

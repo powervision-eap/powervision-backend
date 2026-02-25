@@ -1,6 +1,5 @@
-import { IsEmail, IsString, MinLength, MaxLength, IsEnum, IsOptional } from 'class-validator';
+import { IsEmail, IsString, MinLength, MaxLength, IsOptional, IsUUID } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { USER_ROLES, UserRole } from '@/database/entities';
 
 export class CreateUserDto {
   @ApiProperty()
@@ -25,8 +24,15 @@ export class CreateUserDto {
   @IsString()
   lastName: string;
 
-  @ApiPropertyOptional({ enum: USER_ROLES, default: 'consultant' })
-  @IsEnum(USER_ROLES)
+  @ApiPropertyOptional({ description: 'Legacy role string for backward compatibility' })
+  @IsString()
   @IsOptional()
-  role?: UserRole = 'consultant';
+  role?: string;
+
+  @ApiPropertyOptional({
+    description: 'UUID of the linked Role entity (preferred over role string)',
+  })
+  @IsUUID()
+  @IsOptional()
+  roleId?: string;
 }

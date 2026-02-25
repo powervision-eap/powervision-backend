@@ -4,6 +4,7 @@ import { EmployeesService } from './employees.service';
 import { CreateEmployeeDto, UpdateEmployeeDto } from './dto';
 import { PaginatedResponseDto } from '@/common/dto';
 import { Employee } from '@/database/entities';
+import { PermissionGuard } from '@/common/guards';
 
 describe('EmployeesController', () => {
   let controller: EmployeesController;
@@ -33,7 +34,10 @@ describe('EmployeesController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [EmployeesController],
       providers: [{ provide: EmployeesService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<EmployeesController>(EmployeesController);
   });

@@ -3,6 +3,7 @@ import { AuditController } from './audit.controller';
 import { AuditService } from './audit.service';
 import { AuditQueryDto, AuditSortDto } from './dto';
 import { SortOrder } from '@/common/dto';
+import { PermissionGuard } from '@/common/guards';
 
 describe('AuditController', () => {
   let controller: AuditController;
@@ -18,7 +19,10 @@ describe('AuditController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuditController],
       providers: [{ provide: AuditService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<AuditController>(AuditController);
   });
