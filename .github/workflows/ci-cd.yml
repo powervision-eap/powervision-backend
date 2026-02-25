@@ -151,13 +151,12 @@ jobs:
 
       # CodeQL SAST — Static analysis of TypeScript/JavaScript source code
       # Finds: SQL injection, XSS, insecure crypto, hardcoded secrets, etc.
-      # Results: GitHub Security tab → Code scanning (informational, non-blocking)
+      # Results: GitHub Security tab → Code scanning (BLOCKING — fails pipeline on findings)
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: javascript-typescript
           queries: security-extended  # Security + extra quality rules
-        continue-on-error: true  # Don't block deploys on CodeQL findings
 
       # npm audit for known vulnerabilities in production dependencies
       # Level: critical (not high) — known high-severity false positives with no upstream fix:
@@ -171,14 +170,12 @@ jobs:
       # CodeQL autobuild — Automatically builds TypeScript project for analysis
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/autobuild@v3
-        continue-on-error: true
 
       # Upload results to GitHub Security tab
       - name: Upload CodeQL Results
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:javascript-typescript"
-        continue-on-error: true
 
   build:
     name: Build
