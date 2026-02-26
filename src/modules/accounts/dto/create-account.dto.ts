@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsInt, Min } from 'class-validator';
+import { IsString, IsOptional, IsInt, Min, IsDateString, IsBoolean, IsUUID } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateAccountDto {
@@ -26,10 +26,15 @@ export class CreateAccountDto {
   @IsOptional()
   state?: string;
 
-  @ApiPropertyOptional({ default: 'USA' })
+  @ApiPropertyOptional({ default: 'PH' })
   @IsString()
   @IsOptional()
-  country?: string = 'USA';
+  country?: string = 'PH';
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  zipCode?: string;
 
   @ApiPropertyOptional()
   @IsString()
@@ -50,4 +55,114 @@ export class CreateAccountDto {
   @IsInt()
   @Min(0)
   headcount: number;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  companyCode?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  logoUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  secondaryLogoUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  faviconUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  brandColor?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  vatStatus?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  tin?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsBoolean()
+  @IsOptional()
+  isActive?: boolean;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  inceptionDate?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  terminationDate?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  accountType?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  alias?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  primaryOffice?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  billingAddress?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  billingCity?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  billingState?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  billingZipCode?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  billingCountry?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsBoolean()
+  @IsOptional()
+  billingSameAsMailing?: boolean;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  infomercialsFormat?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  managerId?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  parentAccountId?: string;
 }

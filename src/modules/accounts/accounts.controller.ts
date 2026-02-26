@@ -16,6 +16,8 @@ import {
   UpdateAccountDto,
   CreateAccountPocDto,
   CreateProgramScopeDto,
+  CreateContractDto,
+  UpdateContractDto,
 } from './dto';
 import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
@@ -85,6 +87,43 @@ export class AccountsController {
   @ApiOperation({ summary: 'Get account contracts' })
   getContracts(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getContracts(id);
+  }
+
+  @Post(':id/contracts')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('eap_contract', 'create')
+  @ApiOperation({ summary: 'Create contract for account' })
+  createContract(
+    @Param('id', ParseUuidPipe) id: string,
+    @Body() dto: CreateContractDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    // Ensure accountId in DTO matches the URL parameter
+    dto.accountId = id;
+    return this.accountsService.createContract(dto, actorId);
+  }
+
+  @Patch(':id/contracts/:contractId')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('eap_contract', 'update')
+  @ApiOperation({ summary: 'Update contract' })
+  updateContract(
+    @Param('id', ParseUuidPipe) _accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Body() dto: UpdateContractDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updateContract(contractId, dto, actorId);
   }
 
   @Get(':id/headcount-history')

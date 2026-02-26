@@ -1,7 +1,10 @@
-import { Entity, Column, Index } from 'typeorm';
+import { Entity, Column, Index, ManyToOne, JoinColumn } from 'typeorm';
 import { BaseEntity } from './base.entity';
+import { User } from './user.entity';
 
 @Index(['isActive'])
+@Index(['managerId'])
+@Index(['parentAccountId'])
 @Entity('accounts')
 export class Account extends BaseEntity {
   @Column({ type: 'varchar', length: 255 })
@@ -19,7 +22,7 @@ export class Account extends BaseEntity {
   @Column({ type: 'varchar', length: 50, nullable: true })
   state: string | null;
 
-  @Column({ type: 'varchar', length: 100, default: 'USA' })
+  @Column({ type: 'varchar', length: 100, default: 'PH' })
   country: string;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
@@ -57,4 +60,57 @@ export class Account extends BaseEntity {
 
   @Column({ type: 'int', default: 0 })
   headcount: number;
+
+  @Column({ name: 'inception_date', type: 'date', nullable: true })
+  inceptionDate: Date | null;
+
+  @Column({ name: 'termination_date', type: 'date', nullable: true })
+  terminationDate: Date | null;
+
+  @Column({ name: 'account_type', type: 'varchar', length: 50, nullable: true })
+  accountType: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  alias: string | null;
+
+  @Column({ name: 'primary_office', type: 'varchar', length: 255, nullable: true })
+  primaryOffice: string | null;
+
+  @Column({ name: 'zip_code', type: 'varchar', length: 20, nullable: true })
+  zipCode: string | null;
+
+  @Column({ name: 'billing_address', type: 'varchar', length: 255, nullable: true })
+  billingAddress: string | null;
+
+  @Column({ name: 'billing_city', type: 'varchar', length: 100, nullable: true })
+  billingCity: string | null;
+
+  @Column({ name: 'billing_state', type: 'varchar', length: 50, nullable: true })
+  billingState: string | null;
+
+  @Column({ name: 'billing_zip_code', type: 'varchar', length: 20, nullable: true })
+  billingZipCode: string | null;
+
+  @Column({ name: 'billing_country', type: 'varchar', length: 100, nullable: true })
+  billingCountry: string | null;
+
+  @Column({ name: 'billing_same_as_mailing', type: 'boolean', default: false })
+  billingSameAsMailing: boolean;
+
+  @Column({ name: 'infomercials_format', type: 'varchar', length: 50, nullable: true })
+  infomercialsFormat: string | null;
+
+  @Column({ name: 'manager_id', type: 'uuid', nullable: true })
+  managerId: string | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'manager_id' })
+  manager: User | null;
+
+  @Column({ name: 'parent_account_id', type: 'uuid', nullable: true })
+  parentAccountId: string | null;
+
+  @ManyToOne(() => Account, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'parent_account_id' })
+  parentAccount: Account | null;
 }

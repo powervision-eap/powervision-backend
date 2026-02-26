@@ -68,6 +68,32 @@ describe('EmployeesService', () => {
       );
       expect(result.id).toBe('new-emp-id');
     });
+
+    it('should create employee with separated status', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP002',
+        firstName: 'Jane',
+        lastName: 'Smith',
+        email: 'jane.smith@test.com',
+        status: 'separated',
+      };
+      const saved = { id: 'separated-emp-id', ...dto };
+
+      employeeRepo.save.mockResolvedValue(saved);
+
+      const result = await service.create(dto as any, 'actor-uuid');
+
+      expect(employeeRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountId: 'acc-id',
+          status: 'separated',
+          createdBy: 'actor-uuid',
+        }),
+      );
+      expect(result.id).toBe('separated-emp-id');
+      expect(auditService.log).toHaveBeenCalled();
+    });
   });
 
   describe('findAll', () => {

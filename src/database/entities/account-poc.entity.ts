@@ -37,4 +37,16 @@ export class AccountPoc extends BaseEntity {
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
+
+  @Column({ name: 'job_title', type: 'varchar', length: 100, nullable: true })
+  jobTitle: string | null;
+
+  @Column({ name: 'contact_level', type: 'varchar', length: 50, nullable: true })
+  contactLevel: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  address: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  department: string | null;
 }

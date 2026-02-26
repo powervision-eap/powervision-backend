@@ -647,12 +647,100 @@ async function seed() {
       description: 'Group training or seminar',
       category: 'education',
     },
+    {
+      code: 'RELATIONSHIP',
+      name: 'Relationship Counseling',
+      description: 'Counseling for relationship issues',
+      category: 'therapy',
+    },
+    {
+      code: 'FINANCIAL_CONSULT',
+      name: 'Financial Consultation',
+      description: 'Financial advice and planning',
+      category: 'consultation',
+    },
+    {
+      code: 'LEGAL_CONSULT',
+      name: 'Legal Consultation',
+      description: 'Legal advice and guidance',
+      category: 'consultation',
+    },
+    {
+      code: 'ORIENTATION',
+      name: 'EAP Orientation',
+      description: 'Introduction to EAP services',
+      category: 'organizational',
+    },
+    {
+      code: 'LEARNING',
+      name: 'Learning & Development',
+      description: 'Professional development and training',
+      category: 'organizational',
+    },
+    {
+      code: 'MH_CONSULT',
+      name: 'Mental Health Consultation',
+      description: 'Mental health advisory session',
+      category: 'organizational',
+    },
+    {
+      code: 'MH_POLICY',
+      name: 'Mental Health Policy Development',
+      description: 'Development of mental health policies',
+      category: 'organizational',
+    },
+    {
+      code: 'PROMO',
+      name: 'Promotional Activity',
+      description: 'EAP promotional event or activity',
+      category: 'organizational',
+    },
+    {
+      code: 'CLIENT_MEETING',
+      name: 'Client Meeting',
+      description: 'Meeting with client organization',
+      category: 'organizational',
+    },
+    {
+      code: 'MH_SURVEY',
+      name: 'Mental Health Survey',
+      description: 'Mental health assessment survey',
+      category: 'organizational',
+    },
+    {
+      code: 'MGMT_REFERRAL',
+      name: 'Management Referral',
+      description: 'Referral from management',
+      category: 'organizational',
+    },
+    {
+      code: 'SUPERVISOR_REFERRAL',
+      name: 'Supervisor Referral',
+      description: 'Referral from supervisor',
+      category: 'intake',
+    },
+    {
+      code: 'INFO_CALL',
+      name: 'Information Call',
+      description: 'General information and inquiry call',
+      category: 'intake',
+    },
   ];
 
   for (const data of serviceCodeData) {
     const existing = await serviceCodeRepo.findOne({ where: { code: data.code } });
     if (!existing) {
       await serviceCodeRepo.save(serviceCodeRepo.create(data));
+    } else {
+      // Update existing service code to ensure category and other fields are current
+      const categoryChanged = existing.category !== data.category;
+      if (categoryChanged) {
+        console.log(
+          `Updating service code ${data.code}: category ${existing.category} → ${data.category}`,
+        );
+      }
+      Object.assign(existing, data);
+      await serviceCodeRepo.save(existing);
     }
   }
   console.log(`Seeded ${serviceCodeData.length} service codes`);

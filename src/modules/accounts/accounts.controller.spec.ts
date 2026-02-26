@@ -24,6 +24,8 @@ describe('AccountsController', () => {
     createPoc: jest.Mock;
     getScopes: jest.Mock;
     createScope: jest.Mock;
+    createContract: jest.Mock;
+    updateContract: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -39,6 +41,8 @@ describe('AccountsController', () => {
       createPoc: jest.fn(),
       getScopes: jest.fn(),
       createScope: jest.fn(),
+      createContract: jest.fn(),
+      updateContract: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -205,6 +209,42 @@ describe('AccountsController', () => {
 
       expect(await controller.createScope(id, contractId, dto, actorId)).toEqual(result);
       expect(service.createScope).toHaveBeenCalledWith(id, contractId, dto, actorId);
+    });
+  });
+
+  describe('POST /:id/contracts', () => {
+    it('should call service.createContract with dto (including accountId) and actorId', async () => {
+      const id = 'account-uuid';
+      const dto = {
+        contractNumber: 'CON-001',
+        startDate: '2025-01-01',
+        endDate: '2025-12-31',
+      };
+      const actorId = 'actor-uuid';
+      const result = { id: 'contract-uuid', ...dto };
+
+      service.createContract.mockResolvedValue(result as any);
+
+      expect(await controller.createContract(id, dto as any, actorId)).toEqual(result);
+      expect(service.createContract).toHaveBeenCalledWith(
+        expect.objectContaining({ accountId: id, ...dto }),
+        actorId,
+      );
+    });
+  });
+
+  describe('PATCH /:id/contracts/:contractId', () => {
+    it('should call service.updateContract with contractId, dto, and actorId', async () => {
+      const id = 'account-uuid';
+      const contractId = 'contract-uuid';
+      const dto = { endDate: '2026-12-31' };
+      const actorId = 'actor-uuid';
+      const result = { id: contractId, endDate: '2026-12-31' };
+
+      service.updateContract.mockResolvedValue(result as any);
+
+      expect(await controller.updateContract(id, contractId, dto as any, actorId)).toEqual(result);
+      expect(service.updateContract).toHaveBeenCalledWith(contractId, dto, actorId);
     });
   });
 });

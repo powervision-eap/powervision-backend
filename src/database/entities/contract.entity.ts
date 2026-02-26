@@ -39,6 +39,27 @@ export class Contract extends BaseEntity {
 
   @Column({ name: 'post_employment_days', type: 'int', default: 0 })
   postEmploymentDays: number;
+
+  @Column({ type: 'text', nullable: true })
+  description: string | null;
+
+  @Column({ name: 'contract_type', type: 'varchar', length: 50, nullable: true })
+  contractType: string | null;
+
+  @Column({ name: 'client_type', type: 'varchar', length: 50, nullable: true })
+  clientType: string | null;
+
+  @Column({ type: 'varchar', length: 10, default: 'PHP' })
+  currency: string;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  rate: number | null;
+
+  @Column({ name: 'rate_type', type: 'varchar', length: 50, nullable: true })
+  rateType: string | null;
+
+  @Column({ name: 'data_destruction_required', type: 'boolean', default: false })
+  dataDestructionRequired: boolean;
 }
 
 export const CONTRACT_STATUS = ['active', 'expired', 'terminated'] as const;

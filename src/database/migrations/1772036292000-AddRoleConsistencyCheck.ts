@@ -30,7 +30,7 @@ export class AddRoleConsistencyCheck1772036292000 implements MigrationInterface 
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     // First, audit for any existing violations
-    const violations = await queryRunner.query<ViolationRow[]>(`
+    const violations = (await queryRunner.query(`
       SELECT u.id, u.email, u.role, r.name as role_entity_name
       FROM users u
       LEFT JOIN roles r ON u.role_id = r.id
@@ -38,7 +38,7 @@ export class AddRoleConsistencyCheck1772036292000 implements MigrationInterface 
         AND u.role_id IS NOT NULL 
         AND u.role != r.name
         AND u.deleted_at IS NULL
-    `);
+    `)) as ViolationRow[];
 
     if (violations.length > 0) {
       this.logger.warn(

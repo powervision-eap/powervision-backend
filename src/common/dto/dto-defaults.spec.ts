@@ -9,9 +9,9 @@ import { SubmitAssessmentDto } from '@/modules/assessments/dto/submit-assessment
 import { SetPermissionsDto } from '@/modules/roles/dto/set-permissions.dto';
 
 describe('DTO default values', () => {
-  it('CreateAccountDto should default country to USA', () => {
+  it('CreateAccountDto should default country to PH', () => {
     const dto = new CreateAccountDto();
-    expect(dto.country).toBe('USA');
+    expect(dto.country).toBe('PH');
   });
 
   // CreateUserDto no longer has default role - roles are assigned via roleId

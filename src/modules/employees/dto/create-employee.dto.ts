@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEmail, IsIn } from 'class-validator';
+import { IsString, IsOptional, IsEmail, IsIn, IsDateString } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EMPLOYEE_STATUS, EmployeeStatus } from '@/database/entities';
 
@@ -42,4 +42,29 @@ export class CreateEmployeeDto {
   @IsIn(EMPLOYEE_STATUS)
   @IsOptional()
   status?: EmployeeStatus = 'pending';
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  hireDate?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  separationDate?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  emergencyContactRelationship?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  sourceOfEapInfo?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  officeLocation?: string;
 }

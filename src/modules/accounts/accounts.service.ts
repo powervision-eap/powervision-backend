@@ -7,6 +7,8 @@ import {
   UpdateAccountDto,
   CreateAccountPocDto,
   CreateProgramScopeDto,
+  CreateContractDto,
+  UpdateContractDto,
 } from './dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
@@ -128,6 +130,53 @@ export class AccountsService {
       where: { accountId, deletedAt: IsNull() },
       order: { startDate: 'DESC' },
     });
+  }
+
+  async createContract(dto: CreateContractDto, actorId: string): Promise<Contract> {
+    // Verify account exists
+    await this.findById(dto.accountId);
+
+    const contract = this.contractRepository.create({
+      ...dto,
+      createdBy: actorId,
+    });
+
+    const saved = await this.contractRepository.save(contract);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'contract',
+      entityId: saved.id,
+      actorId,
+      newValue: saved,
+    });
+
+    return saved;
+  }
+
+  async updateContract(id: string, dto: UpdateContractDto, actorId: string): Promise<Contract> {
+    const contract = await this.contractRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+
+    if (!contract) {
+      throw new NotFoundException(`Contract ${id} not found`);
+    }
+
+    const oldValue = { ...contract };
+    Object.assign(contract, dto, { updatedBy: actorId });
+    const updated = await this.contractRepository.save(contract);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'contract',
+      entityId: id,
+      actorId,
+      oldValue,
+      newValue: updated,
+    });
+
+    return updated;
   }
 
   async getHeadcountHistory(accountId: string): Promise<HeadcountHistory[]> {

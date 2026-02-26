@@ -428,4 +428,84 @@ describe('AccountsService', () => {
       ).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('createContract', () => {
+    it('should create contract and log audit', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const dto = {
+        accountId: 'acc-id',
+        contractNumber: 'CON-001',
+        startDate: '2025-01-01',
+        endDate: '2025-12-31',
+      };
+      contractRepo.save.mockResolvedValue({ id: 'contract-id', ...dto });
+
+      const result = await service.createContract(dto as any, 'actor-uuid');
+
+      expect(contractRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountId: 'acc-id',
+          contractNumber: 'CON-001',
+          createdBy: 'actor-uuid',
+        }),
+      );
+      expect(contractRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'contract',
+          entityId: 'contract-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+      expect(result.id).toBe('contract-id');
+    });
+
+    it('should throw NotFoundException if account does not exist', async () => {
+      accountRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.createContract({ accountId: 'missing', contractNumber: 'CON-001' } as any, 'actor'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('updateContract', () => {
+    it('should update contract and log audit', async () => {
+      const existing = {
+        id: 'contract-id',
+        accountId: 'acc-id',
+        contractNumber: 'CON-001',
+        startDate: '2025-01-01',
+      };
+      contractRepo.findOne.mockResolvedValue(existing);
+      contractRepo.save.mockResolvedValue({ ...existing, endDate: '2025-12-31' });
+
+      const result = await service.updateContract(
+        'contract-id',
+        { endDate: '2025-12-31' } as any,
+        'actor-uuid',
+      );
+
+      expect(result.endDate).toBe('2025-12-31');
+      expect(contractRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'contract',
+          entityId: 'contract-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if contract does not exist', async () => {
+      contractRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateContract('missing', { endDate: '2025-12-31' } as any, 'actor'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
 });
