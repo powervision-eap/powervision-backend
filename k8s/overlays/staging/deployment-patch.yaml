@@ -30,6 +30,8 @@ spec:
             - name: DB_NAME
               value: "powervision"
             # Least-privilege user: SELECT, INSERT, UPDATE, DELETE only (no DDL)
+            # TODO: Create app_staging via migration 006_create_app_staging_user.sql
+            #       Pattern: same as 005 (dev), adjust role name and target database
             - name: DB_USER
               value: "app_staging"
             - name: DB_SSL

@@ -1,3 +1,23 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PowerVision Backend ConfigMap - Dev Environment
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# WHEN TO UPDATE:
+#   1. After running `az deployment sub create` (Bicep outputs → here)
+#   2. After DNS changes (update ALLOWED_ORIGINS)
+#   3. After Azure resource name changes (update endpoints)
+#
+# VALUES SOURCE:
+#   - Azure resource endpoints: From Bicep deployment outputs
+#   - Managed Identity: Federated via workload-identity (no secrets here)
+#   - Secrets (DB password, Notification Hub): Azure Key Vault (not in ConfigMap)
+#
+# DO NOT:
+#   - Hardcode secrets or passwords
+#   - Copy this to staging/prod without updating resource names
+#   - Use localhost origins in staging/prod
+# ═══════════════════════════════════════════════════════════════════════════════
+
 apiVersion: v1
 kind: ConfigMap
 metadata:

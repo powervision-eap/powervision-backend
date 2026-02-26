@@ -1,3 +1,28 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PowerVision Backend Ingress - Dev Environment
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# WHEN TO UPDATE:
+#   1. After DNS provisioning (update host: api-dev.powervision.com)
+#   2. When changing TLS certificate issuer (cert-manager annotations)
+#   3. When adjusting proxy timeouts or body size limits
+#
+# ⚠️  PREREQUISITES (verify before deploying):
+#   1. cert-manager installed: kubectl get pods -n cert-manager
+#   2. letsencrypt-prod ClusterIssuer exists: kubectl get clusterissuer letsencrypt-prod
+#   3. DNS A record configured: nslookup api-dev.powervision.com (should return 20.43.157.128)
+#
+# TLS/HTTPS:
+#   - Enabled via cert-manager + Let's Encrypt (letsencrypt-prod cluster-issuer)
+#   - Certificate auto-renewed before expiry (90-day validity)
+#   - HTTP → HTTPS redirect enforced via ssl-redirect annotation
+#   - Without cert-manager: ingress deploys but TLS provisioning fails (504 Gateway Timeout)
+#
+# DNS REQUIREMENTS:
+#   - api-dev.powervision.com → A record → AKS ingress IP (20.43.157.128)
+#   - Without DNS: accessible via raw IP until provisioned
+# ═══════════════════════════════════════════════════════════════════════════════
+
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -9,17 +34,16 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
-    # Backend is consumed internally via Next.js BFF proxy (http://backend:80).
-    # No public TLS needed here — web ingress owns the cloudapp domain.
-    # Enable TLS when api-dev.powervision.com DNS is provisioned:
-    #   cert-manager.io/cluster-issuer: letsencrypt-prod
-    #   nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    # tls:
-    #   - secretName: backend-dev-tls
-    #     hosts:
-    #       - api-dev.powervision.com
+    # TLS/HTTPS enabled via cert-manager + Let's Encrypt
+    # Automatically provisions and renews SSL certificate for api-dev.powervision.com
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
   ingressClassName: webapprouting.kubernetes.azure.com
+  tls:
+    - secretName: backend-dev-tls
+      hosts:
+        - api-dev.powervision.com
   rules:
     - host: api-dev.powervision.com
       http:
