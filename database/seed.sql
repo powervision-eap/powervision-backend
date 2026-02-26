@@ -81,7 +81,7 @@ INSERT INTO users (id, email, password_hash, first_name, last_name, role, role_i
   (
     '20000000-0000-0000-0000-000000000001',
     'admin@powervision.com',
-    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
+    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- dev-only test password
     'System', 'Admin',
     'admin', '00000000-0000-0000-0000-000000000001',
     true, false
@@ -89,7 +89,7 @@ INSERT INTO users (id, email, password_hash, first_name, last_name, role, role_i
   (
     '20000000-0000-0000-0000-000000000002',
     'casemanager@powervision.com',
-    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
+    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- dev-only test password
     'Demo', 'CaseManager',
     'manager', '00000000-0000-0000-0000-000000000002',
     true, false
@@ -97,7 +97,7 @@ INSERT INTO users (id, email, password_hash, first_name, last_name, role, role_i
   (
     '20000000-0000-0000-0000-000000000003',
     'provider@powervision.com',
-    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
+    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- dev-only test password
     'Dr. Sarah', 'Johnson',
     'consultant', '00000000-0000-0000-0000-000000000003',
     true, false
