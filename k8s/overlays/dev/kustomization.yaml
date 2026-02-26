@@ -5,7 +5,8 @@ namespace: powervision
 
 resources:
   - ../../base
-  - ingress.yaml
+  # ingress.yaml — removed: backend accessed via web BFF proxy (no direct external access)
+  # See ingress.yaml header comment for architecture explanation
   - cluster-issuer.yaml
 
 patches:
