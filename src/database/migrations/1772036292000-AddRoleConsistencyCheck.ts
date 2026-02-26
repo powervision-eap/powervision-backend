@@ -1,4 +1,5 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
+import { Logger } from '@nestjs/common';
 
 /**
  * Migration: Add role consistency validation
@@ -15,12 +16,21 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Rollback:
  * - DROP FUNCTION IF EXISTS validate_user_role_consistency CASCADE;
  */
+
+interface ViolationRow {
+  id: string;
+  email: string;
+  role: string;
+  role_entity_name: string;
+}
+
 export class AddRoleConsistencyCheck1772036292000 implements MigrationInterface {
   name = 'AddRoleConsistencyCheck1772036292000';
+  private readonly logger = new Logger('Migration:RoleConsistencyCheck');
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     // First, audit for any existing violations
-    const violations = await queryRunner.query(`
+    const violations = await queryRunner.query<ViolationRow[]>(`
       SELECT u.id, u.email, u.role, r.name as role_entity_name
       FROM users u
       LEFT JOIN roles r ON u.role_id = r.id
@@ -31,10 +41,10 @@ export class AddRoleConsistencyCheck1772036292000 implements MigrationInterface 
     `);
 
     if (violations.length > 0) {
-      console.warn(
-        '⚠️  Found role/roleId mismatches. Auto-fixing by syncing role string to roleEntity.name...',
+      this.logger.warn(
+        `Found ${violations.length} role/roleId mismatches. Auto-fixing by syncing role string to roleEntity.name...`,
       );
-      console.table(violations);
+      this.logger.warn(JSON.stringify(violations, null, 2));
 
       // Auto-fix: sync user.role to match roleEntity.name
       await queryRunner.query(`
@@ -47,9 +57,9 @@ export class AddRoleConsistencyCheck1772036292000 implements MigrationInterface 
           AND u.deleted_at IS NULL
       `);
 
-      console.log('✅ Role mismatches auto-corrected');
+      this.logger.log('Role mismatches auto-corrected');
     } else {
-      console.log('✅ No role consistency violations found');
+      this.logger.log('No role consistency violations found');
     }
 
     // Create trigger function to validate role consistency on INSERT/UPDATE

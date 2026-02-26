@@ -219,6 +219,39 @@ describe('AuthService', () => {
       );
     });
 
+    it('should fallback to string role when default role is not found in DB', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      (usersService.create as jest.Mock).mockResolvedValue({
+        ...testUser,
+        roleId: undefined,
+      });
+      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
+
+      // Override getRepository to return null for Role lookup
+      const mockRoleRepoNull = { findOne: jest.fn().mockResolvedValue(null) };
+      dataSource.getRepository.mockReturnValue(mockRoleRepoNull);
+
+      const result = await service.register(
+        {
+          email: 'norole@test.com',
+          password: 'Pass@123!',
+          firstName: 'No',
+          lastName: 'Role',
+        },
+        mockIp,
+        mockUserAgent,
+      );
+
+      expect(usersService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          role: 'Regular_User', // fallback string
+          roleId: undefined,
+        }),
+        null,
+      );
+      expect(result).toHaveProperty('accessToken');
+    });
+
     it('should throw ConflictException if email exists', async () => {
       (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);
 
@@ -409,8 +442,13 @@ describe('AuthService', () => {
     it('should clear refresh token and revoke sessions', async () => {
       const userWithToken = { ...testUser, refreshToken: 'refresh-token-123' };
       (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(userWithToken);
-      (usersService.updateRefreshToken as jest.Mock).mockResolvedValue(undefined);
       cacheManager.set.mockResolvedValue(undefined);
+
+      // Mock transaction manager
+      const mockManager = {
+        update: jest.fn().mockResolvedValue({ affected: 1 }),
+      };
+      dataSource.transaction.mockImplementation(async (cb) => await cb(mockManager));
 
       const result = await service.logout('user-1', mockIp, mockUserAgent);
 
@@ -421,8 +459,18 @@ describe('AuthService', () => {
         '1',
         7 * 24 * 60 * 60 * 1000,
       );
-      expect(usersService.updateRefreshToken).toHaveBeenCalledWith('user-1', null);
-      expect(sessionRepo.update).toHaveBeenCalled();
+      expect(dataSource.transaction).toHaveBeenCalled();
+      expect(mockManager.update).toHaveBeenCalledTimes(2); // User + UserSession
+      expect(mockManager.update).toHaveBeenCalledWith(
+        expect.anything(), // User entity
+        { id: 'user-1' },
+        { refreshToken: null },
+      );
+      expect(mockManager.update).toHaveBeenCalledWith(
+        expect.anything(), // UserSession entity
+        { userId: 'user-1', isRevoked: false },
+        { isRevoked: true },
+      );
       expect(auditService.log).toHaveBeenCalledWith(
         expect.objectContaining({
           action: 'LOGOUT',
@@ -459,6 +507,15 @@ describe('AuthService', () => {
         where: { id: 'user-1', deletedAt: expect.anything() },
         relations: ['roleEntity'],
       });
+    });
+
+    it('should throw NotFoundException when user is not found', async () => {
+      const mockUserRepo = {
+        findOne: jest.fn().mockResolvedValue(null),
+      };
+      dataSource.getRepository.mockReturnValue(mockUserRepo);
+
+      await expect(service.getProfile('nonexistent-user')).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -947,6 +1004,27 @@ describe('AuthService', () => {
       );
     });
 
+    it('should throw BadRequestException when default role is missing for new Entra user', async () => {
+      const entraUser = {
+        oid: 'entra-id-999',
+        email: 'norole@company.com',
+        name: 'No Role User',
+        preferred_username: 'norole',
+      };
+      (entraIdStrategy.exchangeCode as jest.Mock).mockResolvedValue(entraUser);
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+
+      // Mock the Role repository to return null (Regular_User role doesn't exist)
+      const mockRoleRepoNoRole = {
+        findOne: jest.fn().mockResolvedValue(null),
+      };
+      dataSource.getRepository.mockReturnValue(mockRoleRepoNoRole);
+
+      await expect(service.handleEntraCallback('auth-code', mockIp, mockUserAgent)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
     it('should not update entraId if already linked', async () => {
       const entraUser = {
         oid: 'entra-id-123',
@@ -1111,6 +1189,56 @@ describe('AuthService', () => {
           userAgent: mockUserAgent,
         }),
       );
+    });
+  });
+
+  describe('issueTokens - roleId branch coverage', () => {
+    it('should fetch roleEntity from DB when user has a roleId', async () => {
+      const userWithRoleId = {
+        ...testUser,
+        roleId: 'role-id-regular-user',
+        role: 'Regular_User',
+      };
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      (usersService.create as jest.Mock).mockResolvedValue(userWithRoleId);
+
+      // getRepository(Role).findOne() is called by both register() and issueTokens()
+      // The role repo mock is already set up in beforeEach to return Regular_User
+      const result = await service.register(
+        {
+          email: 'withrole@test.com',
+          password: 'Pass@123!',
+          firstName: 'With',
+          lastName: 'Role',
+        },
+        mockIp,
+        mockUserAgent,
+      );
+
+      expect(result).toHaveProperty('accessToken');
+      // roleEntity was fetched from DB, so role name should come from entity
+      expect(result.user.role).toBe('Regular_User');
+    });
+
+    it('should set roleEntity to null when user has no roleId', async () => {
+      const userWithoutRoleId = { ...testUser, roleId: null, role: 'admin' };
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      (usersService.create as jest.Mock).mockResolvedValue(userWithoutRoleId);
+
+      const result = await service.register(
+        {
+          email: 'norole@test.com',
+          password: 'Pass@123!',
+          firstName: 'No',
+          lastName: 'RoleId',
+        },
+        mockIp,
+        mockUserAgent,
+      );
+
+      expect(result).toHaveProperty('accessToken');
+      // user.role should be used as fallback when roleEntity is null
+      expect(result.user.role).toBe('admin');
     });
   });
 

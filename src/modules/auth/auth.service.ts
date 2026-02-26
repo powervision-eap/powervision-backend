@@ -39,8 +39,6 @@ export class AuthService {
     private readonly dataSource: DataSource,
     @InjectRepository(PasswordResetToken)
     private readonly resetTokenRepository: Repository<PasswordResetToken>,
-    @InjectRepository(UserSession)
-    private readonly sessionRepository: Repository<UserSession>,
     @InjectRepository(PasswordHistory)
     private readonly passwordHistoryRepository: Repository<PasswordHistory>,
     @Inject(CACHE_MANAGER)
@@ -455,6 +453,7 @@ export class AuthService {
     const user = await this.usersService.findByIdWithSecrets(userId);
 
     // Blacklist the refresh token if it exists (stored value is already SHA-256 hash)
+    // Note: Cache blacklist is a secondary safeguard; DB is the source of truth
     if (user.refreshToken) {
       const blacklistKey = `blacklist:refresh:${user.refreshToken}`;
 
@@ -463,10 +462,12 @@ export class AuthService {
       await this.cacheManager.set(blacklistKey, '1', ttl);
     }
 
-    await this.usersService.updateRefreshToken(userId, null);
-
-    // Revoke all active sessions
-    await this.sessionRepository.update({ userId, isRevoked: false }, { isRevoked: true });
+    // Atomic DB writes: nullify refresh token and revoke all sessions in a transaction
+    // to prevent partial state where token is cleared but sessions remain active
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(User, { id: userId }, { refreshToken: null });
+      await manager.update(UserSession, { userId, isRevoked: false }, { isRevoked: true });
+    });
 
     await this.auditService.log({
       action: 'LOGOUT',

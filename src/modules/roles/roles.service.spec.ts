@@ -387,6 +387,32 @@ describe('RolesService', () => {
       const result = await service.isRestricted('role-1', 'user_profile');
       expect(result).toBe(false);
     });
+
+    it('should use cache on second call (cache miss path)', async () => {
+      // Clear cache before test
+      (service as any).permissionCache.clear();
+
+      const permission = {
+        module: 'provider_portal',
+        canRead: true,
+        isRestricted: true,
+        canNavigate: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      };
+      permissionRepo.find.mockResolvedValue([permission]);
+
+      // First call - cache miss, loads from DB
+      const result1 = await service.isRestricted('role-1', 'provider_portal');
+      expect(result1).toBe(true);
+      expect(permissionRepo.find).toHaveBeenCalledTimes(1);
+
+      // Second call - cache hit, no DB query
+      const result2 = await service.isRestricted('role-1', 'provider_portal');
+      expect(result2).toBe(true);
+      expect(permissionRepo.find).toHaveBeenCalledTimes(1); // Still 1, not 2
+    });
   });
 
   describe('getUserCount', () => {
@@ -527,6 +553,21 @@ describe('RolesService', () => {
         roleId: 'role-999',
         role: 'InformationSystems_Admin',
       });
+    });
+
+    it('should throw NotFoundException when user not found after update', async () => {
+      const role = createRole({ id: 'role-123', name: 'Super_Admin' });
+      const user = { id: 'user-456', roleId: 'old-role-id', role: 'Regular_User' } as User;
+
+      roleRepo.findOne.mockResolvedValue(role); // For findById(roleId)
+      userRepo.findOne
+        .mockResolvedValueOnce(user) // First call: verify user exists
+        .mockResolvedValueOnce(null); // Second call (after update): user mysteriously vanished
+      userRepo.update.mockResolvedValue({ affected: 1 } as any);
+
+      await expect(service.assignRoleToUser('user-456', 'role-123', 'actor-789')).rejects.toThrow(
+        'User user-456 not found after update',
+      );
     });
   });
 });

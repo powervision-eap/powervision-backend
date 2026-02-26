@@ -211,7 +211,8 @@ export class RolesService {
       permissions = cached.data;
     } else {
       // Cache miss or expired — load from DB
-      permissions = (await this.permissionRepository.find({ where: { roleId } })) || [];
+      // TypeORM find() always returns an array (never null/undefined)
+      permissions = await this.permissionRepository.find({ where: { roleId } });
       this.permissionCache.set(roleId, {
         data: permissions,
         expiresAt: Date.now() + this.CACHE_TTL,
@@ -267,7 +268,8 @@ export class RolesService {
       permissions = cached.data;
     } else {
       // Cache miss or expired — load from DB
-      permissions = (await this.permissionRepository.find({ where: { roleId } })) || [];
+      // TypeORM find() always returns an array (never null/undefined)
+      permissions = await this.permissionRepository.find({ where: { roleId } });
       this.permissionCache.set(roleId, {
         data: permissions,
         expiresAt: Date.now() + this.CACHE_TTL,
