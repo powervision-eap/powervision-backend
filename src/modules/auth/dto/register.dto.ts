@@ -9,11 +9,11 @@ export class RegisterDto {
   @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
   email: string;
 
-  @ApiProperty({ minLength: 8, maxLength: 128 })
+  @ApiProperty({ minLength: 12, maxLength: 128 })
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   @MaxLength(128)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])/, {
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$!%*?&#]/, {
     message: 'Password must contain uppercase, lowercase, number, and special character',
   })
   password: string;

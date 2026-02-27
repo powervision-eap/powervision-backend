@@ -172,7 +172,11 @@ export class AzureEmailService {
         'Failed to fetch PASSWORD_RESET email template. Ensure db:seed has been run.',
         error,
       );
-      throw new NotFoundException('Email template not configured. Please contact support.');
+      const errorMsg =
+        error instanceof NotFoundException
+          ? 'PASSWORD_RESET template not found. Run db:seed to initialize templates.'
+          : `Database error: ${error instanceof Error ? error.message : String(error)}`;
+      throw new Error(`Failed to send password reset email: ${errorMsg}`);
     }
 
     // Variable name must match the template: PASSWORD_RESET template uses {{resetLink}}
