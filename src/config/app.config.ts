@@ -4,6 +4,7 @@ export default registerAs('app', () => ({
   nodeEnv: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '3000', 10),
   url: process.env.APP_URL || 'http://localhost:3000',
+  frontendUrl: process.env.FRONTEND_URL || process.env.APP_URL || 'http://localhost:3001',
   version: process.env.npm_package_version || '0.1.0',
   allowedOrigins: process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3001'],
   isDevelopment: process.env.NODE_ENV === 'development',

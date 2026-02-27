@@ -5,3 +5,4 @@ metadata:
 data:
   ALLOWED_ORIGINS: "https://staging.powervision.com"
   AZURE_COMMUNICATION_ENDPOINT: "https://powervision-staging-comms.asiapacific.communication.azure.com/"
+  FRONTEND_URL: "https://cms-staging.powervision.com"

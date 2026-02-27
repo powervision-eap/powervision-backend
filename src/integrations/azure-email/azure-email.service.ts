@@ -159,7 +159,9 @@ export class AzureEmailService {
    * Send password reset email using branded template
    */
   async sendPasswordResetEmail(email: string, resetToken: string): Promise<void> {
-    const resetLink = `${this.configService.get('app.url')}/reset-password?token=${resetToken}`;
+    // Use FRONTEND_URL so the link opens in the browser, not the backend cluster URL.
+    const frontendUrl = this.configService.get<string>('app.frontendUrl');
+    const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
 
     // Fetch and render the PASSWORD_RESET template
     let template;
@@ -173,8 +175,9 @@ export class AzureEmailService {
       throw new Error(`Failed to send password reset email: ${errorMsg}`);
     }
 
+    // Variable name must match the template: PASSWORD_RESET template uses {{resetLink}}
     const variables = {
-      resetLink,
+      resetLink: resetUrl,
       expiresIn: '1 hour',
       recipientEmail: email,
     };
