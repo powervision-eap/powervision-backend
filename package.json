@@ -58,7 +58,7 @@
     "@nestjs/typeorm": "^11.0.0",
     "@types/pdfkit": "^0.17.4",
     "@types/sharp": "^0.31.1",
-    "applicationinsights": "^3.0.0",
+    "applicationinsights": "^3.14.0",
     "bcrypt": "^6.0.0",
     "bullmq": "^5.68.0",
     "cache-manager": "^7.2.8",
