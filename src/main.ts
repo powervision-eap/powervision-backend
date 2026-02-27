@@ -1,3 +1,4 @@
+import 'dotenv/config'; // Load .env before any module-level code runs (e.g. REDIS_ENABLED const in redis.module.ts)
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
