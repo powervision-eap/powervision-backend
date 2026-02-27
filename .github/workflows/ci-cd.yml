@@ -311,7 +311,7 @@ jobs:
 
       # Trivy container image scan for OS & library vulnerabilities
       - name: Trivy vulnerability scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.34.1
         with:
           image-ref: ${{ env.ACR_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.version }}
           format: table
