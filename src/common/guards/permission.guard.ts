@@ -23,11 +23,9 @@ export class PermissionGuard implements CanActivate {
       return true; // No @RequirePermission metadata = open route
     }
 
-    const request = context
-      .switchToHttp()
-      .getRequest<{
-        user?: { roleId: string; id: string; role?: string; adminAccess?: boolean };
-      }>();
+    const request = context.switchToHttp().getRequest<{
+      user?: { roleId: string; id: string; role?: string; adminAccess?: boolean };
+    }>();
     const { user } = request;
 
     if (!user) {
