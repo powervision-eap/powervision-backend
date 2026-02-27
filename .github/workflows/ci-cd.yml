@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.actor != 'dependabot[bot]'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: actions/setup-node@v4
         with:
@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.actor != 'dependabot[bot]'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: actions/setup-node@v4
         with:
@@ -126,7 +126,7 @@ jobs:
       JWT_SECRET: test-jwt-secret-for-ci
       TYPEORM_SYNCHRONIZE: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: actions/setup-node@v4
         with:
@@ -143,7 +143,7 @@ jobs:
     runs-on: ubuntu-latest
     # Runs on all PRs including Dependabot — dependency audits are fast and essential
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: actions/setup-node@v4
         with:
@@ -188,7 +188,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [lint, test, e2e, security]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: actions/setup-node@v4
         with:
@@ -229,7 +229,7 @@ jobs:
       deploy-staging: ${{ steps.targets.outputs.staging }}
       deploy-prod: ${{ steps.targets.outputs.prod }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 2
 
@@ -283,7 +283,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: dev
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Azure Login
         uses: azure/login@v2
@@ -334,7 +334,7 @@ jobs:
       AKS_RESOURCE_GROUP: powervision-dev-rg
       KEY_VAULT: powervision-dev-kv
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Azure Login
         uses: azure/login@v2
@@ -437,7 +437,7 @@ jobs:
       AKS_RESOURCE_GROUP: powervision-staging-rg
       KEY_VAULT: powervision-staging-kv
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Azure Login
         uses: azure/login@v2
@@ -540,7 +540,7 @@ jobs:
       AKS_RESOURCE_GROUP: powervision-prod-rg
       KEY_VAULT: powervision-prod-kv
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Azure Login
         uses: azure/login@v2

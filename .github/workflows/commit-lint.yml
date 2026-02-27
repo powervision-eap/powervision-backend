@@ -15,7 +15,7 @@ jobs:
     # Dependabot uses its own commit format — skip lint for automated PRs
     if: github.actor != 'dependabot[bot]'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
