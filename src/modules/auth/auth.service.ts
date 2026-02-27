@@ -113,8 +113,9 @@ export class AuthService {
   }
 
   async login(user: User, ipAddress?: string, userAgent?: string) {
-    // Development mode: skip OTP to allow local login without email service
-    if (this.configService.get<boolean>('app.isDevelopment')) {
+    // Skip OTP when SKIP_OTP=true — opt-in flag for local dev without email service.
+    // Never set this in staging or prod ConfigMaps.
+    if (this.configService.get<boolean>('app.skipOtp')) {
       await this.auditService.log({
         action: 'LOGIN',
         entityType: 'user',
