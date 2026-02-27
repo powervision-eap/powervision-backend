@@ -7,11 +7,11 @@ export class MobileChangePasswordDto {
   @MaxLength(128)
   currentPassword: string;
 
-  @ApiProperty({ minLength: 8 })
+  @ApiProperty({ minLength: 12 })
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   @MaxLength(128)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])/, {
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$!%*?&#]/, {
     message: 'Password must contain uppercase, lowercase, number, and special character',
   })
   newPassword: string;

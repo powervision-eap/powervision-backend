@@ -34,11 +34,11 @@ export class MobileRegisterDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ description: 'Min 8 chars, uppercase, lowercase, number, special char' })
+  @ApiProperty({ description: 'Min 12 chars, uppercase, lowercase, number, special char' })
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   @MaxLength(128)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/, {
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$!%*?&#]/, {
     message: 'Password must contain uppercase, lowercase, number, and special character',
   })
   password: string;
