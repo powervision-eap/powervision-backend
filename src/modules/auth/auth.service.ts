@@ -113,6 +113,19 @@ export class AuthService {
   }
 
   async login(user: User, ipAddress?: string, userAgent?: string) {
+    // Development mode: skip OTP to allow local login without email service
+    if (this.configService.get<boolean>('app.isDevelopment')) {
+      await this.auditService.log({
+        action: 'LOGIN',
+        entityType: 'user',
+        entityId: user.id,
+        actorId: user.id,
+        ipAddress,
+        userAgent,
+      });
+      return this.issueTokens(user, ipAddress, userAgent);
+    }
+
     // Option A: OTP required on EVERY login (regardless of mfa_enabled flag)
     const tempToken = this.jwtService.sign({ sub: user.id, purpose: 'mfa' }, { expiresIn: '10m' });
 

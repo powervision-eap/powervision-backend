@@ -127,6 +127,7 @@ describe('AuthService', () => {
               const config: Record<string, any> = {
                 'app.jwtAccessExpiry': '15m',
                 'app.jwtRefreshExpiry': '7d',
+                'app.isDevelopment': false,
               };
               return config[key];
             }),
@@ -299,6 +300,28 @@ describe('AuthService', () => {
       // login() always demands MFA first; requiresPasswordChange is returned by verifyMfa()
       expect(result).toHaveProperty('requiresMfa', true);
       expect(result).toHaveProperty('tempToken');
+    });
+
+    it('should skip OTP and issue tokens directly in development mode', async () => {
+      const cfgService = (service as any).configService as { get: jest.Mock };
+      const original = cfgService.get.getMockImplementation();
+      cfgService.get.mockImplementation((key: string) => {
+        if (key === 'app.isDevelopment') return true;
+        const config: Record<string, any> = {
+          'app.jwtAccessExpiry': '15m',
+          'app.jwtRefreshExpiry': '7d',
+        };
+        return config[key];
+      });
+
+      const result = await service.login(testUser as any, mockIp, mockUserAgent);
+
+      expect(result).toHaveProperty('accessToken');
+      expect(result).toHaveProperty('refreshToken');
+      expect(otpService.generate).not.toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'LOGIN' }));
+
+      cfgService.get.mockImplementation(original);
     });
   });
 
