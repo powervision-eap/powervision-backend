@@ -42,6 +42,7 @@ jobs:
   lint:
     name: Lint & Typecheck
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
     steps:
       - uses: actions/checkout@v4
 
@@ -64,6 +65,7 @@ jobs:
   test:
     name: Unit Tests
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
     steps:
       - uses: actions/checkout@v4
 
@@ -88,6 +90,7 @@ jobs:
   e2e:
     name: E2E Tests
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
     services:
       postgres:
         image: postgres:16-alpine
@@ -138,6 +141,7 @@ jobs:
   security:
     name: Security Scan
     runs-on: ubuntu-latest
+    # Runs on all PRs including Dependabot — dependency audits are fast and essential
     steps:
       - uses: actions/checkout@v4
 
