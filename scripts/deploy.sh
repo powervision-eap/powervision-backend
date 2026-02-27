@@ -216,12 +216,17 @@ if [[ "$SKIP_CI" == "false" ]]; then
     done
 
     # Run e2e tests
+    # DB_SSL=false: local Docker Postgres has no SSL.
+    # The .env file (gitignored, not in CI) sets DB_SSL=true for Azure Postgres.
+    # Explicitly setting DB_SSL=false here overrides the .env value,
+    # matching GitHub Actions behavior (no .env file = DB_SSL unset = false).
     NODE_ENV=test \
     DB_HOST=localhost \
     DB_PORT=5433 \
     DB_NAME=powervision_test \
     DB_USER=postgres \
     DB_PASSWORD=testpass \
+    DB_SSL=false \
     REDIS_HOST=localhost \
     REDIS_PORT=6380 \
     JWT_SECRET=test-jwt-secret-local \
@@ -285,7 +290,11 @@ az acr login --name "$ACR_NAME"
 ok "ACR login successful"
 
 step "Building Docker image"
+# --platform linux/amd64: AKS nodes run linux/amd64.
+# Mac (Apple Silicon) defaults to arm64; must explicitly target amd64.
+# GitHub Actions uses ubuntu-latest (amd64) so it builds the right platform automatically.
 docker build \
+  --platform linux/amd64 \
   -t "$IMAGE_TAG" \
   -t "$IMAGE_SHA_TAG" \
   .
@@ -342,6 +351,12 @@ kustomize edit set image \
 kustomize build . | kubectl apply -f -
 cd ../../..
 
+# Force rollout restart so pods always pull the latest image from ACR.
+# Needed when the version tag is unchanged (same tag, new image pushed —
+# e.g., re-deploy without a version bump). Safe: triggers rolling restart.
+step "Restarting pods"
+kubectl rollout restart deployment/backend --namespace="$NAMESPACE"
+
 step "Waiting for rollout"
 kubectl rollout status deployment/backend \
   --namespace="$NAMESPACE" \
@@ -371,6 +386,39 @@ kubectl exec "$POD" --namespace="$NAMESPACE" -- \
   "
 
 ok "Health check passed"
+
+# ---------------------------------------------------------------------------
+# Database migrations
+# ---------------------------------------------------------------------------
+# Migrations run as the DB admin user so they can ALTER tables regardless of
+# ownership. The admin password is fetched from Key Vault at deploy time and
+# is never stored in the image or ConfigMap.
+# Uses npm run migration:run:prod which points to dist/database/data-source.js
+# (auto-detected compiled path — works correctly in the Docker container).
+step "Running database migrations"
+
+if [ "$TARGET_ENV" = "dev" ]; then
+  KV_NAME="$DEV_KEY_VAULT"
+elif [ "$TARGET_ENV" = "staging" ]; then
+  KV_NAME="$STAGING_KEY_VAULT"
+else
+  KV_NAME="powervision-prod-kv"
+fi
+
+DB_ADMIN_PASS=$(az keyvault secret show \
+  --vault-name "$KV_NAME" \
+  --name "DATABASE-PASSWORD" \
+  --query value -o tsv 2>/dev/null || true)
+
+if [ -z "$DB_ADMIN_PASS" ]; then
+  warn "Could not retrieve DB admin password from Key Vault — skipping migrations"
+  warn "Run manually: kubectl exec <backend-pod> -n $NAMESPACE -- npm run migration:run:prod"
+else
+  kubectl exec "$POD" --namespace="$NAMESPACE" -- \
+    sh -c "DB_USER=pgadmin DB_PASSWORD='$DB_ADMIN_PASS' node_modules/.bin/typeorm migration:run -d dist/database/data-source.js 2>&1" \
+    && ok "Migrations complete" \
+    || warn "Migration step failed — check logs and run manually if needed"
+fi
 
 # ---------------------------------------------------------------------------
 # Summary

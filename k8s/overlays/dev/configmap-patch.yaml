@@ -45,7 +45,7 @@ data:
   # ── Azure Communication Services (Managed Identity) ──────────────────────────
   # Bicep output: communicationEndpoint
   # Backend UAMI must have "Communication and Email Service Owner" role
-  AZURE_COMMUNICATION_ENDPOINT: "https://powervision-dev-comms.communication.azure.com/"
+  AZURE_COMMUNICATION_ENDPOINT: "https://powervision-dev-comms.asiapacific.communication.azure.com/"
 
   # ── Azure Notification Hubs ───────────────────────────────────────────────────
   # Bicep output: notificationHubName / notificationHubNamespaceName

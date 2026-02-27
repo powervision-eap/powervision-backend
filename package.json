@@ -23,6 +23,8 @@
     "migration:generate": "typeorm migration:generate -d src/database/data-source.ts",
     "migration:run": "typeorm migration:run -d src/database/data-source.ts",
     "migration:revert": "typeorm migration:revert -d src/database/data-source.ts",
+    "migration:run:prod": "typeorm migration:run -d dist/database/data-source.js",
+    "migration:revert:prod": "typeorm migration:revert -d dist/database/data-source.js",
     "load-test:dashboard": "k6 run load-tests/dashboard-load.js",
     "load-test:booking": "k6 run load-tests/booking-load.js",
     "load-test:reports": "k6 run load-tests/reports-load.js",
