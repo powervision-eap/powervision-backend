@@ -306,7 +306,7 @@ describe('AuthService', () => {
       const cfgService = (service as any).configService as { get: jest.Mock };
       const original = cfgService.get.getMockImplementation();
       cfgService.get.mockImplementation((key: string) => {
-        if (key === 'app.isDevelopment') return true;
+        if (key === 'app.skipOtp') return true;
         const config: Record<string, any> = {
           'app.jwtAccessExpiry': '15m',
           'app.jwtRefreshExpiry': '7d',
