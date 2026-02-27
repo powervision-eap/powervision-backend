@@ -60,7 +60,7 @@
     "@types/sharp": "^0.31.1",
     "applicationinsights": "^3.0.0",
     "bcrypt": "^6.0.0",
-    "bullmq": "^5.68.0",
+    "bullmq": "^5.70.1",
     "cache-manager": "^7.2.8",
     "class-transformer": "^0.5.0",
     "class-validator": "^0.14.0",
