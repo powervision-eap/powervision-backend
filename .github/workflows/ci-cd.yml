@@ -1,10 +1,9 @@
 name: CI/CD
 
 on:
-  push:
-    branches: [main, develop, staging]
-  pull_request:
-    branches: [main]
+  # CI/CD temporarily disabled — automatic push/PR triggers removed.
+  # Re-enable by restoring: push: branches: [main, develop, staging]
+  # and pull_request: branches: [main]
   workflow_dispatch:
 
 concurrency:
