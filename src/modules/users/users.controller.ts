@@ -86,6 +86,7 @@ export class UsersController {
   // annotation; see roles.guard.ts for the adminAccess bypass.
   // TODO(sprint-8): add service-layer adminAccess check — track in Linear.
   @Roles('Super_Admin')
+  @RequirePermission('user_role_security', 'update')
   @ApiOperation({ summary: 'Unlock a locked user account (Super_Admin only)' })
   @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
   unlock(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
