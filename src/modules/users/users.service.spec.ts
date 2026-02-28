@@ -209,7 +209,7 @@ describe('UsersService', () => {
       expect(mockQb.take).toHaveBeenCalledWith(20);
       expect(result).toEqual({
         data: users,
-        meta: { total: 2, page: 1, limit: 20 },
+        meta: { total: 2, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false },
       });
     });
 
@@ -225,7 +225,7 @@ describe('UsersService', () => {
       );
       expect(result).toEqual({
         data: users,
-        meta: { total: 1, page: 1, limit: 20 },
+        meta: { total: 1, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false },
       });
     });
 
@@ -238,7 +238,7 @@ describe('UsersService', () => {
       expect(mockQb.take).toHaveBeenCalledWith(10);
       expect(result).toEqual({
         data: [],
-        meta: { total: 50, page: 2, limit: 10 },
+        meta: { total: 50, page: 2, limit: 10, totalPages: 5, hasNext: true, hasPrev: true },
       });
     });
 
@@ -249,7 +249,7 @@ describe('UsersService', () => {
 
       expect(result).toEqual({
         data: [],
-        meta: { total: 0, page: 1, limit: 20 },
+        meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false },
       });
     });
   });
@@ -370,6 +370,40 @@ describe('UsersService', () => {
       await service.update('pw-id', { password: 'NewPass@1!' } as any, 'actor');
 
       expect(bcrypt.hash).toHaveBeenCalledWith('NewPass@1!', 10);
+    });
+
+    it('should throw ConflictException when updating to an email that already exists', async () => {
+      const userId = 'update-id';
+      const actorId = 'actor-id';
+      const existingUser = createUser({ id: userId, email: 'original@test.com' });
+      const conflictingUser = createUser({ id: 'other-id', email: 'taken@example.com' });
+
+      userRepo.findOne
+        .mockResolvedValueOnce(existingUser) // findById
+        .mockResolvedValueOnce(conflictingUser); // email uniqueness check
+
+      await expect(
+        service.update(userId, { email: 'taken@example.com' } as any, actorId),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('should allow update when email is unchanged', async () => {
+      const userId = 'update-id';
+      const actorId = 'actor-id';
+      const existingUser = createUser({ id: userId, email: 'same@example.com' });
+
+      userRepo.findOne.mockResolvedValueOnce(existingUser); // findById only
+      userRepo.save.mockResolvedValue({ ...existingUser, firstName: 'Updated' });
+
+      const result = await service.update(
+        userId,
+        { email: 'same@example.com', firstName: 'Updated' } as any,
+        actorId,
+      );
+
+      // findOne called only once (findById), email check skipped because email unchanged
+      expect(userRepo.findOne).toHaveBeenCalledTimes(1);
+      expect(result.firstName).toBe('Updated');
     });
   });
 

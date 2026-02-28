@@ -19,6 +19,12 @@ describe('UpdateSelfDto', () => {
       // Transform guard: non-string values pass through as-is (class-validator will then reject)
       expect(dto.firstName).toBe(123 as unknown as string);
     });
+
+    it('should leave non-string lastName values unchanged before validation', () => {
+      const dto = plainToInstance(UpdateSelfDto, { lastName: 456 });
+      // Transform guard: non-string values pass through as-is (class-validator will then reject)
+      expect(dto.lastName).toBe(456 as unknown as string);
+    });
   });
 
   describe('validation', () => {

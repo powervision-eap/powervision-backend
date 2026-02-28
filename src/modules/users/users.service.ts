@@ -65,7 +65,17 @@ export class UsersService {
 
   async findAll(
     query: ListUsersDto = {},
-  ): Promise<{ data: User[]; meta: { total: number; page: number; limit: number } }> {
+  ): Promise<{
+    data: User[];
+    meta: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+      hasNext: boolean;
+      hasPrev: boolean;
+    };
+  }> {
     const { page = 1, limit = 20, search } = query;
     const skip = (page - 1) * limit;
 
@@ -79,7 +89,18 @@ export class UsersService {
     }
 
     const [data, total] = await qb.skip(skip).take(limit).getManyAndCount();
-    return { data, meta: { total, page, limit } };
+    const totalPages = Math.ceil(total / limit);
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+      },
+    };
   }
 
   async findById(id: string): Promise<User> {
@@ -116,6 +137,14 @@ export class UsersService {
 
   async update(id: string, dto: UpdateUserDto | Partial<User>, actorId: string): Promise<User> {
     const user = await this.findById(id);
+
+    // Check email uniqueness on update
+    if ('email' in dto && dto.email && dto.email !== user.email) {
+      const existing = await this.userRepository.findOne({ where: { email: dto.email } });
+      if (existing) {
+        throw new ConflictException('A user with this email already exists');
+      }
+    }
 
     const oldUser = structuredClone(user);
 

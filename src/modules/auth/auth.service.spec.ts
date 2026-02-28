@@ -1559,6 +1559,55 @@ describe('AuthService', () => {
       expect(result.data[0].device).toBe(expected);
     });
 
+    it('parseDevice returns Safari Desktop for pure Safari UA (no Chrome/Edge/Firefox)', async () => {
+      const logEntry = {
+        id: 'log-safari',
+        action: 'LOGIN',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+        ipAddress: null,
+        createdAt: new Date(),
+      };
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(1),
+        getMany: jest.fn().mockResolvedValue([logEntry]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '1', failedAttempts: '0', uniqueLocations: '1' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 1, 20);
+
+      expect(result.data[0].device).toBe('Safari Desktop');
+    });
+
+    it('parseDevice returns Desktop Browser for unrecognized UA', async () => {
+      const logEntry = {
+        id: 'log-unknown',
+        action: 'LOGIN',
+        userAgent: 'SomeUnknownBot/1.0',
+        ipAddress: null,
+        createdAt: new Date(),
+      };
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(1),
+        getMany: jest.fn().mockResolvedValue([logEntry]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '1', failedAttempts: '0', uniqueLocations: '1' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 1, 20);
+
+      expect(result.data[0].device).toBe('Desktop Browser');
+    });
+
     it.each([
       ['LOGIN', 'success'],
       ['LOGIN_MFA_VERIFIED', 'success'],
