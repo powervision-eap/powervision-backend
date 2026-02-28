@@ -1,8 +1,11 @@
 name: Commit Message Lint
 
 on:
-  pull_request:
-    branches: [main, develop, staging]
+  # Temporarily disabled during GitHub free trial — no push/PR triggers.
+  # To re-enable: restore pull_request block below.
+  # pull_request:
+  #   branches: [main, develop, staging]
+  workflow_dispatch:
 
 permissions:
   contents: read
