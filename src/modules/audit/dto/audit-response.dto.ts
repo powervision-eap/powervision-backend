@@ -20,6 +20,7 @@ export class AuditLogResponseDto {
   } | null;
   ipAddress: string | null;
   userAgent: string | null;
+  /** Stored as a Date object on the entity; serialized as an ISO-8601 string over the wire. */
   createdAt: Date;
 
   /**

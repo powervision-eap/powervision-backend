@@ -24,6 +24,9 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
+  // NOTE: RolesGuard grants access to ANY role with adminAccess=true,
+  // not exclusively Super_Admin. This @Roles() is a minimum-privilege
+  // annotation; see roles.guard.ts for the adminAccess bypass.
   @Roles('Super_Admin')
   @RequirePermission('user_role_security', 'create')
   @ApiOperation({ summary: 'Create user (Super_Admin only)' })
@@ -60,6 +63,9 @@ export class UsersController {
   }
 
   @Patch(':id')
+  // NOTE: RolesGuard grants access to ANY role with adminAccess=true,
+  // not exclusively Super_Admin. This @Roles() is a minimum-privilege
+  // annotation; see roles.guard.ts for the adminAccess bypass.
   @Roles('Super_Admin')
   @RequirePermission('user_role_security', 'update')
   @ApiOperation({ summary: 'Update user (Super_Admin only)' })
@@ -72,6 +78,9 @@ export class UsersController {
   }
 
   @Post(':id/unlock')
+  // NOTE: RolesGuard grants access to ANY role with adminAccess=true,
+  // not exclusively Super_Admin. This @Roles() is a minimum-privilege
+  // annotation; see roles.guard.ts for the adminAccess bypass.
   @Roles('Super_Admin')
   @ApiOperation({ summary: 'Unlock a locked user account (Super_Admin only)' })
   @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
@@ -80,6 +89,9 @@ export class UsersController {
   }
 
   @Delete(':id')
+  // NOTE: RolesGuard grants access to ANY role with adminAccess=true,
+  // not exclusively Super_Admin. This @Roles() is a minimum-privilege
+  // annotation; see roles.guard.ts for the adminAccess bypass.
   @Roles('Super_Admin')
   @RequirePermission('user_role_security', 'delete')
   @ApiOperation({ summary: 'Delete user (Super_Admin only)' })
