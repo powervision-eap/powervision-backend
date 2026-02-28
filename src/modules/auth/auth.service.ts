@@ -597,6 +597,8 @@ export class AuthService {
         "SUM(CASE WHEN log.action IN ('LOGIN', 'LOGIN_MFA_VERIFIED', 'LOGIN_ENTRA_ID') THEN 1 ELSE 0 END)",
         'totalLogins',
       )
+      // failedAttempts counts ACCOUNT_LOCKED events (one lock-out event per threshold breach,
+      // not the raw number of wrong-password attempts before the lock triggered).
       .addSelect("SUM(CASE WHEN log.action = 'ACCOUNT_LOCKED' THEN 1 ELSE 0 END)", 'failedAttempts')
       .addSelect('COUNT(DISTINCT log.ipAddress)', 'uniqueLocations')
       .where('log.actorId = :userId', { userId })
@@ -727,10 +729,11 @@ export class AuthService {
       userAgent.includes('iPhone')
     )
       return 'Mobile Browser';
+    if (userAgent.includes('Edg/')) return 'Edge Desktop'; // Chromium-based Edge (e.g. Edg/120)
+    if (userAgent.includes('Edge')) return 'Edge Desktop'; // Legacy EdgeHTML
     if (userAgent.includes('Chrome')) return 'Chrome Desktop';
     if (userAgent.includes('Firefox')) return 'Firefox Desktop';
     if (userAgent.includes('Safari')) return 'Safari Desktop';
-    if (userAgent.includes('Edge')) return 'Edge Desktop';
     return 'Desktop Browser';
   }
 

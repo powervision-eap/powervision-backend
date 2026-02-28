@@ -1530,7 +1530,10 @@ describe('AuthService', () => {
       ['Mozilla/5.0 Chrome/120', 'Chrome Desktop'],
       ['Mozilla/5.0 Firefox/121', 'Firefox Desktop'],
       ['Mozilla/5.0 Safari/537.36', 'Safari Desktop'],
-      ['Mozilla/5.0 Edge/120', 'Edge Desktop'],
+      [
+        'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120 Safari/537.36 Edg/120',
+        'Edge Desktop',
+      ], // Chromium-based Edge — contains "Chrome" but Edg/ check must win
       ['curl/7.68.0', 'Desktop Browser'],
     ])('parseDevice maps userAgent "%s" → "%s"', async (userAgent, expected) => {
       const logEntry = {
