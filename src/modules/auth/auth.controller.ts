@@ -2,11 +2,14 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   Query,
   UnauthorizedException,
   Ip,
   Headers,
+  ParseIntPipe,
+  DefaultValuePipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -21,6 +24,7 @@ import {
   VerifyMfaDto,
   SetInitialPasswordDto,
   ResendOtpDto,
+  UpdateSelfDto,
 } from './dto';
 import { Public, CurrentUser } from '@/common/decorators';
 import { resolveIp } from '@/common/utils';
@@ -180,6 +184,30 @@ export class AuthController {
   @ApiOperation({ summary: 'Get current user profile' })
   getProfile(@CurrentUser('sub') userId: string) {
     return this.authService.getProfile(userId);
+  }
+
+  @Get('login-history')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get login history for current user' })
+  getLoginHistory(
+    @CurrentUser('sub') userId: string,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+  ) {
+    return this.authService.getLoginHistory(userId, page, limit);
+  }
+
+  @Patch('profile')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update own profile (self-service)' })
+  updateProfile(
+    @Body() dto: UpdateSelfDto,
+    @CurrentUser('sub') userId: string,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.updateProfile(userId, dto, resolveIp(xff, ip), userAgent);
   }
 
   // --- Entra ID SSO ---

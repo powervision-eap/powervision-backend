@@ -17,6 +17,8 @@ describe('AuthController', () => {
     refreshToken: jest.Mock;
     logout: jest.Mock;
     getProfile: jest.Mock;
+    getLoginHistory: jest.Mock;
+    updateProfile: jest.Mock;
     getEntraLoginUrl: jest.Mock;
     handleEntraCallback: jest.Mock;
     validateEntraState: jest.Mock;
@@ -39,6 +41,8 @@ describe('AuthController', () => {
       refreshToken: jest.fn(),
       logout: jest.fn(),
       getProfile: jest.fn(),
+      getLoginHistory: jest.fn(),
+      updateProfile: jest.fn(),
       getEntraLoginUrl: jest.fn(),
       handleEntraCallback: jest.fn(),
       validateEntraState: jest.fn(),
@@ -276,6 +280,45 @@ describe('AuthController', () => {
 
       expect(await controller.getProfile(userId)).toEqual(profile);
       expect(service.getProfile).toHaveBeenCalledWith(userId);
+    });
+  });
+
+  describe('getLoginHistory', () => {
+    it('should return login history for current user', async () => {
+      const userId = 'user-uuid';
+      const result = {
+        data: [
+          {
+            id: '1',
+            action: 'Successful Login',
+            device: 'Chrome Desktop',
+            location: 'Unknown',
+            ip: '127.0.0.1',
+            timestamp: '2026-03-01T00:00:00Z',
+            status: 'success',
+          },
+        ],
+        meta: { total: 1, hasNext: false },
+        summary: { totalLogins: 1, failedAttempts: 0, uniqueLocations: 1 },
+      };
+      service.getLoginHistory.mockResolvedValue(result);
+
+      expect(await controller.getLoginHistory(userId, 1, 20)).toEqual(result);
+      expect(service.getLoginHistory).toHaveBeenCalledWith(userId, 1, 20);
+    });
+  });
+
+  describe('updateProfile', () => {
+    it('should update own profile and return updated data', async () => {
+      const userId = 'user-uuid';
+      const dto = { firstName: 'Jane', lastName: 'Smith' };
+      const result = { id: userId, email: 'test@test.com', firstName: 'Jane', lastName: 'Smith' };
+      service.updateProfile.mockResolvedValue(result as any);
+
+      expect(await controller.updateProfile(dto, userId, mockIp, undefined, mockUserAgent)).toEqual(
+        result,
+      );
+      expect(service.updateProfile).toHaveBeenCalledWith(userId, dto, mockIp, mockUserAgent);
     });
   });
 

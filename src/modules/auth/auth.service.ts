@@ -20,8 +20,15 @@ import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
-import { RegisterDto } from './dto';
-import { User, PasswordResetToken, UserSession, PasswordHistory, Role } from '@/database/entities';
+import { RegisterDto, UpdateSelfDto } from './dto';
+import {
+  User,
+  PasswordResetToken,
+  UserSession,
+  PasswordHistory,
+  Role,
+  AuditLog,
+} from '@/database/entities';
 
 @Injectable()
 export class AuthService {
@@ -527,6 +534,113 @@ export class AuthService {
     };
   }
 
+  async getLoginHistory(
+    userId: string,
+    page: number = 1,
+    limit: number = 20,
+  ): Promise<{
+    data: Array<{
+      id: string;
+      action: string;
+      device: string;
+      location: string;
+      ip: string;
+      timestamp: string;
+      status: 'success' | 'failed' | 'info';
+    }>;
+    meta: { total: number; hasNext: boolean };
+    summary: { totalLogins: number; failedAttempts: number; uniqueLocations: number };
+  }> {
+    const loginActions = [
+      'LOGIN',
+      'LOGIN_MFA_REQUIRED',
+      'LOGIN_MFA_VERIFIED',
+      'LOGIN_ENTRA_ID',
+      'LOGOUT',
+      'ACCOUNT_LOCKED',
+    ];
+
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+    const qb = this.dataSource
+      .getRepository(AuditLog)
+      .createQueryBuilder('log')
+      .where('log.actorId = :userId', { userId })
+      .andWhere('log.action IN (:...actions)', { actions: loginActions })
+      .andWhere('log.createdAt >= :since', { since: thirtyDaysAgo })
+      .orderBy('log.createdAt', 'DESC');
+
+    const total = await qb.getCount();
+    const logs = await qb
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getMany();
+
+    const data = logs.map((log) => ({
+      id: log.id,
+      action: this.humanizeAction(log.action),
+      device: this.parseDevice(log.userAgent),
+      location: 'Unknown', // Geo-IP not implemented yet
+      ip: log.ipAddress || 'Unknown',
+      timestamp: log.createdAt.toISOString(),
+      status: this.deriveStatus(log.action),
+    }));
+
+    // Compute summary from all matching logs (not just current page)
+    const allLogs = await this.dataSource
+      .getRepository(AuditLog)
+      .createQueryBuilder('log')
+      .select('log.action', 'action')
+      .addSelect('log.ipAddress', 'ipAddress')
+      .where('log.actorId = :userId', { userId })
+      .andWhere('log.action IN (:...actions)', { actions: loginActions })
+      .andWhere('log.createdAt >= :since', { since: thirtyDaysAgo })
+      .getRawMany<{ action: string; ipAddress: string | null }>();
+
+    const successActions = ['LOGIN', 'LOGIN_MFA_VERIFIED', 'LOGIN_ENTRA_ID'];
+    const failedActions = ['ACCOUNT_LOCKED'];
+    const totalLogins = allLogs.filter((l) => successActions.includes(l.action)).length;
+    const failedAttempts = allLogs.filter((l) => failedActions.includes(l.action)).length;
+    const uniqueLocations = new Set(
+      allLogs.map((l) => l.ipAddress).filter((ip): ip is string => !!ip),
+    ).size;
+
+    return {
+      data,
+      meta: { total, hasNext: page * limit < total },
+      summary: { totalLogins, failedAttempts, uniqueLocations },
+    };
+  }
+
+  async updateProfile(userId: string, dto: UpdateSelfDto, ipAddress?: string, userAgent?: string) {
+    const user = await this.usersService.findById(userId);
+    const oldValue = { firstName: user.firstName, lastName: user.lastName };
+
+    // Only update fields that are actually provided
+    const updateData: Partial<{ firstName: string; lastName: string }> = {};
+    if (dto.firstName !== undefined) updateData.firstName = dto.firstName;
+    if (dto.lastName !== undefined) updateData.lastName = dto.lastName;
+
+    if (Object.keys(updateData).length === 0) {
+      return this.getProfile(userId);
+    }
+
+    await this.usersService.update(userId, updateData, userId);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'user',
+      entityId: userId,
+      actorId: userId,
+      oldValue,
+      newValue: updateData,
+      ipAddress,
+      userAgent,
+    });
+
+    return this.getProfile(userId);
+  }
+
   // --- Entra ID (CMS Staff SSO) ---
 
   async getEntraLoginUrl(): Promise<{ url: string }> {
@@ -589,6 +703,39 @@ export class AuthService {
   }
 
   // --- Private helpers ---
+
+  private humanizeAction(action: string): string {
+    const map: Record<string, string> = {
+      LOGIN: 'Successful Login',
+      LOGIN_MFA_REQUIRED: 'MFA Code Sent',
+      LOGIN_MFA_VERIFIED: 'MFA Verified — Login Complete',
+      LOGIN_ENTRA_ID: 'SSO Login (Entra ID)',
+      LOGOUT: 'Logged Out',
+      ACCOUNT_LOCKED: 'Account Locked',
+    };
+    return map[action] || action;
+  }
+
+  private parseDevice(userAgent: string | null): string {
+    if (!userAgent) return 'Unknown Device';
+    if (
+      userAgent.includes('Mobile') ||
+      userAgent.includes('Android') ||
+      userAgent.includes('iPhone')
+    )
+      return 'Mobile Browser';
+    if (userAgent.includes('Chrome')) return 'Chrome Desktop';
+    if (userAgent.includes('Firefox')) return 'Firefox Desktop';
+    if (userAgent.includes('Safari')) return 'Safari Desktop';
+    if (userAgent.includes('Edge')) return 'Edge Desktop';
+    return 'Desktop Browser';
+  }
+
+  private deriveStatus(action: string): 'success' | 'failed' | 'info' {
+    if (['LOGIN', 'LOGIN_MFA_VERIFIED', 'LOGIN_ENTRA_ID'].includes(action)) return 'success';
+    if (['ACCOUNT_LOCKED'].includes(action)) return 'failed';
+    return 'info';
+  }
 
   private async issueTokens(user: User, ipAddress?: string, userAgent?: string) {
     // Fetch role entity to get actual role name and platform flags
