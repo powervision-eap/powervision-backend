@@ -63,9 +63,7 @@ export class UsersService {
     return saved;
   }
 
-  async findAll(
-    query: ListUsersDto = {},
-  ): Promise<{
+  async findAll(query: ListUsersDto = {}): Promise<{
     data: User[];
     meta: {
       total: number;
@@ -76,7 +74,7 @@ export class UsersService {
       hasPrev: boolean;
     };
   }> {
-    const { page = 1, limit = 20, search } = query;
+    const { page = 1, limit = 20, search, status, role } = query;
     const skip = (page - 1) * limit;
 
     const qb = this.userRepository.createQueryBuilder('user').where('user.deletedAt IS NULL');
@@ -86,6 +84,20 @@ export class UsersService {
         '(LOWER(user.firstName) LIKE :s OR LOWER(user.lastName) LIKE :s OR LOWER(user.email) LIKE :s)',
         { s: `%${search.toLowerCase()}%` },
       );
+    }
+
+    if (status === 'active') {
+      qb.andWhere('user.isActive = :isActive', { isActive: true }).andWhere(
+        '(user.lockedUntil IS NULL OR user.lockedUntil < CURRENT_TIMESTAMP)',
+      );
+    } else if (status === 'inactive') {
+      qb.andWhere('user.isActive = :isActive', { isActive: false });
+    } else if (status === 'locked') {
+      qb.andWhere('user.lockedUntil > CURRENT_TIMESTAMP');
+    }
+
+    if (role) {
+      qb.andWhere('user.role = :role', { role });
     }
 
     const [data, total] = await qb.skip(skip).take(limit).getManyAndCount();

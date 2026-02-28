@@ -252,6 +252,72 @@ describe('UsersService', () => {
         meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false },
       });
     });
+
+    it('findAll with status=active adds isActive=true and lockedUntil clause', async () => {
+      const users = [createUser({ isActive: true, lockedUntil: null })];
+      mockQb.getManyAndCount.mockResolvedValue([users, 1]);
+
+      await service.findAll({ status: 'active' });
+
+      expect(mockQb.andWhere).toHaveBeenCalledWith('user.isActive = :isActive', {
+        isActive: true,
+      });
+      expect(mockQb.andWhere).toHaveBeenCalledWith(
+        '(user.lockedUntil IS NULL OR user.lockedUntil < CURRENT_TIMESTAMP)',
+      );
+    });
+
+    it('findAll with status=inactive adds isActive=false clause', async () => {
+      const users = [createUser({ isActive: false })];
+      mockQb.getManyAndCount.mockResolvedValue([users, 1]);
+
+      await service.findAll({ status: 'inactive' });
+
+      expect(mockQb.andWhere).toHaveBeenCalledWith('user.isActive = :isActive', {
+        isActive: false,
+      });
+      // Should NOT add a lockedUntil clause
+      const lockedCall = mockQb.andWhere.mock.calls.find(
+        (c: unknown[]) => typeof c[0] === 'string' && c[0].includes('lockedUntil'),
+      );
+      expect(lockedCall).toBeUndefined();
+    });
+
+    it('findAll with status=locked adds lockedUntil > CURRENT_TIMESTAMP clause', async () => {
+      const lockedUser = createUser({
+        lockedUntil: new Date(Date.now() + 10 * 60 * 1000),
+      });
+      mockQb.getManyAndCount.mockResolvedValue([[lockedUser], 1]);
+
+      await service.findAll({ status: 'locked' });
+
+      expect(mockQb.andWhere).toHaveBeenCalledWith('user.lockedUntil > CURRENT_TIMESTAMP');
+    });
+
+    it('findAll with role filters by role key', async () => {
+      const users = [createUser({ role: 'EAPCounseling_Manager' } as any)];
+      mockQb.getManyAndCount.mockResolvedValue([users, 1]);
+
+      await service.findAll({ role: 'EAPCounseling_Manager' });
+
+      expect(mockQb.andWhere).toHaveBeenCalledWith('user.role = :role', {
+        role: 'EAPCounseling_Manager',
+      });
+    });
+
+    it('findAll with combined status=active and role applies both clauses', async () => {
+      const users = [createUser({ isActive: true, role: 'EAPCounseling_Manager' } as any)];
+      mockQb.getManyAndCount.mockResolvedValue([users, 1]);
+
+      await service.findAll({ status: 'active', role: 'EAPCounseling_Manager' });
+
+      expect(mockQb.andWhere).toHaveBeenCalledWith('user.isActive = :isActive', {
+        isActive: true,
+      });
+      expect(mockQb.andWhere).toHaveBeenCalledWith('user.role = :role', {
+        role: 'EAPCounseling_Manager',
+      });
+    });
   });
 
   describe('findById', () => {

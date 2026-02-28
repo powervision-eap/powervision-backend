@@ -1,4 +1,4 @@
-import { IsOptional, IsInt, Min, IsString } from 'class-validator';
+import { IsOptional, IsInt, Min, IsString, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -21,4 +21,14 @@ export class ListUsersDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @ApiPropertyOptional({ enum: ['active', 'inactive', 'locked'] })
+  @IsOptional()
+  @IsIn(['active', 'inactive', 'locked'])
+  status?: 'active' | 'inactive' | 'locked';
+
+  @ApiPropertyOptional({ description: 'Filter by role key, e.g. EAPCounseling_Manager' })
+  @IsOptional()
+  @IsString()
+  role?: string;
 }
