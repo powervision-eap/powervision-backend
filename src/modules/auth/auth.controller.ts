@@ -188,6 +188,7 @@ export class AuthController {
 
   @Get('login-history')
   @ApiBearerAuth()
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @ApiOperation({ summary: 'Get login history for current user' })
   getLoginHistory(
     @CurrentUser('sub') userId: string,
@@ -199,6 +200,7 @@ export class AuthController {
 
   @Patch('profile')
   @ApiBearerAuth()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Update own profile (self-service)' })
   updateProfile(
     @Body() dto: UpdateSelfDto,

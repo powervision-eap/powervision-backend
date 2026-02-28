@@ -19,6 +19,7 @@ import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { User, PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
+import { UpdateSelfDto } from './dto';
 import {
   createMockRepository,
   createMockAuditService,
@@ -1315,6 +1316,426 @@ describe('AuthService', () => {
       const result = (service as any).maskEmail('john@doe@example.com');
       // split('@') takes only the first part as local and rest as domain
       expect(result).toBe('j***@doe');
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // getLoginHistory
+  // ---------------------------------------------------------------------------
+  describe('getLoginHistory', () => {
+    const userId = 'user-1';
+
+    /** Build a fluent mock query-builder that returns `this` for every chain method. */
+    function makeQb(overrides: Partial<Record<string, jest.Mock>> = {}) {
+      const qb: Record<string, jest.Mock> = {
+        where: jest.fn(),
+        andWhere: jest.fn(),
+        orderBy: jest.fn(),
+        skip: jest.fn(),
+        take: jest.fn(),
+        select: jest.fn(),
+        addSelect: jest.fn(),
+        getCount: jest.fn().mockResolvedValue(0),
+        getMany: jest.fn().mockResolvedValue([]),
+        getRawOne: jest.fn().mockResolvedValue(null),
+        ...overrides,
+      };
+      // Make every builder method return `this` (the qb object) so chains work
+      for (const key of Object.keys(qb)) {
+        if (!['getCount', 'getMany', 'getRawOne'].includes(key)) {
+          qb[key].mockReturnValue(qb);
+        }
+      }
+      return qb;
+    }
+
+    /** Wire `dataSource.getRepository` so the first call (paginated qb) and the
+     *  second call (summary aggregation qb) each return the right mock. */
+    function setupRepos(mainQb: ReturnType<typeof makeQb>, summaryQb: ReturnType<typeof makeQb>) {
+      const mainRepo = { createQueryBuilder: jest.fn().mockReturnValue(mainQb) };
+      const summaryRepo = { createQueryBuilder: jest.fn().mockReturnValue(summaryQb) };
+      dataSource.getRepository
+        .mockReturnValueOnce(mainRepo) // getRepository(AuditLog) — paginated query
+        .mockReturnValueOnce(summaryRepo); // getRepository(AuditLog) — summary aggregation
+    }
+
+    it('should return paginated login history with mapped fields', async () => {
+      const logEntry = {
+        id: 'log-1',
+        action: 'LOGIN',
+        userAgent: 'Mozilla/5.0 Chrome/120',
+        ipAddress: '10.0.0.1',
+        createdAt: new Date('2026-02-01T12:00:00Z'),
+      };
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(1),
+        getMany: jest.fn().mockResolvedValue([logEntry]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '1', failedAttempts: '0', uniqueLocations: '1' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 1, 20);
+
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0]).toMatchObject({
+        id: 'log-1',
+        action: 'Successful Login', // humanizeAction('LOGIN')
+        device: 'Chrome Desktop', // parseDevice recognises Chrome
+        ip: '10.0.0.1',
+        status: 'success', // deriveStatus('LOGIN')
+        location: 'Unknown',
+      });
+      expect(result.meta).toEqual({ total: 1, hasNext: false });
+      expect(result.summary).toEqual({ totalLogins: 1, failedAttempts: 0, uniqueLocations: 1 });
+    });
+
+    it('should apply the 30-day time-window filter via andWhere', async () => {
+      const mainQb = makeQb();
+      const summaryQb = makeQb();
+      setupRepos(mainQb, summaryQb);
+
+      await service.getLoginHistory(userId, 1, 20);
+
+      // The query builder must receive the 30-day cutoff andWhere clause
+      const andWhereCalls: string[] = mainQb.andWhere.mock.calls.map(
+        (c: [string, ...unknown[]]) => c[0],
+      );
+      expect(andWhereCalls).toContain('log.createdAt >= :since');
+    });
+
+    it('should apply correct pagination offset and capped limit', async () => {
+      const mainQb = makeQb();
+      const summaryQb = makeQb();
+      setupRepos(mainQb, summaryQb);
+
+      // page=3, limit=10 → skip=20, take=10
+      await service.getLoginHistory(userId, 3, 10);
+
+      expect(mainQb.skip).toHaveBeenCalledWith(20);
+      expect(mainQb.take).toHaveBeenCalledWith(10);
+    });
+
+    it('should cap safeLimit to 100 regardless of requested limit', async () => {
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(500),
+        getMany: jest.fn().mockResolvedValue([]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '0', failedAttempts: '0', uniqueLocations: '0' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      await service.getLoginHistory(userId, 1, 999999);
+
+      // take() must be called with 100, not 999999
+      expect(mainQb.take).toHaveBeenCalledWith(100);
+    });
+
+    it('should compute hasNext correctly at page boundary', async () => {
+      // 25 total, page=2, limit=10 → page*limit=20 < 25 → hasNext=true
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(25),
+        getMany: jest.fn().mockResolvedValue([]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '0', failedAttempts: '0', uniqueLocations: '0' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 2, 10);
+
+      expect(result.meta.hasNext).toBe(true);
+    });
+
+    it('should set hasNext=false when on the last page', async () => {
+      // 20 total, page=2, limit=10 → page*limit=20, NOT < 20 → hasNext=false
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(20),
+        getMany: jest.fn().mockResolvedValue([]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '0', failedAttempts: '0', uniqueLocations: '0' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 2, 10);
+
+      expect(result.meta.hasNext).toBe(false);
+    });
+
+    it('should return empty data and zero summary for empty result set', async () => {
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(0),
+        getMany: jest.fn().mockResolvedValue([]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest.fn().mockResolvedValue(null), // DB returns null for empty aggregate
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 1, 20);
+
+      expect(result.data).toHaveLength(0);
+      expect(result.meta).toEqual({ total: 0, hasNext: false });
+      expect(result.summary).toEqual({ totalLogins: 0, failedAttempts: 0, uniqueLocations: 0 });
+    });
+
+    it.each([
+      ['LOGIN', 'Successful Login'],
+      ['LOGIN_MFA_REQUIRED', 'MFA Code Sent'],
+      ['LOGIN_MFA_VERIFIED', 'MFA Verified — Login Complete'],
+      ['LOGIN_ENTRA_ID', 'SSO Login (Entra ID)'],
+      ['LOGOUT', 'Logged Out'],
+      ['ACCOUNT_LOCKED', 'Account Locked'],
+      ['UNKNOWN_ACTION', 'UNKNOWN_ACTION'], // falls back to raw action
+    ])('humanizeAction maps %s → "%s"', async (action, expected) => {
+      const logEntry = {
+        id: 'log-x',
+        action,
+        userAgent: null,
+        ipAddress: null,
+        createdAt: new Date(),
+      };
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(1),
+        getMany: jest.fn().mockResolvedValue([logEntry]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '0', failedAttempts: '0', uniqueLocations: '0' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 1, 20);
+
+      expect(result.data[0].action).toBe(expected);
+    });
+
+    it.each([
+      [null, 'Unknown Device'],
+      ['', 'Unknown Device'],
+      ['Mozilla/5.0 (iPhone; CPU iPhone OS 17)', 'Mobile Browser'],
+      ['Mozilla/5.0 (Linux; Android 14)', 'Mobile Browser'],
+      ['Mozilla/5.0 Chrome/120', 'Chrome Desktop'],
+      ['Mozilla/5.0 Firefox/121', 'Firefox Desktop'],
+      ['Mozilla/5.0 Safari/537.36', 'Safari Desktop'],
+      ['Mozilla/5.0 Edge/120', 'Edge Desktop'],
+      ['curl/7.68.0', 'Desktop Browser'],
+    ])('parseDevice maps userAgent "%s" → "%s"', async (userAgent, expected) => {
+      const logEntry = {
+        id: 'log-y',
+        action: 'LOGIN',
+        userAgent,
+        ipAddress: null,
+        createdAt: new Date(),
+      };
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(1),
+        getMany: jest.fn().mockResolvedValue([logEntry]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '0', failedAttempts: '0', uniqueLocations: '0' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 1, 20);
+
+      expect(result.data[0].device).toBe(expected);
+    });
+
+    it.each([
+      ['LOGIN', 'success'],
+      ['LOGIN_MFA_VERIFIED', 'success'],
+      ['LOGIN_ENTRA_ID', 'success'],
+      ['ACCOUNT_LOCKED', 'failed'],
+      ['LOGIN_MFA_REQUIRED', 'info'],
+      ['LOGOUT', 'info'],
+    ] as [string, 'success' | 'failed' | 'info'][])(
+      'deriveStatus maps %s → "%s"',
+      async (action, expected) => {
+        const logEntry = {
+          id: 'log-z',
+          action,
+          userAgent: null,
+          ipAddress: null,
+          createdAt: new Date(),
+        };
+        const mainQb = makeQb({
+          getCount: jest.fn().mockResolvedValue(1),
+          getMany: jest.fn().mockResolvedValue([logEntry]),
+        });
+        const summaryQb = makeQb({
+          getRawOne: jest
+            .fn()
+            .mockResolvedValue({ totalLogins: '0', failedAttempts: '0', uniqueLocations: '0' }),
+        });
+        setupRepos(mainQb, summaryQb);
+
+        const result = await service.getLoginHistory(userId, 1, 20);
+
+        expect(result.data[0].status).toBe(expected);
+      },
+    );
+
+    it('should use "Unknown" for null ipAddress in data rows', async () => {
+      const logEntry = {
+        id: 'log-null-ip',
+        action: 'LOGIN',
+        userAgent: null,
+        ipAddress: null,
+        createdAt: new Date(),
+      };
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(1),
+        getMany: jest.fn().mockResolvedValue([logEntry]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '0', failedAttempts: '0', uniqueLocations: '0' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 1, 20);
+
+      expect(result.data[0].ip).toBe('Unknown');
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // updateProfile
+  // ---------------------------------------------------------------------------
+  describe('updateProfile', () => {
+    const userId = 'user-1';
+
+    /** Shared mock profile returned by the inner getProfile() call. */
+    const mockProfileUser = {
+      ...testUser,
+      roleEntity: null,
+    };
+
+    /** Wire dataSource.getRepository(User) so getProfile() resolves successfully. */
+    function setupUserRepo() {
+      const mockUserRepo = {
+        findOne: jest.fn().mockResolvedValue(mockProfileUser),
+      };
+      dataSource.getRepository.mockReturnValue(mockUserRepo);
+      return mockUserRepo;
+    }
+
+    it('should update firstName and lastName, emit audit log, and return updated profile', async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(testUser);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      setupUserRepo();
+
+      const dto: UpdateSelfDto = { firstName: 'Updated', lastName: 'Name' };
+      const result = (await service.updateProfile(userId, dto, mockIp, mockUserAgent)) as any;
+
+      expect(usersService.update).toHaveBeenCalledWith(
+        userId,
+        { firstName: 'Updated', lastName: 'Name' },
+        userId,
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'user',
+          entityId: userId,
+          actorId: userId,
+          oldValue: { firstName: testUser.firstName, lastName: testUser.lastName },
+          newValue: { firstName: 'Updated', lastName: 'Name' },
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
+      // Result comes from getProfile(); email must be present, passwordHash must not
+      expect(result.email).toBe(testUser.email);
+      expect(result.passwordHash).toBeUndefined();
+    });
+
+    it('should skip update and audit log when dto has no fields (no-op guard)', async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(testUser);
+      setupUserRepo();
+
+      const dto: UpdateSelfDto = {}; // no fields provided
+      await service.updateProfile(userId, dto, mockIp, mockUserAgent);
+
+      expect(usersService.update).not.toHaveBeenCalled();
+      expect(auditService.log).not.toHaveBeenCalled();
+    });
+
+    it('should perform a partial update with only firstName', async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(testUser);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      setupUserRepo();
+
+      const dto: UpdateSelfDto = { firstName: 'OnlyFirst' };
+      await service.updateProfile(userId, dto, mockIp, mockUserAgent);
+
+      expect(usersService.update).toHaveBeenCalledWith(
+        userId,
+        { firstName: 'OnlyFirst' }, // lastName NOT included
+        userId,
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          newValue: { firstName: 'OnlyFirst' },
+        }),
+      );
+    });
+
+    it('should perform a partial update with only lastName', async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(testUser);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      setupUserRepo();
+
+      const dto: UpdateSelfDto = { lastName: 'OnlyLast' };
+      await service.updateProfile(userId, dto, mockIp, mockUserAgent);
+
+      expect(usersService.update).toHaveBeenCalledWith(
+        userId,
+        { lastName: 'OnlyLast' }, // firstName NOT included
+        userId,
+      );
+    });
+
+    it('should forward to getProfile() on success and return its result', async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(testUser);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      const mockUserRepo = setupUserRepo();
+
+      const dto: UpdateSelfDto = { firstName: 'Jane' };
+      await service.updateProfile(userId, dto, mockIp, mockUserAgent);
+
+      // getProfile always calls dataSource.getRepository(User).findOne(...)
+      expect(mockUserRepo.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: userId, deletedAt: expect.anything() },
+        }),
+      );
+    });
+
+    it('should also forward to getProfile() on no-op (empty dto)', async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(testUser);
+      const mockUserRepo = setupUserRepo();
+
+      const dto: UpdateSelfDto = {};
+      await service.updateProfile(userId, dto);
+
+      expect(mockUserRepo.findOne).toHaveBeenCalled();
     });
   });
 });

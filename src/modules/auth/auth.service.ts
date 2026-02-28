@@ -570,10 +570,13 @@ export class AuthService {
       .andWhere('log.createdAt >= :since', { since: thirtyDaysAgo })
       .orderBy('log.createdAt', 'DESC');
 
+    // Cap page size to prevent large row fetches (DoS mitigation)
+    const safeLimit = Math.min(limit, 100);
+
     const total = await qb.getCount();
     const logs = await qb
-      .skip((page - 1) * limit)
-      .take(limit)
+      .skip((page - 1) * safeLimit)
+      .take(safeLimit)
       .getMany();
 
     const data = logs.map((log) => ({
@@ -586,29 +589,29 @@ export class AuthService {
       status: this.deriveStatus(log.action),
     }));
 
-    // Compute summary from all matching logs (not just current page)
-    const allLogs = await this.dataSource
+    // Compute summary with a single SQL round-trip (avoids loading all rows into memory)
+    const summaryResult = await this.dataSource
       .getRepository(AuditLog)
       .createQueryBuilder('log')
-      .select('log.action', 'action')
-      .addSelect('log.ipAddress', 'ipAddress')
+      .select(
+        "SUM(CASE WHEN log.action IN ('LOGIN', 'LOGIN_MFA_VERIFIED', 'LOGIN_ENTRA_ID') THEN 1 ELSE 0 END)",
+        'totalLogins',
+      )
+      .addSelect("SUM(CASE WHEN log.action = 'ACCOUNT_LOCKED' THEN 1 ELSE 0 END)", 'failedAttempts')
+      .addSelect('COUNT(DISTINCT log.ipAddress)', 'uniqueLocations')
       .where('log.actorId = :userId', { userId })
       .andWhere('log.action IN (:...actions)', { actions: loginActions })
       .andWhere('log.createdAt >= :since', { since: thirtyDaysAgo })
-      .getRawMany<{ action: string; ipAddress: string | null }>();
-
-    const successActions = ['LOGIN', 'LOGIN_MFA_VERIFIED', 'LOGIN_ENTRA_ID'];
-    const failedActions = ['ACCOUNT_LOCKED'];
-    const totalLogins = allLogs.filter((l) => successActions.includes(l.action)).length;
-    const failedAttempts = allLogs.filter((l) => failedActions.includes(l.action)).length;
-    const uniqueLocations = new Set(
-      allLogs.map((l) => l.ipAddress).filter((ip): ip is string => !!ip),
-    ).size;
+      .getRawOne<{ totalLogins: string; failedAttempts: string; uniqueLocations: string }>();
 
     return {
       data,
-      meta: { total, hasNext: page * limit < total },
-      summary: { totalLogins, failedAttempts, uniqueLocations },
+      meta: { total, hasNext: page * safeLimit < total },
+      summary: {
+        totalLogins: parseInt(summaryResult?.totalLogins ?? '0', 10),
+        failedAttempts: parseInt(summaryResult?.failedAttempts ?? '0', 10),
+        uniqueLocations: parseInt(summaryResult?.uniqueLocations ?? '0', 10),
+      },
     };
   }
 

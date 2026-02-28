@@ -1,4 +1,5 @@
-import { IsString, IsOptional, MaxLength } from 'class-validator';
+import { IsString, IsOptional, MaxLength, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
@@ -10,12 +11,16 @@ export class UpdateSelfDto {
   @ApiPropertyOptional({ description: 'First name' })
   @IsString()
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @MinLength(1)
   @MaxLength(100)
   firstName?: string;
 
   @ApiPropertyOptional({ description: 'Last name' })
   @IsString()
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @MinLength(1)
   @MaxLength(100)
   lastName?: string;
 }
