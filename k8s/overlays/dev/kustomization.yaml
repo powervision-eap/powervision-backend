@@ -3,13 +3,17 @@ kind: Kustomization
 
 namespace: powervision
 
-resources:
-  - ../../base
   # ingress.yaml — removed: backend accessed via web BFF proxy (no direct external access)
   # See ingress.yaml header comment for architecture explanation
-  - cluster-issuer.yaml
+resources:
+- ../../base
+- cluster-issuer.yaml
 
 patches:
-  - path: deployment-patch.yaml
-  - path: configmap-patch.yaml
-  - path: redis-patch.yaml
+- path: deployment-patch.yaml
+- path: configmap-patch.yaml
+- path: redis-patch.yaml
+images:
+- name: powervisiondevacr.azurecr.io/powervision-backend
+  newName: powervisiondevacr.azurecr.io/powervision-backend
+  newTag: 0.3.12
