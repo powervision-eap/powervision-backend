@@ -79,7 +79,7 @@ npm run migration:run           # Run pending migrations
 SOC 2 Type II, HIPAA, Philippine Data Privacy Act (RA 10173):
 - Audit trail on ALL mutations with old/new values
 - MFA mandatory, password complexity enforced, account lockout 5 attempts
-- Session timeout 30min, data retention 3-7yr, anonymization after 90 days
+- Session timeout: admin roles 15 min · non-admin roles 30 min (enforced client-side; backend JWT expiry 30 min), data retention 3-7yr, anonymization after 90 days
 
 ## Docs (read on demand, not auto-loaded)
 
