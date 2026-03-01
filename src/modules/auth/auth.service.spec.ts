@@ -1642,6 +1642,58 @@ describe('AuthService', () => {
       },
     );
 
+    it('parseDevice returns Edge Desktop for legacy EdgeHTML UA (contains "Edge" without "Edg/")', async () => {
+      const logEntry = {
+        id: 'log-edge-legacy',
+        action: 'LOGIN',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/64.0.3282.140 Safari/537.36 Edge/17.17134',
+        ipAddress: null,
+        createdAt: new Date(),
+      };
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(1),
+        getMany: jest.fn().mockResolvedValue([logEntry]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '1', failedAttempts: '0', uniqueLocations: '1' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      const result = await service.getLoginHistory(userId, 1, 20);
+
+      expect(result.data[0].device).toBe('Edge Desktop');
+    });
+
+    it('uses default page=1 and limit=20 when called without pagination args', async () => {
+      const logEntry = {
+        id: 'log-default',
+        action: 'LOGIN',
+        userAgent: null,
+        ipAddress: '1.2.3.4',
+        createdAt: new Date(),
+      };
+      const mainQb = makeQb({
+        getCount: jest.fn().mockResolvedValue(1),
+        getMany: jest.fn().mockResolvedValue([logEntry]),
+      });
+      const summaryQb = makeQb({
+        getRawOne: jest
+          .fn()
+          .mockResolvedValue({ totalLogins: '1', failedAttempts: '0', uniqueLocations: '1' }),
+      });
+      setupRepos(mainQb, summaryQb);
+
+      // Call without page/limit to exercise default parameter values (lines 539-540)
+      const result = await service.getLoginHistory(userId);
+
+      // meta only has { total, hasNext } — defaults are exercised if no TS error and result returns
+      expect(result.meta.total).toBe(1);
+      expect(result.meta.hasNext).toBe(false);
+    });
+
     it('should use "Unknown" for null ipAddress in data rows', async () => {
       const logEntry = {
         id: 'log-null-ip',
