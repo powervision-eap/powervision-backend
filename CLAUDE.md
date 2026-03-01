@@ -64,10 +64,15 @@ npm run migration:run           # Run pending migrations
 
 ## Testing
 
-- 100% coverage threshold enforced in `package.json`
+**Current state (Sprint 1 complete):** 98 suites / 1,652 tests — all passing, 100% coverage.
+
+- 100% coverage threshold enforced in `package.json` (statements + branches)
 - `test/utils/test-helpers.ts` (mock factories), `test/utils/fixtures.ts` (entity factories)
 - `Test.createTestingModule` with mock providers, never real DB
 - Services need: mock repo + mock audit. Controllers need: mock service.
+- Every DTO that has custom validation logic must have a `.spec.ts` file
+- Every controller endpoint must be tested in its `.controller.spec.ts`
+- Every service method (including edge cases) must be tested in its `.service.spec.ts`
 
 ## Compliance
 
