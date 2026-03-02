@@ -122,8 +122,11 @@ async function seed() {
       SystemSetting,
     ],
     synchronize: false,
-    // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification -- Azure PostgreSQL uses Microsoft-managed CA; rejectUnauthorized:false required for Azure Flexible Server with system-assigned managed identity
-    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+    // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification -- Azure PostgreSQL uses Microsoft-managed CA; matches data-source.ts pattern
+    ssl:
+      process.env.DB_SSL === 'true'
+        ? { rejectUnauthorized: process.env.NODE_ENV === 'production' }
+        : false,
   });
 
   await dataSource.initialize();
@@ -841,6 +844,10 @@ async function seed() {
     const existing = await problemCategoryRepo.findOne({ where: { code: data.code } });
     if (!existing) {
       await problemCategoryRepo.save(problemCategoryRepo.create(data));
+    } else {
+      // Upsert: always correct categorySetId so re-runs self-correct FK drift
+      Object.assign(existing, { categorySetId: data.categorySetId });
+      await problemCategoryRepo.save(existing);
     }
   }
   console.log(`Seeded ${problemCategoryData.length} problem categories`);
@@ -1338,6 +1345,10 @@ async function seed() {
     const existing = await systemSettingRepo.findOne({ where: { key: data.key } });
     if (!existing) {
       await systemSettingRepo.save(systemSettingRepo.create(data));
+    } else {
+      // Upsert: seed is the source of truth — correct any manual drift
+      Object.assign(existing, { value: data.value, description: data.description });
+      await systemSettingRepo.save(existing);
     }
   }
   console.log(`Seeded ${systemSettingsData.length} system settings`);

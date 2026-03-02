@@ -61,8 +61,16 @@ export class SeedCanonicalCategorySets1772200000000 implements MigrationInterfac
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // Only remove the 4 NEW category sets (LEGAL_FIN, HEALTH, SUBSTANCE, CRISIS)
-    // Do NOT revert the UUID change for PERSONAL/WORK/FAMILY — that would break FKs
+    // WARNING: NOT FULLY REVERSIBLE.
+    // This migration performed two destructive steps that cannot be safely undone:
+    //   1. Old random UUIDs for PERSONAL/WORK/FAMILY were deleted and replaced with
+    //      canonical UUIDs. Reverting those UUIDs would invalidate all FK references
+    //      in problem_categories (and any other tables that joined on category_set_id).
+    //   2. problem_categories.category_set_id rows were remapped; reversing them
+    //      would require knowing the exact old UUID for each row.
+    //
+    // This down() only removes the 4 NEW category sets added by this migration.
+    // PERSONAL / WORK / FAMILY remain with their canonical UUIDs after revert.
     await queryRunner.query(`
       DELETE FROM "category_sets"
       WHERE "code" IN ('LEGAL_FIN', 'HEALTH', 'SUBSTANCE', 'CRISIS')
