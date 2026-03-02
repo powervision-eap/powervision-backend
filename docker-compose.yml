@@ -60,6 +60,17 @@ services:
       REDIS_PASSWORD: "dev-redis-password-change-in-prod"
       REDIS_TLS: "false"
       ALLOWED_ORIGINS: "http://localhost:3001"
+      # --- Azure managed identity overrides (docker-compose has no IMDS / MSI) ---
+      # These vars are set in .env (for npm run dev → connects to Azure directly),
+      # but docker-compose containers have no Azure credentials available.
+      # Overriding to "" forces each service to fall back to its *_CONNECTION_STRING
+      # counterpart, which IS present via env_file: .env.
+      #
+      # AZURE_SIGNALR_ENDPOINT is intentionally NOT overridden — azure-signalr.service.ts
+      # already no-ops when isDevelopment=true, so DefaultAzureCredential is never called.
+      AZURE_COMMUNICATION_ENDPOINT: ""   # → falls back to AZURE_COMMUNICATION_CONNECTION_STRING
+      AZURE_STORAGE_ACCOUNT_URL: ""      # → falls back to AZURE_BLOB_CONNECTION_STRING
+      AZURE_KEYVAULT_URL: ""             # → KV disabled; all secrets come from env_file
       # Enable polling for hot reload on macOS Docker (fs events don't propagate)
       CHOKIDAR_USEPOLLING: "true"
       CHOKIDAR_INTERVAL: "1000"
