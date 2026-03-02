@@ -4,25 +4,54 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { IS_PUBLIC_KEY, JwtPayload } from '@/common/decorators';
 import { UserSession } from '@/database/entities';
+import { SettingsService, SessionTimeoutConfig } from '@/modules/settings/settings.service';
 
 interface RequestWithUser {
   user?: JwtPayload & { purpose?: string };
 }
 
 /**
- * Session inactivity timeout guard (30 minutes)
- * Checks lastActivityAt on the user's most recent active session.
+ * Session inactivity timeout guard — role-aware, configurable via SettingsService.
+ *
+ * - Admin users (adminAccess=true in JWT) use adminTimeoutMinutes from system_settings.
+ * - All other users use defaultTimeoutMinutes from system_settings.
+ * - Settings are cached for 60 seconds to avoid a DB hit on every request.
+ * - Falls back to hardcoded 15 / 30 min defaults if SettingsService is unreachable.
+ *
  * Skips @Public() routes and temp-token requests (MFA, password change).
  */
 @Injectable()
 export class SessionActivityGuard implements CanActivate {
-  private static readonly INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+  private static readonly CACHE_TTL_MS = 60_000; // 60 seconds
+
+  private cachedConfig: SessionTimeoutConfig | null = null;
+  private cacheExpiresAt = 0;
 
   constructor(
     private readonly reflector: Reflector,
     @InjectRepository(UserSession)
     private readonly sessionRepository: Repository<UserSession>,
+    private readonly settingsService: SettingsService,
   ) {}
+
+  private async getTimeoutConfig(): Promise<SessionTimeoutConfig> {
+    const now = Date.now();
+    if (this.cachedConfig && now < this.cacheExpiresAt) {
+      return this.cachedConfig;
+    }
+    try {
+      const config = await this.settingsService.getSessionTimeoutConfig();
+      this.cachedConfig = config;
+      this.cacheExpiresAt = now + SessionActivityGuard.CACHE_TTL_MS;
+      return config;
+    } catch {
+      // DB unreachable — use hardcoded fallbacks
+      return {
+        adminTimeoutMinutes: 15,
+        defaultTimeoutMinutes: 30,
+      };
+    }
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -56,8 +85,13 @@ export class SessionActivityGuard implements CanActivate {
       throw new UnauthorizedException('Session expired due to inactivity');
     }
 
+    const config = await this.getTimeoutConfig();
+    const timeoutMs = user.adminAccess
+      ? config.adminTimeoutMinutes * 60 * 1000
+      : config.defaultTimeoutMinutes * 60 * 1000;
+
     const elapsed = Date.now() - session.lastActivityAt.getTime();
-    if (elapsed > SessionActivityGuard.INACTIVITY_TIMEOUT_MS) {
+    if (elapsed > timeoutMs) {
       await this.sessionRepository.update(session.id, { isRevoked: true });
       throw new UnauthorizedException('Session expired due to inactivity');
     }

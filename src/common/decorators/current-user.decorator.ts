@@ -5,6 +5,10 @@ export interface JwtPayload {
   email: string;
   role: string;
   roleId?: string | null;
+  adminAccess?: boolean;
+  cmsAccess?: boolean;
+  mobileAccess?: boolean;
+  permissionsVersion?: number;
   iat?: number;
   exp?: number;
 }
