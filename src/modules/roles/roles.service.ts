@@ -3,9 +3,12 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { Role, RolePermission, User } from '@/database/entities';
 import {
   LegacyAccessLevel,
@@ -21,6 +24,9 @@ export class RolesService {
   private permissionCache = new Map<string, { data: RolePermission[]; expiresAt: number }>();
   private readonly CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
+  /** Cache key used by the global CacheInterceptor for GET /roles */
+  private readonly ROLES_LIST_CACHE_KEY = '/roles';
+
   constructor(
     @InjectRepository(Role)
     private readonly roleRepository: Repository<Role>,
@@ -29,7 +35,21 @@ export class RolesService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly auditService: AuditService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
+
+  /**
+   * Invalidate the GET /roles list cache so the next request returns fresh data.
+   * Called after any mutation (create, update, delete, set-permissions).
+   * Non-critical — failures are swallowed to avoid masking the primary operation.
+   */
+  private async invalidateRolesListCache(): Promise<void> {
+    try {
+      await this.cacheManager.del(this.ROLES_LIST_CACHE_KEY);
+    } catch {
+      // Cache invalidation failure is non-critical; log is sufficient
+    }
+  }
 
   async findAll(): Promise<Role[]> {
     return this.roleRepository.find({
@@ -61,6 +81,9 @@ export class RolesService {
     const role = this.roleRepository.create({ ...dto, createdBy: actorId });
     const saved = await this.roleRepository.save(role);
 
+    // Invalidate the cached roles list so the new role is immediately visible
+    await this.invalidateRolesListCache();
+
     await this.auditService.log({
       action: 'CREATE',
       entityType: 'role',
@@ -83,8 +106,9 @@ export class RolesService {
     Object.assign(role, dto, { updatedBy: actorId });
     const updated = await this.roleRepository.save(role);
 
-    // Invalidate cache for this role
+    // Invalidate permission cache for this role and the roles list cache
     this.permissionCache.delete(id);
+    await this.invalidateRolesListCache();
 
     await this.auditService.log({
       action: 'UPDATE',
@@ -103,6 +127,9 @@ export class RolesService {
     if (role.isSystem) throw new BadRequestException('Cannot delete a system role');
 
     await this.roleRepository.softDelete(id);
+
+    // Invalidate the cached roles list so the deleted role is no longer shown
+    await this.invalidateRolesListCache();
 
     await this.auditService.log({
       action: 'DELETE',
@@ -152,8 +179,9 @@ export class RolesService {
       permissionsVersion: new Date(),
     });
 
-    // Invalidate cache for this role
+    // Invalidate permission cache for this role and the roles list cache
     this.permissionCache.delete(roleId);
+    await this.invalidateRolesListCache();
 
     await this.auditService.log({
       action: 'UPDATE',
