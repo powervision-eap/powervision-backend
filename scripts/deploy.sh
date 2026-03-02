@@ -434,3 +434,17 @@ echo -e "  ${BOLD}Image:${NC}       $IMAGE_TAG"
 echo -e "  ${BOLD}Environment:${NC} $TARGET_ENV"
 echo -e "  ${BOLD}Cluster:${NC}     $AKS_CLUSTER"
 echo ""
+
+# ---------------------------------------------------------------------------
+# Auto-commit kustomization + lock file so git stays in sync with AKS
+# ---------------------------------------------------------------------------
+step "Committing kustomization image tag to git"
+git add k8s/overlays/"$TARGET_ENV"/kustomization.yaml package-lock.json 2>/dev/null || true
+if git diff --cached --quiet; then
+  echo "  Nothing new to commit (kustomization already up to date)"
+else
+  git commit -m "chore(k8s): update ${TARGET_ENV} kustomization image tag to ${VERSION}" \
+    && git push origin "$(git rev-parse --abbrev-ref HEAD)" \
+    && ok "Kustomization committed and pushed" \
+    || warn "Auto-commit failed — commit k8s/overlays/${TARGET_ENV}/kustomization.yaml manually"
+fi
