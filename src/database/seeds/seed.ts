@@ -584,14 +584,17 @@ async function seed() {
   // NOTE: Initial admin account must be created via secure admin-setup script or environment variable.
   // DO NOT hardcode admin credentials in seed file.
   const superAdminRole = roleMap['Super_Admin'];
-  const existingAdmin = await userRepo.findOne({
-    where: { email: process.env.ADMIN_EMAIL || 'admin@powervision.com' },
-  });
+  const adminEmail = process.env.ADMIN_EMAIL;
+  const existingAdmin = adminEmail
+    ? await userRepo.findOne({ where: { email: adminEmail } })
+    : null;
 
-  if (!existingAdmin && process.env.ADMIN_PASSWORD) {
+  if (!adminEmail) {
+    console.log('Skipping admin user creation — ADMIN_EMAIL not set in environment');
+  } else if (!existingAdmin && process.env.ADMIN_PASSWORD) {
     const passwordHash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 10);
     const admin = userRepo.create({
-      email: process.env.ADMIN_EMAIL || 'admin@powervision.com',
+      email: adminEmail,
       passwordHash,
       firstName: 'System',
       lastName: 'Administrator',
@@ -601,10 +604,8 @@ async function seed() {
     });
     await userRepo.save(admin);
     console.log('Created super admin user via environment configuration');
-  } else if (!existingAdmin) {
-    console.log(
-      'Skipping admin user creation — provide ADMIN_EMAIL and ADMIN_PASSWORD environment variables for initial admin setup',
-    );
+  } else if (adminEmail && !existingAdmin) {
+    console.log('Skipping admin user creation — ADMIN_PASSWORD not set in environment');
   } else {
     console.log('Super admin user already exists');
   }
