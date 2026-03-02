@@ -1,4 +1,27 @@
 import 'dotenv/config'; // Load .env before any module-level code runs (e.g. REDIS_ENABLED const in redis.module.ts)
+
+// ── Azure Application Insights ──────────────────────────────────────────────
+// Must be imported and started BEFORE any other module so that auto-collection
+// instruments NestJS/Fastify requests, dependencies, and exceptions correctly.
+import * as appInsights from 'applicationinsights';
+
+const aiConnectionString = process.env.APPINSIGHTS_CONNECTION_STRING;
+if (aiConnectionString) {
+  appInsights
+    .setup(aiConnectionString)
+    .setAutoCollectRequests(true)
+    .setAutoCollectDependencies(true)
+    .setAutoCollectExceptions(true)
+    .setAutoCollectPerformance(true, true)
+    .setAutoCollectConsole(true, true)
+    .setSendLiveMetrics(false) // LiveMetrics increases noise in dev; enable per-env in overlay
+    .start();
+  console.log('[AppInsights] Telemetry started');
+} else {
+  console.log('[AppInsights] No connection string — telemetry disabled');
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
