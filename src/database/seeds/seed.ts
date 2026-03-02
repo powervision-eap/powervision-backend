@@ -48,6 +48,8 @@ import {
   PushNotificationToken,
   Faq,
   ChatMessage,
+  // System configuration
+  SystemSetting,
 } from '../entities';
 
 // Load environment variables
@@ -116,6 +118,8 @@ async function seed() {
       PushNotificationToken,
       Faq,
       ChatMessage,
+      // System configuration
+      SystemSetting,
     ],
     synchronize: false,
     // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification -- Azure PostgreSQL uses Microsoft-managed CA; rejectUnauthorized:false required for Azure Flexible Server with system-assigned managed identity
@@ -748,9 +752,13 @@ async function seed() {
 
   // 5. Seed category sets and problem categories
   const categorySets = [
-    { name: 'Personal', code: 'PERSONAL' },
-    { name: 'Work-Related', code: 'WORK' },
-    { name: 'Family', code: 'FAMILY' },
+    { id: '00000000-0000-0000-0000-000000000201', name: 'Personal', code: 'PERSONAL' },
+    { id: '00000000-0000-0000-0000-000000000202', name: 'Work-Related', code: 'WORK' },
+    { id: '00000000-0000-0000-0000-000000000203', name: 'Family', code: 'FAMILY' },
+    { id: '00000000-0000-0000-0000-000000000204', name: 'Legal & Financial', code: 'LEGAL_FIN' },
+    { id: '00000000-0000-0000-0000-000000000205', name: 'Health & Wellness', code: 'HEALTH' },
+    { id: '00000000-0000-0000-0000-000000000206', name: 'Substance Abuse', code: 'SUBSTANCE' },
+    { id: '00000000-0000-0000-0000-000000000207', name: 'Crisis', code: 'CRISIS' },
   ];
 
   const categorySetMap: Record<string, CategorySet> = {};
@@ -758,6 +766,13 @@ async function seed() {
     let cs = await categorySetRepo.findOne({ where: { code: data.code } });
     if (!cs) {
       cs = await categorySetRepo.save(categorySetRepo.create(data));
+    } else if (cs.id !== data.id) {
+      // Update to canonical UUID if mismatched (only applies to legacy local DBs)
+      await categorySetRepo.query(
+        `UPDATE category_sets SET id = $1, name = $2, updated_at = now() WHERE code = $3`,
+        [data.id, data.name, data.code],
+      );
+      cs = (await categorySetRepo.findOne({ where: { code: data.code } })) as CategorySet;
     }
     categorySetMap[data.code] = cs;
   }
@@ -783,7 +798,7 @@ async function seed() {
       name: 'Substance Abuse',
       description: 'Alcohol and drug issues',
       type: 'personal',
-      categorySetId: categorySetMap['PERSONAL']?.id,
+      categorySetId: categorySetMap['SUBSTANCE']?.id,
     },
     {
       code: 'MENTAL',
@@ -811,14 +826,14 @@ async function seed() {
       name: 'Financial Concerns',
       description: 'Financial stress and planning',
       type: 'personal',
-      categorySetId: categorySetMap['PERSONAL']?.id,
+      categorySetId: categorySetMap['LEGAL_FIN']?.id,
     },
     {
       code: 'LEGAL',
       name: 'Legal Issues',
       description: 'Legal concerns and guidance',
       type: 'personal',
-      categorySetId: categorySetMap['PERSONAL']?.id,
+      categorySetId: categorySetMap['LEGAL_FIN']?.id,
     },
   ];
 
@@ -1302,6 +1317,30 @@ async function seed() {
     }
   }
   console.log(`Seeded ${faqData.length} FAQ entries`);
+
+  // 9. Seed system settings (session timeouts)
+  const systemSettingRepo = dataSource.getRepository(SystemSetting);
+
+  const systemSettingsData = [
+    {
+      key: 'session.timeout.admin_minutes',
+      value: '15',
+      description: 'Inactivity timeout (minutes) for Admin roles',
+    },
+    {
+      key: 'session.timeout.default_minutes',
+      value: '30',
+      description: 'Inactivity timeout (minutes) for all other roles',
+    },
+  ];
+
+  for (const data of systemSettingsData) {
+    const existing = await systemSettingRepo.findOne({ where: { key: data.key } });
+    if (!existing) {
+      await systemSettingRepo.save(systemSettingRepo.create(data));
+    }
+  }
+  console.log(`Seeded ${systemSettingsData.length} system settings`);
 
   console.log('Seeding complete!');
   await dataSource.destroy();

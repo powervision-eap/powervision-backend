@@ -24,7 +24,7 @@ dotenv.config();
 const isCompiled = __filename.endsWith('.js');
 const migrationsPath = isCompiled
   ? 'dist/database/migrations/*.js'
-  : 'src/database/migrations/*.ts';
+  : 'src/database/migrations/!(*.spec).ts';
 
 const AppDataSource = new DataSource({
   type: 'postgres',
