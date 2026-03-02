@@ -39,13 +39,13 @@ export class RolesService {
   ) {}
 
   /**
-   * Invalidate the GET /roles list cache so the next request returns fresh data.
-   * Called after any mutation (create, update, delete, set-permissions).
+   * Invalidate one or more HTTP cache keys produced by the global CacheInterceptor.
+   * Called after mutations so the next GET returns fresh data from the DB.
    * Non-critical — failures are swallowed to avoid masking the primary operation.
    */
-  private async invalidateRolesListCache(): Promise<void> {
+  private async invalidateCache(...keys: string[]): Promise<void> {
     try {
-      await this.cacheManager.del(this.ROLES_LIST_CACHE_KEY);
+      await Promise.all(keys.map((k) => this.cacheManager.del(k)));
     } catch {
       // Cache invalidation failure is non-critical; log is sufficient
     }
@@ -82,7 +82,7 @@ export class RolesService {
     const saved = await this.roleRepository.save(role);
 
     // Invalidate the cached roles list so the new role is immediately visible
-    await this.invalidateRolesListCache();
+    await this.invalidateCache(this.ROLES_LIST_CACHE_KEY);
 
     await this.auditService.log({
       action: 'CREATE',
@@ -106,9 +106,9 @@ export class RolesService {
     Object.assign(role, dto, { updatedBy: actorId });
     const updated = await this.roleRepository.save(role);
 
-    // Invalidate permission cache for this role and the roles list cache
+    // Invalidate permission cache for this role and the HTTP response caches
     this.permissionCache.delete(id);
-    await this.invalidateRolesListCache();
+    await this.invalidateCache(this.ROLES_LIST_CACHE_KEY, `/roles/${id}`);
 
     await this.auditService.log({
       action: 'UPDATE',
@@ -129,7 +129,7 @@ export class RolesService {
     await this.roleRepository.softDelete(id);
 
     // Invalidate the cached roles list so the deleted role is no longer shown
-    await this.invalidateRolesListCache();
+    await this.invalidateCache(this.ROLES_LIST_CACHE_KEY, `/roles/${id}`);
 
     await this.auditService.log({
       action: 'DELETE',
@@ -179,9 +179,13 @@ export class RolesService {
       permissionsVersion: new Date(),
     });
 
-    // Invalidate permission cache for this role and the roles list cache
+    // Invalidate permission cache for this role and all relevant HTTP response caches
     this.permissionCache.delete(roleId);
-    await this.invalidateRolesListCache();
+    await this.invalidateCache(
+      this.ROLES_LIST_CACHE_KEY,
+      `/roles/${roleId}`,
+      `/roles/${roleId}/permissions`,
+    );
 
     await this.auditService.log({
       action: 'UPDATE',
