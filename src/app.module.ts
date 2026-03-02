@@ -31,6 +31,7 @@ import { ProvidersModule } from './modules/providers/providers.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { OtpModule } from './modules/otp/otp.module';
 import { RolesModule } from './modules/roles/roles.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { CategorySetsModule } from './modules/category-sets/category-sets.module';
 import { EmailTemplatesModule } from './modules/email-templates/email-templates.module';
 import { ImportModule } from './modules/import/import.module';
@@ -102,6 +103,7 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
     ReportsModule,
     OtpModule,
     RolesModule,
+    SettingsModule,
     CategorySetsModule,
     EmailTemplatesModule,
     ImportModule,
