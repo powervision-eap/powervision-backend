@@ -37,27 +37,15 @@ export class PermissionGuard implements CanActivate {
       return true;
     }
 
-    // TODO: Remove this fallback in Sprint 3 after Step 4 (backfill migration) runs in prod
-    // See RBAC fix plan Phase 5 — legacy users without roleId
-    // Legacy user without roleId: fall back to role name check for backward compatibility
+    // All active users must have a roleId (backfill migration ran in Sprint 3 Step 4).
+    // Deny access immediately rather than falling back to role-name checks which
+    // could grant unintended access to stale/misconfigured accounts.
+    // See: RBAC fix plan Phase 7 (GAP-17) — legacy fallback removed.
     if (!user.roleId) {
-      const adminRoles = [
-        'Super_Admin',
-        'InformationSystems_Admin',
-        'AccountManagement_Admin',
-        'SystemsMaintenance_Admin',
-      ];
-      const isLegacyAdmin = adminRoles.includes(user.role ?? '');
-      if (!isLegacyAdmin) {
-        console.warn(
-          `[PermissionGuard] Legacy user ${user.id} with role ${user.role} denied access to ${requirement.module}:${requirement.action}`,
-        );
-      } else {
-        console.warn(
-          `[PermissionGuard] Legacy user ${user.id} granted access via role name "${user.role}" (no roleId). TODO: Run backfill migration.`,
-        );
-      }
-      return isLegacyAdmin;
+      console.warn(
+        `[PermissionGuard] User ${user.id} (role: ${user.role}) has no roleId — access denied to ${requirement.module}:${requirement.action}`,
+      );
+      return false;
     }
 
     // Check if the user's role has the required permission

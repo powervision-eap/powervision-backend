@@ -6,7 +6,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { Role, RolePermission, User } from '@/database/entities';
@@ -36,6 +36,7 @@ export class RolesService {
     private readonly userRepository: Repository<User>,
     private readonly auditService: AuditService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -153,33 +154,41 @@ export class RolesService {
    * Replace ALL permissions for a role in one atomic operation.
    * Modules not listed default to 'none'.
    * Accepts legacy access levels from UI and converts them to CRUD flags.
+   *
+   * Uses a DB transaction to guarantee atomicity: if save or permissionsVersion
+   * update fails, the delete is also rolled back — preventing partial state.
    */
   async setPermissions(
     roleId: string,
     dto: SetPermissionsDto,
     actorId: string,
-  ): Promise<RolePermission[]> {
+  ): Promise<Array<RolePermission & { accessLevel: LegacyAccessLevel }>> {
     await this.findById(roleId); // ensure role exists
 
-    // Replace existing permissions atomically
-    await this.permissionRepository.delete({ roleId });
+    let saved: RolePermission[] = [];
 
-    const permissions = dto.permissions.map((p) => {
-      const flags = legacyLevelToFlags(p.accessLevel);
-      return this.permissionRepository.create({
-        roleId,
-        module: p.module,
-        ...flags,
+    // Atomic replace: delete + save permissions + bump permissionsVersion in one transaction
+    await this.dataSource.transaction(async (manager) => {
+      await manager.delete(RolePermission, { roleId });
+
+      const permissions = dto.permissions.map((p) => {
+        const flags = legacyLevelToFlags(p.accessLevel);
+        return manager.create(RolePermission, {
+          roleId,
+          module: p.module,
+          ...flags,
+        });
+      });
+      saved = await manager.save(RolePermission, permissions);
+
+      // Update role's permissionsVersion timestamp atomically with permission changes
+      await manager.update(Role, roleId, {
+        permissionsVersion: new Date(),
       });
     });
-    const saved = await this.permissionRepository.save(permissions);
 
-    // Update role's permissionsVersion timestamp for cache invalidation
-    await this.roleRepository.update(roleId, {
-      permissionsVersion: new Date(),
-    });
-
-    // Invalidate permission cache for this role and all relevant HTTP response caches
+    // Invalidate permission cache and HTTP response caches — outside the transaction
+    // since these are non-critical (failures are swallowed, not rolled back)
     this.permissionCache.delete(roleId);
     await this.invalidateCache(
       this.ROLES_LIST_CACHE_KEY,
@@ -187,6 +196,10 @@ export class RolesService {
       `/roles/${roleId}/permissions`,
     );
 
+    // Best-effort audit log — intentionally outside the transaction.
+    // A failure here does NOT roll back the permission changes; the write is
+    // considered non-critical. If the audit log must be guaranteed, move this
+    // call inside the transaction above.
     await this.auditService.log({
       action: 'UPDATE',
       entityType: 'role_permissions',
@@ -195,7 +208,8 @@ export class RolesService {
       newValue: saved,
     });
 
-    return saved;
+    // Return permissions with computed accessLevel for frontend compatibility (GAP-13)
+    return this.getPermissions(roleId);
   }
 
   /**

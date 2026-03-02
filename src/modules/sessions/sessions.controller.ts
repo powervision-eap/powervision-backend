@@ -8,7 +8,6 @@ import {
   Param,
   Query,
   ParseIntPipe,
-  UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { SessionsService } from './sessions.service';
@@ -25,12 +24,10 @@ import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 import { PaginatedResponseDto } from '@/common/dto';
 import { Session } from '@/database/entities';
-import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Sessions')
 @ApiBearerAuth()
 @Controller('sessions')
-@UseGuards(PermissionGuard)
 export class SessionsController {
   constructor(private readonly sessionsService: SessionsService) {}
 
@@ -44,7 +41,7 @@ export class SessionsController {
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
-  @RequirePermission('session_management', 'create')
+  @RequirePermission('scheduler_portal', 'create')
   @ApiOperation({ summary: 'Create new session' })
   async create(@Body() dto: CreateSessionDto, @CurrentUser('sub') actorId: string) {
     return this.sessionsService.create(dto, actorId);
@@ -58,7 +55,7 @@ export class SessionsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
   )
-  @RequirePermission('session_management', 'read')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get all sessions (paginated)' })
   @ApiPaginated(Session)
   async findAll(
@@ -76,7 +73,7 @@ export class SessionsController {
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
-  @RequirePermission('session_management', 'read')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get unassigned sessions' })
   @ApiPaginated(Session)
   async findUnscheduled(
@@ -94,7 +91,7 @@ export class SessionsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
   )
-  @RequirePermission('session_management', 'read')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get sessions by case (paginated)' })
   @ApiPaginated(Session)
   async findByCase(
@@ -113,7 +110,7 @@ export class SessionsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
   )
-  @RequirePermission('session_management', 'read')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Check session limit for a case' })
   async checkSessionLimit(@Param('caseId', ParseUuidPipe) caseId: string) {
     return this.sessionsService.checkSessionLimit(caseId);
@@ -127,7 +124,7 @@ export class SessionsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
   )
-  @RequirePermission('session_management', 'read')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get sessions by provider (paginated)' })
   @ApiPaginated(Session)
   async findByProvider(
@@ -148,7 +145,7 @@ export class SessionsController {
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
-  @RequirePermission('session_management', 'read')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get provider schedule for date range' })
   async getProviderSchedule(
     @Param('providerId', ParseUuidPipe) providerId: string,
@@ -166,7 +163,7 @@ export class SessionsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
   )
-  @RequirePermission('session_management', 'read')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get session by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
     return this.sessionsService.findById(id);
@@ -180,7 +177,7 @@ export class SessionsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
   )
-  @RequirePermission('session_management', 'update')
+  @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Update session' })
   async update(
     @Param('id', ParseUuidPipe) id: string,
@@ -198,7 +195,7 @@ export class SessionsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
   )
-  @RequirePermission('session_management', 'update')
+  @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Complete session (increments contract sessionsUsed)' })
   async complete(
     @Param('id', ParseUuidPipe) id: string,
@@ -216,7 +213,7 @@ export class SessionsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
   )
-  @RequirePermission('session_management', 'update')
+  @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({
     summary: 'Record session attendance (completed, no_show, cancelled, rescheduled)',
   })
@@ -236,7 +233,7 @@ export class SessionsController {
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
-  @RequirePermission('session_management', 'update')
+  @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Assign provider to session' })
   async assignProvider(
     @Param('id', ParseUuidPipe) id: string,
@@ -253,7 +250,7 @@ export class SessionsController {
 
   @Delete(':id')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('session_management', 'delete')
+  @RequirePermission('scheduler_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete session' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.sessionsService.softDelete(id, actorId);

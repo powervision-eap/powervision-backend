@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { CacheInterceptor } from '@nestjs/cache-manager';
+import { AppCacheInterceptor } from './common/interceptors/app-cache.interceptor';
 import { ClsModule } from 'nestjs-cls';
 import { appConfig, databaseConfig, redisConfig, azureConfig } from './config';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
@@ -14,6 +14,7 @@ import { SessionActivityGuard } from './common/guards/session-activity.guard';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { RequestContextInterceptor } from './common/interceptors/request-context.interceptor';
+import { PermissionsVersionInterceptor } from './common/interceptors/permissions-version.interceptor';
 import { DatabaseModule } from './database/database.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
@@ -140,8 +141,14 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
     // Global interceptors — consistent response format and logging
     // RequestContextInterceptor is outermost so CLS is populated for every in-flight
     // request (including cache hits) before any other interceptor or handler runs.
+    // PermissionsVersionInterceptor sits between RequestContext and AppCacheInterceptor
+    // so it runs even on cache-hit responses: AppCacheInterceptor short-circuits by
+    // returning of(cachedData) without calling next.handle() on inner interceptors,
+    // meaning anything registered *after* it would never emit X-Permissions-Version
+    // for cached responses.
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
-    { provide: APP_INTERCEPTOR, useClass: CacheInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: PermissionsVersionInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: AppCacheInterceptor },
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   ],

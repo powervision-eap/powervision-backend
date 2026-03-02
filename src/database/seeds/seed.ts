@@ -361,6 +361,7 @@ async function seed() {
     'assessments',
     'feedbacks',
     'dashboard',
+    'content_pages',
   ] as const;
 
   const ALL_MOBILE_MODULES = [

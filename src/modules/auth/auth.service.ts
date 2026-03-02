@@ -131,6 +131,19 @@ export class AuthService {
         ipAddress,
         userAgent,
       });
+
+      // Even when OTP is skipped, first-login password-change is still required.
+      // verifyMfa() normally handles this gate, but when SKIP_OTP=true that
+      // function is never called, leaving isFirstLogin=true users with full
+      // tokens — their profile then traps them in a redirect loop on the frontend.
+      if (user.isFirstLogin) {
+        const tempToken = this.jwtService.sign(
+          { sub: user.id, purpose: 'password_change' },
+          { expiresIn: '30m' },
+        );
+        return { requiresPasswordChange: true, tempToken };
+      }
+
       return this.issueTokens(user, ipAddress, userAgent);
     }
 
@@ -676,6 +689,15 @@ export class AuthService {
       userAgent,
     });
 
+    // Invalidate the GET /auth/profile cache so the next fetchUser call
+    // returns the freshly-saved name rather than a 5-minute stale response
+    // from the global CacheInterceptor.
+    try {
+      await this.cacheManager.del('/auth/profile');
+    } catch {
+      // Cache invalidation is non-critical — the data is already in the DB
+    }
+
     return this.getProfile(userId);
   }
 
@@ -781,7 +803,14 @@ export class AuthService {
     const roleEntity = user.roleId
       ? await this.dataSource.getRepository(Role).findOne({
           where: { id: user.roleId },
-          select: ['name', 'adminAccess', 'cmsAccess', 'mobileAccess', 'permissionsVersion'],
+          select: [
+            'name',
+            'displayName',
+            'adminAccess',
+            'cmsAccess',
+            'mobileAccess',
+            'permissionsVersion',
+          ],
         })
       : null;
 
@@ -848,6 +877,26 @@ export class AuthService {
         lastName: user.lastName,
         role: user.role,
         roleId: user.roleId,
+        // Additive: include roleEntity so non-OTP login path can set permissionsVersion
+        // immediately (without waiting for the subsequent fetchUser() call).
+        // Existing clients that don't parse this field are unaffected.
+        ...(roleEntity && user.roleId
+          ? {
+              roleEntity: {
+                id: user.roleId,
+                name: roleEntity.name,
+                displayName: roleEntity.displayName,
+                adminAccess: roleEntity.adminAccess,
+                cmsAccess: roleEntity.cmsAccess,
+                mobileAccess: roleEntity.mobileAccess,
+                // Use getTime() to serialise as a numeric ms-epoch value, consistent
+                // with getProfile() (line ~560) and the JWT payload. Without this the
+                // raw Date object would be JSON-serialised as an ISO string, causing a
+                // type mismatch with User.roleEntity.permissionsVersion: number.
+                permissionsVersion: roleEntity.permissionsVersion?.getTime(),
+              },
+            }
+          : {}),
       },
     };
   }

@@ -324,6 +324,32 @@ describe('AuthService', () => {
 
       cfgService.get.mockImplementation(original);
     });
+
+    it('should require password change when SKIP_OTP=true and user isFirstLogin=true', async () => {
+      const firstLoginUser = { ...testUser, isFirstLogin: true } as any;
+      const cfgService = (service as any).configService as { get: jest.Mock };
+      const original = cfgService.get.getMockImplementation();
+      cfgService.get.mockImplementation((key: string) => {
+        if (key === 'app.skipOtp') return true;
+        const config: Record<string, any> = {
+          'app.jwtAccessExpiry': '15m',
+          'app.jwtRefreshExpiry': '7d',
+        };
+        return config[key];
+      });
+
+      const result = await service.login(firstLoginUser, mockIp, mockUserAgent);
+
+      // OTP is skipped but first-login password change must still be enforced —
+      // otherwise the frontend gets full tokens with isFirstLogin=true and traps
+      // the user in a redirect loop (dashboard ↔ set-password).
+      expect(result).toHaveProperty('requiresPasswordChange', true);
+      expect(result).toHaveProperty('tempToken');
+      expect(result).not.toHaveProperty('accessToken');
+      expect(auditService.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'LOGIN' }));
+
+      cfgService.get.mockImplementation(original);
+    });
   });
 
   describe('changePassword', () => {

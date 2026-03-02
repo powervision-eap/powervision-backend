@@ -134,8 +134,12 @@ describe('PermissionGuard', () => {
     });
   });
 
-  describe('Legacy users (no roleId) - backward compatibility', () => {
-    it('should allow access for legacy Super_Admin without roleId', async () => {
+  describe('Users without roleId — hard deny (GAP-17: legacy fallback removed)', () => {
+    // The role-name fallback was removed in Sprint 3. All users without roleId
+    // are denied regardless of their role string to prevent unintended access.
+    // Pre-condition: backfill migration ensures all active users have roleId set.
+
+    it('should DENY access for admin role without roleId (no more legacy bypass)', async () => {
       jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue({
         module: 'user_management',
         action: 'delete',
@@ -149,17 +153,13 @@ describe('PermissionGuard', () => {
 
       const result = await guard.canActivate(context);
 
-      expect(result).toBe(true);
+      expect(result).toBe(false);
       expect(rolesService.can).not.toHaveBeenCalled();
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Legacy user legacy-admin-1 granted access via role name "Super_Admin"',
-        ),
-      );
+      expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('legacy-admin-1'));
       consoleWarnSpy.mockRestore();
     });
 
-    it('should allow access for legacy InformationSystems_Admin without roleId', async () => {
+    it('should DENY InformationSystems_Admin without roleId', async () => {
       jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue({
         module: 'case_management',
         action: 'read',
@@ -173,14 +173,14 @@ describe('PermissionGuard', () => {
 
       const result = await guard.canActivate(context);
 
-      expect(result).toBe(true);
+      expect(result).toBe(false);
       expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('granted access via role name "InformationSystems_Admin"'),
+        expect.stringContaining('no roleId — access denied'),
       );
       consoleWarnSpy.mockRestore();
     });
 
-    it('should deny access for legacy non-admin user without roleId', async () => {
+    it('should deny access for non-admin user without roleId', async () => {
       jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue({
         module: 'case_management',
         action: 'read',
@@ -196,13 +196,11 @@ describe('PermissionGuard', () => {
 
       expect(result).toBe(false);
       expect(rolesService.can).not.toHaveBeenCalled();
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Legacy user legacy-user-1 with role consultant denied access'),
-      );
+      expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('legacy-user-1'));
       consoleWarnSpy.mockRestore();
     });
 
-    it('should deny access for legacy user with undefined role', async () => {
+    it('should deny access for user with undefined role and no roleId', async () => {
       jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue({
         module: 'case_management',
         action: 'read',
@@ -218,7 +216,7 @@ describe('PermissionGuard', () => {
 
       expect(result).toBe(false);
       expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Legacy user legacy-user-2 with role undefined denied access'),
+        expect.stringContaining('no roleId — access denied'),
       );
       consoleWarnSpy.mockRestore();
     });

@@ -2,8 +2,9 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { UsersService } from './users.service';
-import { User } from '@/database/entities';
+import { User, Role } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createUser } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
@@ -14,11 +15,13 @@ jest.mock('bcrypt');
 describe('UsersService', () => {
   let service: UsersService;
   let userRepo: ReturnType<typeof createMockRepository>;
+  let roleRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
   let azureEmailService: { sendEmail: jest.Mock };
 
   beforeEach(async () => {
     userRepo = createMockRepository();
+    roleRepo = createMockRepository();
     auditService = createMockAuditService();
     azureEmailService = { sendEmail: jest.fn().mockResolvedValue(undefined) };
 
@@ -26,8 +29,19 @@ describe('UsersService', () => {
       providers: [
         UsersService,
         { provide: getRepositoryToken(User), useValue: userRepo },
+        { provide: getRepositoryToken(Role), useValue: roleRepo },
         { provide: AuditService, useValue: auditService },
         { provide: AzureEmailService, useValue: azureEmailService },
+        {
+          provide: CACHE_MANAGER,
+          useValue: {
+            get: jest.fn(),
+            set: jest.fn(),
+            del: jest.fn(),
+            reset: jest.fn(),
+            clear: jest.fn(),
+          },
+        },
       ],
     }).compile();
 
@@ -160,6 +174,68 @@ describe('UsersService', () => {
       // bcrypt.hash should have been called with a generated password string
       expect(bcrypt.hash).toHaveBeenCalledWith(expect.any(String), 10);
       expect(result.id).toBe('auto-uuid');
+    });
+
+    it('should resolve role name from roleId when only roleId is provided', async () => {
+      // Reproduces: "role string (consultant) does not match roleEntity.name (EAPCounseling_Counselor)"
+      // The DB column has DEFAULT 'consultant' NOT NULL, so if role is omitted the
+      // trigger fires. The service must look up the role name and set it explicitly.
+      const dto = {
+        email: 'counselor@test.com',
+        password: 'Pass@123!',
+        firstName: 'C',
+        lastName: 'User',
+        roleId: 'c79417dd-9df4-4e69-891c-79f9161f5077',
+        // role string intentionally omitted — only roleId provided (normal UI flow)
+      };
+
+      const mockQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(mockQb as any);
+      roleRepo.findOne.mockResolvedValue({ id: dto.roleId, name: 'EAPCounseling_Counselor' });
+      (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$hashed');
+      userRepo.save.mockResolvedValue({ id: 'new-uuid', ...dto, passwordHash: '$2b$10$hashed' });
+
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(roleRepo.findOne).toHaveBeenCalledWith({ where: { id: dto.roleId } });
+      expect(userRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          role: 'EAPCounseling_Counselor',
+          roleId: dto.roleId,
+        }),
+      );
+    });
+
+    it('should not overwrite explicit role string when both role and roleId are provided', async () => {
+      const dto = {
+        email: 'explicit@test.com',
+        password: 'Pass@123!',
+        firstName: 'E',
+        lastName: 'User',
+        role: 'EAPCounseling_Counselor',
+        roleId: 'c79417dd-9df4-4e69-891c-79f9161f5077',
+      };
+
+      const mockQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(mockQb as any);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$hashed');
+      userRepo.save.mockResolvedValue({ id: 'new-uuid', ...dto, passwordHash: '$2b$10$hashed' });
+
+      await service.create(dto as any, 'actor-uuid');
+
+      // roleRepo.findOne should NOT be called — role string was already provided
+      expect(roleRepo.findOne).not.toHaveBeenCalled();
+      expect(userRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'EAPCounseling_Counselor' }),
+      );
     });
 
     it('should throw ConflictException if email already exists', async () => {
@@ -469,9 +545,12 @@ describe('UsersService', () => {
       const userId = 'update-id';
       const actorId = 'actor-id';
       const existingUser = createUser({ id: userId, email: 'same@example.com' });
+      const updatedUser = { ...existingUser, firstName: 'Updated' };
 
-      userRepo.findOne.mockResolvedValueOnce(existingUser); // findById only
-      userRepo.save.mockResolvedValue({ ...existingUser, firstName: 'Updated' });
+      userRepo.findOne
+        .mockResolvedValueOnce(existingUser) // findById in update()
+        .mockResolvedValueOnce(updatedUser); // refresh with roleEntity after save
+      userRepo.save.mockResolvedValue(updatedUser);
 
       const result = await service.update(
         userId,
@@ -479,8 +558,8 @@ describe('UsersService', () => {
         actorId,
       );
 
-      // findOne called only once (findById), email check skipped because email unchanged
-      expect(userRepo.findOne).toHaveBeenCalledTimes(1);
+      // findOne called twice: once for findById, once for post-save refresh with roleEntity
+      expect(userRepo.findOne).toHaveBeenCalledTimes(2);
       expect(result.firstName).toBe('Updated');
     });
   });

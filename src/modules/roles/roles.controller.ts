@@ -1,24 +1,12 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  ParseUUIDPipe,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
-import { PermissionGuard } from '@/common/guards';
 import { RolesService } from './roles.service';
 import { CreateRoleDto, UpdateRoleDto, SetPermissionsDto } from './dto';
 
 @ApiTags('Roles')
 @Controller('roles')
 @ApiBearerAuth()
-@UseGuards(PermissionGuard)
 export class RolesController {
   constructor(private readonly rolesService: RolesService) {}
 

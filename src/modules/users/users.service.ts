@@ -1,21 +1,54 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
-import { User } from '@/database/entities';
+import { User, Role } from '@/database/entities';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
 import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    @InjectRepository(Role)
+    private readonly roleRepository: Repository<Role>,
     private readonly auditService: AuditService,
     private readonly azureEmailService: AzureEmailService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
+
+  /**
+   * Invalidate user-related GET cache entries after any mutation.
+   * The global CacheInterceptor caches GET responses for 5 minutes using the
+   * request URL as the key. After a PATCH/DELETE, stale list and detail entries
+   * must be cleared so the next GET returns fresh data.
+   *
+   * Users list keys vary by query params (page, search, status, role), so we
+   * use reset() to clear the full cache rather than enumerate all variants.
+   * This is safe because user mutations are infrequent admin operations and
+   * other caches (roles, settings) are small and inexpensive to repopulate.
+   */
+  private async invalidateUserCache(userId?: string): Promise<void> {
+    try {
+      const tasks: Promise<unknown>[] = [];
+      if (userId) {
+        // Clear the individual user GET cache entry (/users/:id)
+        tasks.push(this.cacheManager.del(`/users/${userId}`));
+      }
+      // Clear ALL cache entries so paginated/filtered list variants are also
+      // invalidated. User mutations are infrequent admin operations so the
+      // performance cost of a full cache flush is negligible.
+      tasks.push(this.cacheManager.clear());
+      await Promise.all(tasks);
+    } catch {
+      // Cache invalidation is non-critical — the data is already in the DB
+    }
+  }
 
   async create(dto: CreateUserDto, actorId: string | null): Promise<User> {
     const normalizedEmail = dto.email?.toLowerCase().trim();
@@ -38,6 +71,21 @@ export class UsersService {
         .slice(0, 16) + '@1Aa';
     const passwordHash = await bcrypt.hash(plainPassword, 10);
     const { password: _password, ...userData } = dto;
+
+    // Keep legacy role string in sync with roleId — the DB trigger
+    // (user_role_consistency_check) raises if both columns are set but don't
+    // match. The role column has DEFAULT 'consultant', so if roleId is
+    // provided without an explicit role string the default fires and the
+    // trigger rejects the insert. Resolve the name here so both columns agree.
+    if (userData.roleId && !userData.role) {
+      const roleEntity = await this.roleRepository.findOne({
+        where: { id: userData.roleId },
+      });
+      if (roleEntity) {
+        userData.role = roleEntity.name;
+      }
+    }
+
     const user = this.userRepository.create({
       ...userData,
       email: normalizedEmail, // always store lowercase — covers direct calls (e.g. Entra SSO)
@@ -65,6 +113,10 @@ export class UsersService {
     } catch {
       // Non-fatal — user is created even if email fails
     }
+
+    // Invalidate the users list cache so the new user appears immediately
+    // without waiting for the 5-minute cache TTL to expire.
+    void this.invalidateUserCache();
 
     return saved;
   }
@@ -184,8 +236,21 @@ export class UsersService {
       updateData.email = updateData.email.toLowerCase().trim();
     }
 
+    // When the caller sends a `role` name string (e.g. 'Super_Admin') without
+    // an explicit `roleId`, look up the matching Role entity and set roleId so
+    // the RBAC system stays consistent. Without this, only the legacy role string
+    // is updated and the user's actual module permissions never change.
+    if (updateData.role && typeof updateData.role === 'string' && !updateData.roleId) {
+      const roleEntity = await this.roleRepository.findOne({
+        where: { name: updateData.role },
+      });
+      if (roleEntity) {
+        updateData.roleId = roleEntity.id;
+      }
+    }
+
     Object.assign(user, updateData, { updatedBy: actorId });
-    const updated = await this.userRepository.save(user);
+    await this.userRepository.save(user);
 
     await this.auditService.log({
       action: 'UPDATE',
@@ -193,10 +258,21 @@ export class UsersService {
       entityId: id,
       actorId,
       oldValue: oldUser,
-      newValue: updated,
+      newValue: { ...updateData, passwordHash: updateData.passwordHash ? '[REDACTED]' : undefined },
     });
 
-    return updated;
+    // Invalidate cached GET /users and GET /users/:id responses so the next
+    // list/detail fetch returns the freshly-saved data (not 5-min stale cache).
+    void this.invalidateUserCache(id);
+
+    // Re-fetch with roleEntity relation so the HTTP response always includes
+    // the full role data — without this, the frontend would lose roleEntity
+    // after an inline edit (TypeORM save() doesn't reload relations).
+    const refreshed = await this.userRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+      relations: ['roleEntity'],
+    });
+    return refreshed!;
   }
 
   async softDelete(id: string, actorId: string): Promise<void> {
@@ -210,6 +286,8 @@ export class UsersService {
       actorId,
       oldValue: user,
     });
+
+    void this.invalidateUserCache(id);
   }
 
   async unlock(id: string, actorId: string): Promise<User> {
@@ -233,6 +311,7 @@ export class UsersService {
       newValue: { lockedUntil: null, failedLoginAttempts: 0 },
     });
 
+    void this.invalidateUserCache(id);
     return updated;
   }
 

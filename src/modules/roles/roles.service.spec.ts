@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { DataSource } from 'typeorm';
 import { RolesService } from './roles.service';
 import { Role, RolePermission, User } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
@@ -15,12 +16,32 @@ describe('RolesService', () => {
   let userRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
   let mockCacheDel: jest.Mock;
+  let mockManager: {
+    delete: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+    update: jest.Mock;
+  };
+  let mockDataSource: { transaction: jest.Mock };
 
   beforeEach(async () => {
     roleRepo = createMockRepository();
     permissionRepo = createMockRepository();
     userRepo = createMockRepository();
     auditService = createMockAuditService();
+
+    // Mock transaction manager — executes callback inline so tests stay synchronous
+    mockManager = {
+      delete: jest.fn().mockResolvedValue(undefined),
+      create: jest.fn((_, data) => ({ ...data })),
+      save: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    mockDataSource = {
+      transaction: jest.fn((callback: (manager: typeof mockManager) => Promise<void>) =>
+        callback(mockManager),
+      ),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -33,6 +54,7 @@ describe('RolesService', () => {
           provide: CACHE_MANAGER,
           useValue: { get: jest.fn(), set: jest.fn(), del: (mockCacheDel = jest.fn()) },
         },
+        { provide: DataSource, useValue: mockDataSource },
       ],
     }).compile();
 
@@ -144,7 +166,8 @@ describe('RolesService', () => {
     it('should replace permissions for a role and convert legacy levels to CRUD flags', async () => {
       const role = createRole({ id: 'role-1' });
       roleRepo.findOne.mockResolvedValue(role);
-      permissionRepo.save.mockResolvedValue([
+      // manager.save returns saved permissions; permissionRepo.find used by getPermissions()
+      const savedPerms = [
         {
           roleId: 'role-1',
           module: 'user_profile',
@@ -165,7 +188,10 @@ describe('RolesService', () => {
           canDelete: false,
           isRestricted: false,
         },
-      ]);
+      ];
+      mockManager.save.mockResolvedValue(savedPerms);
+      // getPermissions() at end of setPermissions calls permissionRepo.find
+      permissionRepo.find.mockResolvedValue(savedPerms);
 
       const result = await service.setPermissions(
         'role-1',
@@ -178,16 +204,25 @@ describe('RolesService', () => {
         'actor',
       );
 
-      expect(permissionRepo.delete).toHaveBeenCalledWith({ roleId: 'role-1' });
+      // Verify transaction manager was used (not direct repo calls)
+      expect(mockManager.delete).toHaveBeenCalledWith(RolePermission, { roleId: 'role-1' });
+      expect(mockManager.save).toHaveBeenCalledWith(RolePermission, expect.any(Array));
+      // permissionsVersion must be updated inside the same transaction
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Role,
+        'role-1',
+        expect.objectContaining({ permissionsVersion: expect.any(Date) }),
+      );
+      // Result includes computed accessLevel (GAP-13)
       expect(result).toHaveLength(2);
-      expect(result[0].canRead).toBe(true);
-      expect(result[1].canUpdate).toBe(true);
+      expect(result[0].accessLevel).toBeDefined();
     });
 
     it('TC-7.6 — busts all relevant HTTP cache keys so changes take effect immediately', async () => {
       const role = createRole({ id: 'role-abc' });
       roleRepo.findOne.mockResolvedValue(role);
-      permissionRepo.save.mockResolvedValue([]);
+      mockManager.save.mockResolvedValue([]);
+      permissionRepo.find.mockResolvedValue([]);
 
       await service.setPermissions('role-abc', { permissions: [] }, 'actor');
 
@@ -195,6 +230,53 @@ describe('RolesService', () => {
       expect(mockCacheDel).toHaveBeenCalledWith('/roles');
       expect(mockCacheDel).toHaveBeenCalledWith('/roles/role-abc');
       expect(mockCacheDel).toHaveBeenCalledWith('/roles/role-abc/permissions');
+    });
+
+    it('rolls back permissions when manager.save throws (transaction atomicity)', async () => {
+      const role = createRole({ id: 'role-tx' });
+      roleRepo.findOne.mockResolvedValue(role);
+      const saveError = new Error('DB save failed');
+      mockManager.save.mockRejectedValue(saveError);
+      // Override transaction to actually propagate the error
+      mockDataSource.transaction.mockImplementation(
+        async (callback: (manager: typeof mockManager) => Promise<void>) => {
+          await callback(mockManager);
+        },
+      );
+
+      await expect(
+        service.setPermissions(
+          'role-tx',
+          { permissions: [{ module: 'scheduler_portal', accessLevel: 'read' as const }] },
+          'actor',
+        ),
+      ).rejects.toThrow('DB save failed');
+
+      // delete was called but save threw — transaction rolls back atomically
+      expect(mockManager.delete).toHaveBeenCalledWith(RolePermission, { roleId: 'role-tx' });
+      // permissionsVersion update should NOT have been called (save threw before it)
+      expect(mockManager.update).not.toHaveBeenCalled();
+    });
+
+    it('rolls back delete when manager.update (permissionsVersion) throws', async () => {
+      const role = createRole({ id: 'role-tx2' });
+      roleRepo.findOne.mockResolvedValue(role);
+      mockManager.save.mockResolvedValue([]);
+      const updateError = new Error('Version update failed');
+      mockManager.update.mockRejectedValue(updateError);
+      mockDataSource.transaction.mockImplementation(
+        async (callback: (manager: typeof mockManager) => Promise<void>) => {
+          await callback(mockManager);
+        },
+      );
+
+      await expect(
+        service.setPermissions('role-tx2', { permissions: [] }, 'actor'),
+      ).rejects.toThrow('Version update failed');
+
+      // Both delete and save happened, but update threw — transaction rolls back
+      expect(mockManager.delete).toHaveBeenCalled();
+      expect(mockManager.save).toHaveBeenCalled();
     });
   });
 

@@ -12,7 +12,7 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
-import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
+import { Roles, CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
 import { PermissionGuard } from '@/common/guards';
 
@@ -45,6 +45,7 @@ export class UsersController {
     'AccountManagement_Manager',
   )
   @RequirePermission('user_role_security', 'read')
+  @NoCache() // paginated + filtered — cache key varies by query params, manual invalidation is unreliable
   @ApiOperation({ summary: 'Get all users' })
   findAll(@Query() query: ListUsersDto) {
     return this.usersService.findAll(query);
@@ -59,6 +60,7 @@ export class UsersController {
     'AccountManagement_Manager',
   )
   @RequirePermission('user_role_security', 'read')
+  @NoCache() // user-specific — same concern as /auth/profile
   @ApiOperation({ summary: 'Get user by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
     return this.usersService.findById(id);

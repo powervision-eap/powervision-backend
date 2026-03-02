@@ -26,7 +26,7 @@ import {
   ResendOtpDto,
   UpdateSelfDto,
 } from './dto';
-import { Public, CurrentUser } from '@/common/decorators';
+import { Public, CurrentUser, NoCache } from '@/common/decorators';
 import { resolveIp } from '@/common/utils';
 import { User } from '@/database/entities';
 
@@ -181,6 +181,7 @@ export class AuthController {
 
   @Get('profile')
   @ApiBearerAuth()
+  @NoCache() // user-specific endpoint — shared URL-based cache key would leak User A's profile to User B
   @ApiOperation({ summary: 'Get current user profile' })
   getProfile(@CurrentUser('sub') userId: string) {
     return this.authService.getProfile(userId);
