@@ -83,7 +83,10 @@ export class UsersService {
     const { page = 1, limit = 20, search, status, role } = query;
     const skip = (page - 1) * limit;
 
-    const qb = this.userRepository.createQueryBuilder('user').where('user.deletedAt IS NULL');
+    const qb = this.userRepository
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.roleEntity', 'roleEntity')
+      .where('user.deletedAt IS NULL');
 
     if (search) {
       qb.andWhere(
@@ -103,7 +106,8 @@ export class UsersService {
     }
 
     if (role) {
-      qb.andWhere('user.role = :role', { role });
+      // Match on either the RBAC roleEntity name or legacy role string
+      qb.andWhere('(roleEntity.name = :role OR user.role = :role)', { role });
     }
 
     const [data, total] = await qb.skip(skip).take(limit).getManyAndCount();

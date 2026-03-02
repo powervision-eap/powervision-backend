@@ -209,6 +209,7 @@ describe('UsersService', () => {
       const result = await service.findAll();
 
       expect(userRepo.createQueryBuilder).toHaveBeenCalledWith('user');
+      expect(mockQb.leftJoinAndSelect).toHaveBeenCalledWith('user.roleEntity', 'roleEntity');
       expect(mockQb.where).toHaveBeenCalledWith('user.deletedAt IS NULL');
       expect(mockQb.skip).toHaveBeenCalledWith(0);
       expect(mockQb.take).toHaveBeenCalledWith(20);
@@ -299,15 +300,16 @@ describe('UsersService', () => {
       expect(mockQb.andWhere).toHaveBeenCalledWith('user.lockedUntil > CURRENT_TIMESTAMP');
     });
 
-    it('findAll with role filters by role key', async () => {
+    it('findAll with role filters by roleEntity.name or legacy role string', async () => {
       const users = [createUser({ role: 'EAPCounseling_Manager' } as any)];
       mockQb.getManyAndCount.mockResolvedValue([users, 1]);
 
       await service.findAll({ role: 'EAPCounseling_Manager' });
 
-      expect(mockQb.andWhere).toHaveBeenCalledWith('user.role = :role', {
-        role: 'EAPCounseling_Manager',
-      });
+      expect(mockQb.andWhere).toHaveBeenCalledWith(
+        '(roleEntity.name = :role OR user.role = :role)',
+        { role: 'EAPCounseling_Manager' },
+      );
     });
 
     it('findAll with combined status=active and role applies both clauses', async () => {
@@ -319,9 +321,10 @@ describe('UsersService', () => {
       expect(mockQb.andWhere).toHaveBeenCalledWith('user.isActive = :isActive', {
         isActive: true,
       });
-      expect(mockQb.andWhere).toHaveBeenCalledWith('user.role = :role', {
-        role: 'EAPCounseling_Manager',
-      });
+      expect(mockQb.andWhere).toHaveBeenCalledWith(
+        '(roleEntity.name = :role OR user.role = :role)',
+        { role: 'EAPCounseling_Manager' },
+      );
     });
   });
 
