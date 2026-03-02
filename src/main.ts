@@ -16,9 +16,9 @@ if (aiConnectionString) {
     .setAutoCollectConsole(true, true)
     .setSendLiveMetrics(false) // LiveMetrics increases noise in dev; enable per-env in overlay
     .start();
-  console.log('[AppInsights] Telemetry started');
+  console.warn('[AppInsights] Telemetry started');
 } else {
-  console.log('[AppInsights] No connection string — telemetry disabled');
+  console.warn('[AppInsights] No connection string — telemetry disabled');
 }
 // ────────────────────────────────────────────────────────────────────────────
 

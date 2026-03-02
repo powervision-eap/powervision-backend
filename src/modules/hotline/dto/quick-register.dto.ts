@@ -1,5 +1,7 @@
 import { IsString, IsOptional, IsEmail } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsAllowedEmailSubaddress } from '@/common/validators';
 
 export class QuickRegisterDto {
   @ApiProperty()
@@ -21,6 +23,8 @@ export class QuickRegisterDto {
   @ApiPropertyOptional()
   @IsEmail()
   @IsOptional()
+  @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
+  @IsAllowedEmailSubaddress()
   email?: string;
 
   @ApiPropertyOptional()
