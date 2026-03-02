@@ -45,11 +45,15 @@ export class SessionActivityGuard implements CanActivate {
       this.cacheExpiresAt = now + SessionActivityGuard.CACHE_TTL_MS;
       return config;
     } catch {
-      // DB unreachable — use hardcoded fallbacks
-      return {
+      // DB unreachable — use hardcoded fallbacks and cache them briefly so a
+      // sustained outage doesn't add a failed DB call to every single request.
+      const fallback: SessionTimeoutConfig = {
         adminTimeoutMinutes: 15,
         defaultTimeoutMinutes: 30,
       };
+      this.cachedConfig = fallback;
+      this.cacheExpiresAt = now + SessionActivityGuard.CACHE_TTL_MS;
+      return fallback;
     }
   }
 
