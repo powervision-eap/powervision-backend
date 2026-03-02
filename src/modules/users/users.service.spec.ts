@@ -163,7 +163,12 @@ describe('UsersService', () => {
     });
 
     it('should throw ConflictException if email already exists', async () => {
-      userRepo.findOne.mockResolvedValue(createUser({ email: 'existing@test.com' }));
+      const mockQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(createUser({ email: 'existing@test.com' })),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(mockQb as any);
 
       await expect(
         service.create({ email: 'existing@test.com', password: 'Pass@123!' } as any, 'actor'),
@@ -444,9 +449,13 @@ describe('UsersService', () => {
       const existingUser = createUser({ id: userId, email: 'original@test.com' });
       const conflictingUser = createUser({ id: 'other-id', email: 'taken@example.com' });
 
-      userRepo.findOne
-        .mockResolvedValueOnce(existingUser) // findById
-        .mockResolvedValueOnce(conflictingUser); // email uniqueness check
+      userRepo.findOne.mockResolvedValueOnce(existingUser); // findById
+      const mockQb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(conflictingUser), // email uniqueness check
+      };
+      userRepo.createQueryBuilder.mockReturnValue(mockQb as any);
 
       await expect(
         service.update(userId, { email: 'taken@example.com' } as any, actorId),

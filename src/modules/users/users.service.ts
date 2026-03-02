@@ -18,7 +18,12 @@ export class UsersService {
   ) {}
 
   async create(dto: CreateUserDto, actorId: string | null): Promise<User> {
-    const existing = await this.userRepository.findOne({ where: { email: dto.email } });
+    const normalizedEmail = dto.email?.toLowerCase().trim();
+    const existing = await this.userRepository
+      .createQueryBuilder('user')
+      .where('LOWER(user.email) = :email', { email: normalizedEmail })
+      .andWhere('user.deletedAt IS NULL')
+      .getOne();
     if (existing) {
       throw new ConflictException('Email already exists');
     }
@@ -35,6 +40,7 @@ export class UsersService {
     const { password: _password, ...userData } = dto;
     const user = this.userRepository.create({
       ...userData,
+      email: normalizedEmail, // always store lowercase — covers direct calls (e.g. Entra SSO)
       passwordHash,
       createdBy: actorId,
     });
@@ -151,8 +157,12 @@ export class UsersService {
     const user = await this.findById(id);
 
     // Check email uniqueness on update
-    if ('email' in dto && dto.email && dto.email !== user.email) {
-      const existing = await this.userRepository.findOne({ where: { email: dto.email } });
+    if ('email' in dto && dto.email && dto.email.toLowerCase().trim() !== user.email) {
+      const existing = await this.userRepository
+        .createQueryBuilder('user')
+        .where('LOWER(user.email) = :email', { email: dto.email.toLowerCase().trim() })
+        .andWhere('user.deletedAt IS NULL')
+        .getOne();
       if (existing) {
         throw new ConflictException('A user with this email already exists');
       }
@@ -164,6 +174,10 @@ export class UsersService {
     if ('password' in dto && dto.password) {
       updateData.passwordHash = await bcrypt.hash(dto.password, 10);
       delete updateData.password;
+    }
+    // Always store email lowercase regardless of call origin (HTTP or direct service call)
+    if (updateData.email && typeof updateData.email === 'string') {
+      updateData.email = updateData.email.toLowerCase().trim();
     }
 
     Object.assign(user, updateData, { updatedBy: actorId });

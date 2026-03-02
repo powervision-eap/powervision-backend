@@ -60,7 +60,7 @@ export class MobileAuthService {
 
     if (existing) {
       // Employee record exists (from bulk import) — link credentials
-      existing.email = dto.email;
+      existing.email = dto.email.toLowerCase().trim();
       existing.firstName = dto.firstName;
       existing.lastName = dto.lastName;
       existing.phone = dto.phone || null;
@@ -74,7 +74,7 @@ export class MobileAuthService {
         employeeNumber: dto.employeeNumber,
         firstName: dto.firstName,
         lastName: dto.lastName,
-        email: dto.email,
+        email: dto.email.toLowerCase().trim(),
         phone: dto.phone || null,
         companyCode: dto.companyCode,
         status: 'active',

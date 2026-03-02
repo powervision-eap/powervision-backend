@@ -17,6 +17,7 @@ export class EmployeesService {
   async create(dto: CreateEmployeeDto, actorId: string): Promise<Employee> {
     const employee = this.employeeRepository.create({
       ...dto,
+      email: dto.email?.toLowerCase().trim(),
       createdBy: actorId,
     });
 
@@ -85,7 +86,9 @@ export class EmployeesService {
   async update(id: string, dto: UpdateEmployeeDto, actorId: string): Promise<Employee> {
     const employee = await this.findById(id);
 
-    Object.assign(employee, dto, { updatedBy: actorId });
+    const updateData = { ...dto };
+    if (updateData.email) updateData.email = updateData.email.toLowerCase().trim();
+    Object.assign(employee, updateData, { updatedBy: actorId });
     const updated = await this.employeeRepository.save(employee);
 
     await this.auditService.log({
