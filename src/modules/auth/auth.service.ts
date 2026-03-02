@@ -300,6 +300,19 @@ export class AuthService {
 
     // NI2: Check password history (last 5)
     const user = await this.usersService.findByIdWithSecrets(resetToken.userId);
+
+    // TC-4.6 / NI2: The current hash is archived AFTER this check, so it would
+    // not be caught by checkPasswordHistory alone. Guard against reusing the
+    // current (or temp) password explicitly before the history check.
+    if (user.passwordHash) {
+      const isSameAsCurrent = await bcrypt.compare(newPassword, user.passwordHash);
+      if (isSameAsCurrent) {
+        throw new ConflictException(
+          'This password was recently used. Please choose a different password.',
+        );
+      }
+    }
+
     await this.checkPasswordHistory(user.id, newPassword);
 
     // Save old password hash to history before changing
@@ -360,6 +373,14 @@ export class AuthService {
       throw new BadRequestException('Current password is incorrect');
     }
 
+    // TC-4.6 / NI2: Guard against reusing the current password (not yet in history).
+    const isSameAsCurrent = await bcrypt.compare(newPassword, user.passwordHash);
+    if (isSameAsCurrent) {
+      throw new ConflictException(
+        'This password was recently used. Please choose a different password.',
+      );
+    }
+
     // NI2: Check password history (last 5)
     await this.checkPasswordHistory(userId, newPassword);
 
@@ -403,6 +424,18 @@ export class AuthService {
   ) {
     const payload = this.verifyTempToken(tempToken, 'password_change');
     const user = await this.usersService.findByIdWithSecrets(payload.sub);
+
+    // TC-4.6 / NI2: Guard against reusing the temp/initial password.
+    // The current hash is archived AFTER this check, so it would not be caught
+    // by checkPasswordHistory alone — compare explicitly before the history check.
+    if (user.passwordHash) {
+      const isSameAsCurrent = await bcrypt.compare(newPassword, user.passwordHash);
+      if (isSameAsCurrent) {
+        throw new ConflictException(
+          'This password was recently used. Please choose a different password.',
+        );
+      }
+    }
 
     // Check password history (last 5)
     await this.checkPasswordHistory(user.id, newPassword);
