@@ -1,12 +1,14 @@
 import { IsEmail, IsString, MinLength, MaxLength, Matches } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
+import { IsAllowedEmailSubaddress } from '@/common/validators';
 
 export class RegisterDto {
   @ApiProperty()
   @IsEmail()
   @MaxLength(255)
   @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
+  @IsAllowedEmailSubaddress()
   email: string;
 
   @ApiProperty({ minLength: 12, maxLength: 128 })

@@ -1,6 +1,8 @@
 import { IsString, IsOptional, IsEmail, IsIn, IsDateString } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EMPLOYEE_STATUS, EmployeeStatus } from '@/database/entities';
+import { IsAllowedEmailSubaddress } from '@/common/validators';
 
 export class CreateEmployeeDto {
   @ApiProperty()
@@ -21,6 +23,8 @@ export class CreateEmployeeDto {
 
   @ApiProperty()
   @IsEmail()
+  @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
+  @IsAllowedEmailSubaddress()
   email: string;
 
   @ApiPropertyOptional()

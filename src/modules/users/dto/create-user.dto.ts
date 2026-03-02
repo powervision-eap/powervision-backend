@@ -7,11 +7,15 @@ import {
   IsUUID,
   IsBoolean,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsAllowedEmailSubaddress } from '@/common/validators';
 
 export class CreateUserDto {
   @ApiProperty()
   @IsEmail()
+  @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
+  @IsAllowedEmailSubaddress()
   email: string;
 
   @ApiPropertyOptional({

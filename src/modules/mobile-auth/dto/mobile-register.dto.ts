@@ -7,7 +7,9 @@ import {
   MaxLength,
   Matches,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsAllowedEmailSubaddress } from '@/common/validators';
 
 export class MobileRegisterDto {
   @ApiProperty({ description: 'Company code from employer' })
@@ -32,6 +34,8 @@ export class MobileRegisterDto {
 
   @ApiProperty()
   @IsEmail()
+  @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
+  @IsAllowedEmailSubaddress()
   email: string;
 
   @ApiProperty({ description: 'Min 12 chars, uppercase, lowercase, number, special char' })

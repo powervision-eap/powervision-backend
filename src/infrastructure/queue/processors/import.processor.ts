@@ -6,6 +6,7 @@ import { Job } from 'bullmq';
 import { DeadLetterService } from '../dead-letter.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { ImportJob, Employee, ImportJobError } from '@/database/entities';
+import { isSubaddressAllowed } from '@/common/validators';
 
 export interface ImportJobData {
   importJobId: string;
@@ -150,7 +151,7 @@ export class ImportProcessor extends WorkerHost {
                 employeeNumber: row.employeeNumber,
                 firstName: row.firstName,
                 lastName: row.lastName,
-                email: row.email || null,
+                email: row.email ? row.email.toLowerCase().trim() : null,
                 phone: row.phone || null,
                 department: row.department || null,
                 position: row.position || null,
@@ -183,7 +184,7 @@ export class ImportProcessor extends WorkerHost {
             await this.employeeRepo.update(existing.id, {
               firstName: row.firstName,
               lastName: row.lastName,
-              email: row.email || existing.email,
+              email: row.email ? row.email.toLowerCase().trim() : existing.email,
               phone: row.phone || existing.phone,
               department: row.department || existing.department,
               position: row.position || existing.position,
@@ -326,6 +327,11 @@ export class ImportProcessor extends WorkerHost {
     }
     if (row.email && !this.isValidEmail(row.email)) {
       return { error: `Row ${rowNumber}: Invalid email format` };
+    }
+    if (row.email && !isSubaddressAllowed(row.email)) {
+      return {
+        error: `Row ${rowNumber}: Email sub-addressing (+) is only permitted for @powervisioneap.com addresses`,
+      };
     }
     return {};
   }

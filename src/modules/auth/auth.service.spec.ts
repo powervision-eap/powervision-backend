@@ -1180,6 +1180,27 @@ describe('AuthService', () => {
   });
 
   describe('issueTokens - creates UserSession', () => {
+    it('TC-9.7 — revokes all existing active sessions before creating a new one (single-session enforcement)', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      (usersService.create as jest.Mock).mockResolvedValue(testUser);
+
+      await service.register(
+        { email: 'single@test.com', password: 'Pass@123!', firstName: 'S', lastName: 'T' },
+        mockIp,
+        mockUserAgent,
+      );
+
+      // The transaction must revoke ALL existing active sessions for this user
+      // BEFORE the new session is saved (Req 9.7: one session per user)
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(
+        UserSession,
+        { userId: testUser.id, isRevoked: false },
+        { isRevoked: true },
+      );
+      // AND then create+save the new session atomically within the same transaction
+      expect(mockTransactionManager.save).toHaveBeenCalled();
+    });
+
     it('should create a UserSession record when issuing tokens', async () => {
       (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
       (usersService.create as jest.Mock).mockResolvedValue(testUser);

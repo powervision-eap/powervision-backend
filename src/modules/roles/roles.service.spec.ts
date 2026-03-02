@@ -14,6 +14,7 @@ describe('RolesService', () => {
   let permissionRepo: ReturnType<typeof createMockRepository>;
   let userRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
+  let mockCacheDel: jest.Mock;
 
   beforeEach(async () => {
     roleRepo = createMockRepository();
@@ -30,7 +31,7 @@ describe('RolesService', () => {
         { provide: AuditService, useValue: auditService },
         {
           provide: CACHE_MANAGER,
-          useValue: { get: jest.fn(), set: jest.fn(), del: jest.fn() },
+          useValue: { get: jest.fn(), set: jest.fn(), del: (mockCacheDel = jest.fn()) },
         },
       ],
     }).compile();
@@ -181,6 +182,19 @@ describe('RolesService', () => {
       expect(result).toHaveLength(2);
       expect(result[0].canRead).toBe(true);
       expect(result[1].canUpdate).toBe(true);
+    });
+
+    it('TC-7.6 — busts all relevant HTTP cache keys so changes take effect immediately', async () => {
+      const role = createRole({ id: 'role-abc' });
+      roleRepo.findOne.mockResolvedValue(role);
+      permissionRepo.save.mockResolvedValue([]);
+
+      await service.setPermissions('role-abc', { permissions: [] }, 'actor');
+
+      // invalidateCache is called for the roles list + the specific role endpoints
+      expect(mockCacheDel).toHaveBeenCalledWith('/roles');
+      expect(mockCacheDel).toHaveBeenCalledWith('/roles/role-abc');
+      expect(mockCacheDel).toHaveBeenCalledWith('/roles/role-abc/permissions');
     });
   });
 

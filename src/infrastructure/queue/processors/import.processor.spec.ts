@@ -196,6 +196,78 @@ EMP003,Jane,`;
       });
     });
 
+    it('should reject + sub-address on external domains', async () => {
+      const csvContent = `Employee Number,First Name,Last Name,Email
+EMP001,John,Doe,john+tag@gmail.com`;
+
+      const jobData: ImportJobData = {
+        importJobId: 'import-subaddress',
+        accountId: 'account-1',
+        fileUrl: 'local://imports/subaddress-email.csv',
+        type: 'employees',
+      };
+
+      const mockJob = {
+        id: 'job-subaddress',
+        data: jobData,
+        updateProgress: jest.fn(),
+      } as unknown as Job<ImportJobData>;
+
+      blobService.downloadFile.mockResolvedValue(Buffer.from(csvContent, 'utf-8'));
+      importJobRepo.update.mockResolvedValue(undefined as any);
+
+      await processor.process(mockJob);
+
+      expect(importJobRepo.update).toHaveBeenCalledWith('import-subaddress', {
+        status: 'completed',
+        processedRows: 1,
+        successCount: 0,
+        errorCount: 1,
+        errors: [
+          {
+            row: 1,
+            error:
+              'Row 1: Email sub-addressing (+) is only permitted for @powervisioneap.com addresses',
+          },
+        ],
+        completedAt: expect.any(Date),
+      });
+    });
+
+    it('should allow + sub-address on powervisioneap.com', async () => {
+      const csvContent = `Employee Number,First Name,Last Name,Email
+EMP001,John,Doe,john+admin@powervisioneap.com`;
+
+      const jobData: ImportJobData = {
+        importJobId: 'import-subaddress-allowed',
+        accountId: 'account-1',
+        fileUrl: 'local://imports/subaddress-allowed.csv',
+        type: 'employees',
+      };
+
+      const mockJob = {
+        id: 'job-subaddress-allowed',
+        data: jobData,
+        updateProgress: jest.fn(),
+      } as unknown as Job<ImportJobData>;
+
+      blobService.downloadFile.mockResolvedValue(Buffer.from(csvContent, 'utf-8'));
+      importJobRepo.update.mockResolvedValue(undefined as any);
+      employeeRepo.find.mockResolvedValue([]);
+      employeeRepo.save.mockResolvedValue({} as Employee);
+
+      await processor.process(mockJob);
+
+      expect(importJobRepo.update).toHaveBeenCalledWith('import-subaddress-allowed', {
+        status: 'completed',
+        processedRows: 1,
+        successCount: 1,
+        errorCount: 0,
+        errors: null,
+        completedAt: expect.any(Date),
+      });
+    });
+
     it('should validate email format', async () => {
       const csvContent = `Employee Number,First Name,Last Name,Email
 EMP001,John,Doe,invalid-email`;

@@ -1,5 +1,7 @@
 import { IsString, IsOptional, IsEmail, IsBoolean } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsAllowedEmailSubaddress } from '@/common/validators';
 
 export class CreateProviderDto {
   @ApiPropertyOptional()
@@ -17,6 +19,8 @@ export class CreateProviderDto {
 
   @ApiProperty()
   @IsEmail()
+  @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
+  @IsAllowedEmailSubaddress()
   email: string;
 
   @ApiPropertyOptional()

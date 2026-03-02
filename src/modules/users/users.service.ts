@@ -142,7 +142,7 @@ export class UsersService {
       .createQueryBuilder('user')
       .addSelect('user.passwordHash')
       .addSelect('user.refreshToken')
-      .where('user.email = :email', { email })
+      .where('LOWER(user.email) = LOWER(:email)', { email })
       .andWhere('user.deletedAt IS NULL')
       .getOne();
   }
