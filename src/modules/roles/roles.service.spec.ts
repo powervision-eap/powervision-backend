@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { RolesService } from './roles.service';
 import { Role, RolePermission, User } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
@@ -27,6 +28,10 @@ describe('RolesService', () => {
         { provide: getRepositoryToken(RolePermission), useValue: permissionRepo },
         { provide: getRepositoryToken(User), useValue: userRepo },
         { provide: AuditService, useValue: auditService },
+        {
+          provide: CACHE_MANAGER,
+          useValue: { get: jest.fn(), set: jest.fn(), del: jest.fn() },
+        },
       ],
     }).compile();
 
