@@ -79,6 +79,19 @@ spec:
                   name: backend-secrets
                   key: AZURE_EMAIL_SENDER
                   optional: true  # Falls back to hardcoded default
+            # Entra ID SSO + Microsoft Graph — same app registration, same secret
+            - name: AZURE_AD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_AD_CLIENT_SECRET
+                  optional: true  # Falls back to 'Entra ID not configured' (SSO disabled)
+            - name: MICROSOFT_GRAPH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_AD_CLIENT_SECRET  # Same secret, shared key
+                  optional: true  # Falls back to 'Graph not configured' (Calendar disabled)
           resources:
             requests:
               cpu: 200m
