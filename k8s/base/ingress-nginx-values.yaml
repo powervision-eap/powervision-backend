@@ -1,0 +1,14 @@
+# ingress-nginx Helm chart values for PowerVision dev AKS
+# Install: helm install ingress-nginx ingress-nginx/ingress-nginx -n ingress-nginx -f this-file.yaml
+# Upgrade: helm upgrade ingress-nginx ingress-nginx/ingress-nginx -n ingress-nginx -f this-file.yaml
+controller:
+  # hostNetwork: true required for Azure LB backPort=80/443 routing to work
+  # Azure CNI routes LB traffic to node IP:port; hostNetwork makes nginx listen there
+  hostNetwork: true
+  hostPort:
+    enabled: false
+  service:
+    externalTrafficPolicy: Local
+    annotations:
+      service.beta.kubernetes.io/azure-dns-label-name: powervision-dev-ing
+      service.beta.kubernetes.io/azure-load-balancer-health-probe-request-path: /healthz

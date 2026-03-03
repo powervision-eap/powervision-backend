@@ -28,7 +28,7 @@ data:
 
   # ── CORS ─────────────────────────────────────────────────────────────────────
   # Allow local dev + AKS load-balancer IP + Azure cloudapp domain
-  ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000,http://powervision-dev.southeastasia.cloudapp.azure.com,https://powervision-dev.southeastasia.cloudapp.azure.com"
+  ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000,https://powervision-dev-ing.southeastasia.cloudapp.azure.com"
 
   # ── Azure Blob Storage (Managed Identity) ────────────────────────────────────
   # Note: AZURE_KEYVAULT_URL is set as a direct env var in deployment-patch.yaml
@@ -46,7 +46,7 @@ data:
   # Bicep output: communicationEndpoint
   # Backend UAMI must have "Communication and Email Service Owner" role
   AZURE_COMMUNICATION_ENDPOINT: "https://powervision-dev-comms.asiapacific.communication.azure.com/"
-  FRONTEND_URL: "https://powervision-dev.southeastasia.cloudapp.azure.com"
+  FRONTEND_URL: "https://powervision-dev-ing.southeastasia.cloudapp.azure.com"
 
   # ── Azure Notification Hubs ───────────────────────────────────────────────────
   # Bicep output: notificationHubName / notificationHubNamespaceName
@@ -61,7 +61,7 @@ data:
   AZURE_AD_TENANT_ID: "a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a"
   # Must match the redirect URI registered in the Azure AD app registration.
   # For dev AKS: use the public cloudapp domain. Update when custom domain is set.
-  AZURE_AD_REDIRECT_URI: "https://powervision-dev.southeastasia.cloudapp.azure.com/api/auth/entra/callback"
+  AZURE_AD_REDIRECT_URI: "https://powervision-dev-ing.southeastasia.cloudapp.azure.com/api/auth/entra/callback"
 
   # ── Microsoft Graph (Outlook Calendar integration) ────────────────────────────
   # Same app registration as Entra ID. Secret is in backend-secrets (key: AZURE_AD_CLIENT_SECRET).

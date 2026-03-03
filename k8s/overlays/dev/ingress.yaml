@@ -17,7 +17,7 @@
 #   ✅ No extra pod overhead (no ACME solver needed; dev node has 30 pod limit)
 #
 # Web ingress (TLS):
-#   https://powervision-dev.southeastasia.cloudapp.azure.com
+#   https://powervision-dev-ing.southeastasia.cloudapp.azure.com
 #     /api/v1/*  → proxied to backend:80 (BFF)
 #     /*         → Next.js app
 #
