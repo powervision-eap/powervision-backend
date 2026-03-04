@@ -28,13 +28,14 @@ metadata:
     environment: dev
 spec:
   replicas: 1
-  # Dev strategy: kills old pod before creating new (brief downtime acceptable in dev)
-  # This avoids scheduling deadlocks on resource-constrained dev node (B2s_v2)
+  # Zero-downtime rolling update — new pod starts before old is terminated.
+  # Previously maxSurge=0 to avoid OOM on B2s_v2 with OMS agent (490Mi overhead).
+  # OMS agent removed 2026-03-05 → node at 59% memory → sufficient headroom for surge.
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: 0
-      maxUnavailable: 1
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     metadata:
       labels:
