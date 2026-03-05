@@ -73,6 +73,12 @@ async function bootstrap() {
   // Validate environment before starting the app
   validateEnvironmentVariables();
 
+  // Prevent SKIP_OTP in production
+  if (process.env.SKIP_OTP === 'true' && process.env.NODE_ENV === 'production') {
+    console.error('❌ SKIP_OTP=true is not allowed in production');
+    process.exit(1);
+  }
+
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({ logger: true, bodyLimit: 10 * 1024 * 1024, trustProxy: true }), // 10MB limit; trustProxy required for correct client IP behind Azure App Gateway
