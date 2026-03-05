@@ -37,7 +37,7 @@ npm run migration:run           # Run pending migrations
 
 - **ORM**: TypeORM 0.3.x (NOT Drizzle) — **Database**: PostgreSQL (NOT MSSQL)
 - **Cache/Queue**: Redis + BullMQ — **Auth**: JWT + MFA/OTP + Entra ID SSO
-- **40 entities**, **26 modules**, **6 Azure integrations**, **5 BullMQ queues**
+- **41 entities**, **27 modules**, **6 Azure integrations**, **5 BullMQ queues** (email, notification, report, scheduled, import)
 - Guards (JWT, Roles, Throttle) and interceptors are global — no `@UseGuards` on controllers
 - Swagger at `/docs` (not `/api/docs`)
 
@@ -89,5 +89,5 @@ SOC 2 Type II, HIPAA, Philippine Data Privacy Act (RA 10173):
 - Architecture + entity map: docs/CODEMAPS/INDEX.md
 - Development patterns: docs/GUIDES/development.md
 - Setup + env vars: docs/GUIDES/setup.md
-- API endpoints (182): docs/API/endpoints.md
+- API endpoints (208): docs/API/endpoints.md
 - Code templates (entity/service/controller/module/test): docs/GUIDES/patterns.md
