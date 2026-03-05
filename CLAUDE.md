@@ -62,8 +62,13 @@ npm run migration:run           # Run pending migrations
 - **Database**: `powervision-dev-postgres.postgres.database.azure.com` (B1ms, user: `app_dev`)
 - **Key Vault**: `powervision-dev-kv` (14 secrets, UPPERCASE-WITH-HYPHENS naming)
 - **Storage**: `powervisiondevsa`
-- **Monthly cost**: ~$53/mo (full stack; PG free tier active through ~Feb 2027)
+- **Monthly cost**: ~$53/mo (full stack)
 - **Full infra reference**: `docs/reference/azure-infrastructure.md`
+
+> **⚡ Azure Free Tier**: PostgreSQL B1ms is $0/mo under Azure's 12-month free tier
+> (750 hrs/mo free). Subscription created Feb 2026, expires ~Feb 2027.
+> After expiry, PostgreSQL adds ~$16/mo → total ~$69/mo.
+> Budget alert set at $100/mo.
 
 ## Testing
 
