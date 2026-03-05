@@ -24,15 +24,14 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
-  // NOTE: RolesGuard grants access to ANY role with adminAccess=true,
-  // not exclusively Super_Admin. This @Roles() is a minimum-privilege
-  // annotation; see roles.guard.ts for the adminAccess bypass.
-  // TODO(sprint-8): add service-layer adminAccess check so non-Super_Admin
-  // admin roles are explicitly validated at the service boundary — track in Linear.
+  // RolesGuard grants access to ANY role with adminAccess=true,
+  // not exclusively Super_Admin. Service-layer adminAccess check
+  // provides defense-in-depth validation.
   @Roles('Super_Admin')
   @RequirePermission('user_role_security', 'create')
   @ApiOperation({ summary: 'Create user (Super_Admin only)' })
-  create(@Body() dto: CreateUserDto, @CurrentUser('sub') actorId: string) {
+  async create(@Body() dto: CreateUserDto, @CurrentUser('sub') actorId: string) {
+    await this.usersService.validateAdminAccess(actorId);
     return this.usersService.create(dto, actorId);
   }
 
@@ -67,43 +66,43 @@ export class UsersController {
   }
 
   @Patch(':id')
-  // NOTE: RolesGuard grants access to ANY role with adminAccess=true,
-  // not exclusively Super_Admin. This @Roles() is a minimum-privilege
-  // annotation; see roles.guard.ts for the adminAccess bypass.
-  // TODO(sprint-8): add service-layer adminAccess check — track in Linear.
+  // RolesGuard grants access to ANY role with adminAccess=true,
+  // not exclusively Super_Admin. Service-layer adminAccess check
+  // provides defense-in-depth validation.
   @Roles('Super_Admin')
   @RequirePermission('user_role_security', 'update')
   @ApiOperation({ summary: 'Update user (Super_Admin only)' })
-  update(
+  async update(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: UpdateUserDto,
     @CurrentUser('sub') actorId: string,
   ) {
+    await this.usersService.validateAdminAccess(actorId);
     return this.usersService.update(id, dto, actorId);
   }
 
   @Post(':id/unlock')
-  // NOTE: RolesGuard grants access to ANY role with adminAccess=true,
-  // not exclusively Super_Admin. This @Roles() is a minimum-privilege
-  // annotation; see roles.guard.ts for the adminAccess bypass.
-  // TODO(sprint-8): add service-layer adminAccess check — track in Linear.
+  // RolesGuard grants access to ANY role with adminAccess=true,
+  // not exclusively Super_Admin. Service-layer adminAccess check
+  // provides defense-in-depth validation.
   @Roles('Super_Admin')
   @RequirePermission('user_role_security', 'update')
   @ApiOperation({ summary: 'Unlock a locked user account (Super_Admin only)' })
   @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
-  unlock(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
+  async unlock(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
+    await this.usersService.validateAdminAccess(actorId);
     return this.usersService.unlock(id, actorId);
   }
 
   @Delete(':id')
-  // NOTE: RolesGuard grants access to ANY role with adminAccess=true,
-  // not exclusively Super_Admin. This @Roles() is a minimum-privilege
-  // annotation; see roles.guard.ts for the adminAccess bypass.
-  // TODO(sprint-8): add service-layer adminAccess check — track in Linear.
+  // RolesGuard grants access to ANY role with adminAccess=true,
+  // not exclusively Super_Admin. Service-layer adminAccess check
+  // provides defense-in-depth validation.
   @Roles('Super_Admin')
   @RequirePermission('user_role_security', 'delete')
   @ApiOperation({ summary: 'Delete user (Super_Admin only)' })
-  remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
+  async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
+    await this.usersService.validateAdminAccess(actorId);
     return this.usersService.softDelete(id, actorId);
   }
 }

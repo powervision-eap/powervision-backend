@@ -26,6 +26,11 @@ data:
   # ── Environment ──────────────────────────────────────────────────────────────
   NODE_ENV: "development"
 
+  # ── Redis ────────────────────────────────────────────────────────────────────
+  # TLS must be enabled in production (enforced at startup)
+  # In dev, we use in-cluster Redis without TLS
+  REDIS_TLS: "false"
+
   # ── CORS ─────────────────────────────────────────────────────────────────────
   # Allow local dev + AKS load-balancer IP + Azure cloudapp domain
   ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000,https://powervision-dev-ing.southeastasia.cloudapp.azure.com"

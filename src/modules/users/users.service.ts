@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ConflictException, Inject } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import * as bcrypt from 'bcrypt';
@@ -47,6 +53,30 @@ export class UsersService {
       await Promise.all(tasks);
     } catch {
       // Cache invalidation is non-critical — the data is already in the DB
+    }
+  }
+
+  /**
+   * Validate that the given user has adminAccess flag set.
+   * This service-layer check provides defense-in-depth alongside guard-level
+   * adminAccess validation — ensures non-admin users cannot bypass guards
+   * to modify sensitive user data.
+   */
+  async validateAdminAccess(userId: string): Promise<void> {
+    const user = await this.userRepository.findOne({
+      where: { id: userId, deletedAt: IsNull() },
+      relations: ['roleEntity'],
+    });
+
+    if (!user) {
+      throw new NotFoundException(`User ${userId} not found`);
+    }
+
+    // Check adminAccess on the roleEntity (source of truth for RBAC)
+    const hasAdminAccess = user.roleEntity?.adminAccess ?? false;
+
+    if (!hasAdminAccess) {
+      throw new ForbiddenException('Admin access required for this operation');
     }
   }
 
