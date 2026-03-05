@@ -62,7 +62,7 @@ npm run migration:run           # Run pending migrations
 - **Database**: `powervision-dev-postgres.postgres.database.azure.com` (B1ms, user: `app_dev`)
 - **Key Vault**: `powervision-dev-kv` (14 secrets, UPPERCASE-WITH-HYPHENS naming)
 - **Storage**: `powervisiondevsa`
-- **Monthly cost**: ~$71/mo (full stack)
+- **Monthly cost**: ~$53/mo (full stack; PG free tier active through ~Feb 2027)
 - **Full infra reference**: `docs/reference/azure-infrastructure.md`
 
 ## Testing
