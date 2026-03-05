@@ -13,6 +13,7 @@ describe('UsersController', () => {
     update: jest.Mock;
     softDelete: jest.Mock;
     unlock: jest.Mock;
+    validateAdminAccess: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -23,6 +24,7 @@ describe('UsersController', () => {
       update: jest.fn(),
       softDelete: jest.fn(),
       unlock: jest.fn(),
+      validateAdminAccess: jest.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -55,6 +57,7 @@ describe('UsersController', () => {
       service.create.mockResolvedValue(result as any);
 
       expect(await controller.create(dto, actorId)).toEqual(result);
+      expect(service.validateAdminAccess).toHaveBeenCalledWith(actorId);
       expect(service.create).toHaveBeenCalledWith(dto, actorId);
     });
   });
@@ -91,6 +94,7 @@ describe('UsersController', () => {
       service.update.mockResolvedValue(result as any);
 
       expect(await controller.update(id, dto, actorId)).toEqual(result);
+      expect(service.validateAdminAccess).toHaveBeenCalledWith(actorId);
       expect(service.update).toHaveBeenCalledWith(id, dto, actorId);
     });
   });
@@ -103,6 +107,7 @@ describe('UsersController', () => {
       service.softDelete.mockResolvedValue(undefined);
 
       expect(await controller.remove(id, actorId)).toBeUndefined();
+      expect(service.validateAdminAccess).toHaveBeenCalledWith(actorId);
       expect(service.softDelete).toHaveBeenCalledWith(id, actorId);
     });
   });
@@ -116,6 +121,7 @@ describe('UsersController', () => {
       service.unlock.mockResolvedValue(result as any);
 
       expect(await controller.unlock(id, actorId)).toEqual(result);
+      expect(service.validateAdminAccess).toHaveBeenCalledWith(actorId);
       expect(service.unlock).toHaveBeenCalledWith(id, actorId);
     });
   });
