@@ -310,7 +310,7 @@ Some Azure services read env vars directly: `AZURE_AD_*`, `AZURE_EMAIL_SENDER`, 
 | HIPAA | PHI protection, minimum necessary, BAAs |
 | RA 10173 (PH DPA) | Consent, data retention, breach notification |
 
-Data retention: employee records 5yr, sessions 7yr, audit logs 3yr. Deleted accounts anonymized after 90 days.
+Data retention: employee records 5yr, sessions 7yr, audit logs 7yr. Deleted accounts anonymized after 90 days.
 
 ## Related Docs
 

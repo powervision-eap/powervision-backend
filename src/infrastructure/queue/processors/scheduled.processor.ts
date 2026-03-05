@@ -175,18 +175,22 @@ export class ScheduledProcessor extends WorkerHost {
 
   /**
    * Archive old audit logs per retention policy (Sec 7.5/7.9)
-   * Security logs: 1yr, audit logs: 3yr
+   *
+   * Retention: 7 years (HIPAA 6yr + 1yr safety margin).
+   * Covers SOC 2 (~1yr), RA 10173 PH DPA (5yr), HIPAA (6yr).
+   * User story PV-AUD-003 specifies configurable retention (min 1yr, default 2yr, max 7yr).
+   * Until the configurable UI ships (Sprint 9), 7yr is the safe ceiling.
    */
   private async handleAuditRetention(): Promise<void> {
-    const threeYearsAgo = new Date();
-    threeYearsAgo.setFullYear(threeYearsAgo.getFullYear() - 3);
+    const sevenYearsAgo = new Date();
+    sevenYearsAgo.setFullYear(sevenYearsAgo.getFullYear() - 7);
 
-    // Delete audit logs older than 3 years
+    // Delete audit logs older than 7 years
     const result = await this.auditLogRepo.delete({
-      createdAt: LessThan(threeYearsAgo),
+      createdAt: LessThan(sevenYearsAgo),
     });
 
-    this.logger.log(`Audit retention: deleted ${result.affected ?? 0} logs older than 3 years`);
+    this.logger.log(`Audit retention: deleted ${result.affected ?? 0} logs older than 7 years`);
   }
 
   /**

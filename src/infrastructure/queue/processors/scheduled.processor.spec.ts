@@ -236,7 +236,7 @@ describe('ScheduledProcessor', () => {
   });
 
   describe('process - audit-retention', () => {
-    it('should delete audit logs older than 3 years', async () => {
+    it('should delete audit logs older than 7 years', async () => {
       const mockJob = {
         id: 'job-4',
         data: { type: 'audit-retention' },
