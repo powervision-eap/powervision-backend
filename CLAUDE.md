@@ -54,17 +54,20 @@ npm run migration:run           # Run pending migrations
 
 ## Deployment (Azure — Dev only for now)
 
-- **AKS Cluster**: powervision-dev-aks (B2s_v2, 1 node)
+- **AKS Cluster**: `powervision-dev-aks` (Standard_B2als_v2, 1 node, 64 GB disk)
 - **Namespace**: `powervision`
-- **ACR**: powervisiondevacr.azurecr.io/powervision-backend
-- **Ingress**: http://20.43.157.128 (nginx)
-- **Database**: powervision-dev-postgres.postgres.database.azure.com
-- **Key Vault**: powervision-dev-kv
-- **Storage**: powervisiondevsa
+- **ACR**: `powervisiondevacr.azurecr.io/powervision-backend` (multi-arch: amd64+arm64)
+- **Hostname**: `https://powervision-dev-ing.southeastasia.cloudapp.azure.com` (web BFF proxy)
+- **Backend is NOT internet-facing** — accessed only via web BFF proxy at `/api/v1/*`
+- **Database**: `powervision-dev-postgres.postgres.database.azure.com` (B1ms, user: `app_dev`)
+- **Key Vault**: `powervision-dev-kv` (14 secrets, UPPERCASE-WITH-HYPHENS naming)
+- **Storage**: `powervisiondevsa`
+- **Monthly cost**: ~$71/mo (full stack)
+- **Full infra reference**: `docs/reference/azure-infrastructure.md`
 
 ## Testing
 
-**Current state (Sprint 1 complete):** 98 suites / 1,652 tests — all passing, 100% coverage.
+**Current state (Sprint 1 complete):** 104 suites / 1,737 tests — all passing, 100% coverage.
 
 - 100% coverage threshold enforced in `package.json` (statements + branches)
 - `test/utils/test-helpers.ts` (mock factories), `test/utils/fixtures.ts` (entity factories)
