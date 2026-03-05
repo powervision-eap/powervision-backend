@@ -72,4 +72,4 @@ data:
   # Application Insights telemetry (optional)
   # ⚠️  Replace placeholder with actual dev environment instrumentation key
   # Get from: Azure Portal → Application Insights → Properties → Connection String
-  APPINSIGHTS_CONNECTION_STRING: "InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://westus2-2.in.applicationinsights.azure.com/;LiveEndpoint=https://westus2.livediagnostics.monitor.azure.com/;ApplicationId=00000000-0000-0000-0000-000000000000"
+  APPINSIGHTS_CONNECTION_STRING: "InstrumentationKey=41e214fd-f113-491e-ad78-1e4051a21fc6;IngestionEndpoint=https://southeastasia-1.in.applicationinsights.azure.com/;LiveEndpoint=https://southeastasia.livediagnostics.monitor.azure.com/;ApplicationId=dbbd877e-b983-451b-bd26-ae8b4260ee08"
