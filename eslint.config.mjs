@@ -7,7 +7,7 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['.eslintrc.js', 'eslint.config.js', 'dist/**', 'node_modules/**', 'coverage/**'],
+    ignores: ['.eslintrc.js', 'eslint.config.mjs', 'dist/**', 'node_modules/**', 'coverage/**'],
   },
   eslint.configs.recommended,
   {
