@@ -1,5 +1,5 @@
 # PowerVision — Azure Infrastructure Reference
-> **Last verified: 2026-03-05** · Subscription `b121dda3-db22-439a-9471-7dc1e9b9d56d` · Tenant `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a`
+> **Last verified: 2026-03-05 15:43 GMT+8** · Subscription `b121dda3-db22-439a-9471-7dc1e9b9d56d` · Tenant `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a`
 >
 > This is the **single source of truth** for Azure infrastructure across all environments.
 > All other infra docs have been archived — do not create parallel references.
@@ -30,7 +30,7 @@
 |---|:---:|:---:|:---:|
 | **Deployed** | ✅ Live | ⏳ Not deployed | ⏳ Not deployed |
 | **SOC 2 scope** | ❌ Out of scope | ❌ Out of scope | ✅ In scope |
-| **Monthly cost** | **~$71/mo** | ~$71/mo (est.) | ~$990/mo (est.) |
+| **Monthly cost** | **~$53/mo** ⚡ | ~$53/mo (est.) ⚡ | ~$990/mo (est.) |
 | **Resource group** | `powervision-dev-rg` | `powervision-staging-rg` | `powervision-prod-rg` |
 | **Region** | Southeast Asia | Southeast Asia | Southeast Asia |
 
@@ -51,7 +51,7 @@
 | AAD / Entra auth | ❌ (out of scope for dev) |
 | Monitoring addon | ❌ Off (no ama-logs — freed ~490 Mi memory) |
 | Diagnostic settings | ❌ All off (6 resources × 0 settings) |
-| Azure Policy | DoNotEnforce (audit only) |
+| Azure Policy | AKS addon ❌ Off · 4 RG-level assignments (DoNotEnforce / audit only) |
 | Outbound IP | `20.43.146.235` (in PostgreSQL firewall rule `AllowAKS`) |
 | Ingress IP | `20.43.186.184` (ingress-nginx, hostNetwork) |
 
@@ -204,6 +204,9 @@ Identical Bicep config to dev. Same SKUs, same services. Shares ACR with dev.
 |---|---|---|
 | `aks-subnet` | `10.2.0.0/20` | AKS nodes + pods |
 | `db-subnet` | `10.2.16.0/24` | PostgreSQL (VNet delegation for prod) |
+| `redis-subnet` | `10.2.17.0/24` | Reserved (prod Azure Cache for Redis) |
+| `keyvault-subnet` | `10.2.18.0/24` | Reserved (prod Key Vault private endpoint) |
+| `appgateway-subnet` | `10.2.19.0/24` | Reserved (prod App Gateway WAF_v2) |
 
 ### NSG — `powervision-dev-aks-nsg` (attached to AKS subnet)
 
@@ -211,11 +214,11 @@ Identical Bicep config to dev. Same SKUs, same services. Shares ACR with dev.
 |---|---|---|---|---|
 | AllowHttpsInbound | 100 | Any | 443 | Allow |
 | AllowHttpInbound | 110 | Any | 80 | Allow |
-| AllowAzureLB | 120 | AzureLoadBalancer | * | Allow |
-| **AllowVnetInbound** | **200** | VirtualNetwork | * | **Allow** |
+| AllowAzureLoadBalancerInbound | 120 | AzureLoadBalancer | * | Allow |
+| **AllowVnetInboundTraffic** | **200** | VirtualNetwork | * | **Allow** |
 | DenyAllOtherInbound | 4000 | Any | * | Deny |
 
-> ⚠️ **Do NOT remove AllowVnetInbound (priority 200).** Without it, DenyAll at 4000 overrides the Azure default AllowVnetInBound at 65000, breaking all inter-node traffic (DNS, kubelet, konnectivity). Symptoms: `kubectl logs` returns 504, pods crash with DNS timeout, CoreDNSUnreachable.
+> ⚠️ **Do NOT remove AllowVnetInboundTraffic (priority 200).** Without it, DenyAll at 4000 overrides the Azure default AllowVnetInBound at 65000, breaking all inter-node traffic (DNS, kubelet, konnectivity). Symptoms: `kubectl logs` returns 504, pods crash with DNS timeout, CoreDNSUnreachable.
 
 ### K8s Services (internal)
 
@@ -275,7 +278,7 @@ ingress-nginx community Helm chart v4.14.3 · `hostNetwork: true` · `externalTr
 
 **Images:** backend `0.3.16` · web `0.2.21` · both multi-arch (amd64+arm64)
 
-**HPA:** backend 6% CPU / 60% mem (1 replica) · web 2% CPU / 48% mem (1 replica)
+**HPA:** backend 22% CPU / 64% mem (1 replica) · web 2% CPU / 60% mem (1 replica) *(point-in-time; varies with load)*
 
 ### Kustomize Structure
 
@@ -315,7 +318,7 @@ k8s/
 | `notificationhub.bicep` | ✅ Free | ✅ Free | ✅ Basic $10/mo | |
 | `workload-identity.bicep` | ✅ | ✅ | ✅ | UAMI + 5 RBAC + federated credential |
 | `monitoring.bicep` | ✅ 30d | ✅ 30d | ✅ 365d | |
-| `budget.bicep` | ✅ $150 | ✅ $150 | ✅ $1,500 | 80%/100% actual + 90% forecast alerts |
+| `budget.bicep` | ✅ $100 | ✅ $150 | ✅ $1,500 | 80%/100% actual + 90% forecast alerts |
 | `appgateway.bicep` | ❌ | ❌ | ✅ WAF_v2 | Prod only |
 | `defender.bicep` | ❌ Free | ❌ Free | ✅ 5 Standard plans | |
 | `policy.bicep` | ✅ Audit | ✅ Enforced | ✅ Enforced | |
@@ -411,10 +414,9 @@ kubectl exec deployment/backend -n powervision -- \
 
 ### Enable Staging (Future)
 
-1. Fix `deploy-staging.sh` — add `postgresAdminPassword` prompt
-2. Set CI/CD staging job `if: false` → `if: needs.prepare.outputs.deploy-staging == 'true'`
-3. Add DNS: `cms-staging.powervision.com` + `api-staging.powervision.com` on Cloudflare
-4. Run `./infra/scripts/deploy-staging.sh`
+1. Set CI/CD staging job `if: false` → `if: needs.prepare.outputs.deploy-staging == 'true'`
+2. Add DNS: `cms-staging.powervision.com` + `api-staging.powervision.com` on Cloudflare
+3. Run `./infra/scripts/deploy-staging.sh` (has `postgresAdminPassword` prompt ✅)
 
 ### Enable Prod (Future)
 
@@ -429,21 +431,33 @@ kubectl exec deployment/backend -n powervision -- \
 
 ## 11. Cost Breakdown
 
-### Dev — ~$71/mo (was $164/mo before optimization)
+### Dev — Actual Billing
 
-| Component | Monthly |
-|---|---|
-| AKS node (B2als_v2 × 1) | $35.84 |
-| OS disk (64 GB managed) | $4.80 |
-| PostgreSQL (B1ms + 32 GB) | $16.00 |
-| ACR (Basic) | $5.00 |
-| Public IPs (2 × Standard static) | $5.26 |
-| Log Analytics (~1.6 MB/day) | $1.00 |
-| Storage (Standard LRS) | $1.00 |
-| Misc (DNS, bandwidth, NH, comms) | $1.50 |
-| **Total** | **$70.40** |
+> **Feb 2026 actual**: $41.63 (partial month — resources created Feb 16).
+> **Mar 2026 MTD** (5 days): $26.49 — includes $12.95 Log Analytics spike before diagnostics were disabled on Mar 5.
+> **Budget**: $100/mo (80% + 100% actual alerts, 90% forecast alert).
 
-### Staging — ~$71/mo (estimated, same stack)
+| Category (Azure meter) | Feb 2026 Actual | Steady-State Est. | Notes |
+|---|---|---|---|
+| Virtual Machines | $26.13 | **~$35.84** | B2als_v2 × 1 (includes old devpool2 in Feb partial) |
+| Storage | $10.06 | **~$5.80** | Feb inflated by 128 GB disks + monitoring; now 64 GB + no OMS |
+| Virtual Network (Public IPs) | $2.99 | **~$5.26** | 2 × Standard static IPs ($2.63/ea) |
+| Container Registry (Basic) | $2.07 | **~$5.00** | Basic SKU |
+| Load Balancer | $0.21 | **~$0.40** | ingress-nginx LB |
+| Azure DNS | $0.14 | **~$0.15** | `powervision.com` zone |
+| PostgreSQL (B1ms + 32 GB) | $0.00 | **$0.00** | ⚡ Azure Free Tier (B1ms 750 hrs/mo — first 12 months) |
+| Log Analytics | $0.00 | **~$0.50** | All diagnostics off; ~1.6 MB/day heartbeats |
+| Email (ACS) | $0.01 | **~$0.02** | OTP emails |
+| Key Vault | $0.00 | **~$0.01** | 14 secrets, low operations |
+| Redis Cache | $0.03 | **$0.00** | One-time image pull cost |
+| SignalR (Free) | $0.00 | **$0.00** | Free_F1 |
+| Notification Hubs (Free) | $0.00 | **$0.00** | Free tier |
+| Misc (bandwidth) | $0.00 | **~$0.02** | Minimal egress |
+| **Total** | **$41.63** | **~$53/mo** | ⚡ PG free for 12 months; full price would add ~$16 |
+
+> **⚡ PostgreSQL Free Tier**: Subscription "Azure subscription 1" gets B1ms 750 hrs/mo free for 12 months (created Feb 2026, expires ~Feb 2027). After expiry, add ~$16/mo → **~$69/mo**.
+
+### Staging — ~$53/mo (estimated, same stack + free tier)
 
 ### Prod — ~$990/mo (estimated)
 
@@ -463,12 +477,12 @@ kubectl exec deployment/backend -n powervision -- \
 
 ### All Environments
 
-| Env | Status | Monthly | Annual |
-|---|---|---|---|
-| Dev | ✅ Live | $71 | $852 |
-| Staging | ⏳ | $71 | $852 |
-| Prod | ⏳ | $990 | $11,880 |
-| **Total** | | **$1,132** | **$13,584** |
+| Env | Status | Monthly (now) | Monthly (after PG free) | Annual |
+|---|---|---|---|---|
+| Dev | ✅ Live | **$53** | $69 | $636–$828 |
+| Staging | ⏳ | $53 | $69 | $636–$828 |
+| Prod | ⏳ | $990 | $990 | $11,880 |
+| **Total** | | **$1,096** | **$1,128** | **$13,152–$13,536** |
 
 ### Optimization History
 
@@ -538,16 +552,27 @@ See runbook: `docs/sessions/2026-03-02-jacob-runbook-entra-cleanup.md`
 
 ---
 
-> **Archived docs (stale, replaced by this file):**
-> - `infra/INFRASTRUCTURE_STATE.md` (2026-02-25)
-> - `infra/COST_BREAKDOWN_BY_ENVIRONMENT.md` (2026-02-15)
-> - `infra/COST_COMPARISON_ALL_OPTIONS.md` (2026-02-15)
-> - `infra/FINAL_COST_COMPARISON.md` (2026-02-15)
-> - `infra/DEPLOY_NOW.md` (2026-02-15)
-> - `infra/DEPLOYMENT_CHECKLIST.md` (2026-02-15)
-> - `infra/AZURE_BEST_PRACTICES_VALIDATION.md` (2026-02-15)
-> - `powervision-web/docs/AZURE-INFRASTRUCTURE-REFERENCE-2026-02-10.md`
-> - `powervision-web/docs/AZURE-SERVICES-SOC2-REQUIRED.md`
-> - `powervision-backend/DEPLOYMENT.md`
-> - `powervision-backend/docs/DEPLOYMENT.md`
-> - `powervision-backend/docs/azure-best-practices.md`
+> **Archived docs (22 files → `infra/archive/`, `*/docs/archive/`):**
+>
+> - `infra/archive/INFRASTRUCTURE_STATE.md`
+> - `infra/archive/COST_BREAKDOWN_BY_ENVIRONMENT.md`
+> - `infra/archive/COST_COMPARISON_ALL_OPTIONS.md`
+> - `infra/archive/FINAL_COST_COMPARISON.md`
+> - `infra/archive/DEPLOY_NOW.md`
+> - `infra/archive/DEPLOYMENT_CHECKLIST.md`
+> - `infra/archive/AZURE_BEST_PRACTICES_VALIDATION.md`
+> - `infra/archive/ADDITIONAL_OPTIMIZATIONS.md`
+> - `infra/archive/API_VERSIONS_FINAL.md`
+> - `infra/archive/COST_CLARIFICATION.md`
+> - `infra/archive/COST_ESTIMATION.md`
+> - `infra/archive/FINAL_SECURITY_CONFIGURATION.md`
+> - `infra/archive/PATH_TO_100.md`
+> - `infra/archive/PRICING_TABLE.md`
+> - `infra/archive/PRODUCTION_SECURITY_ENHANCEMENTS.md`
+> - `infra/archive/SOC2_MINIMUM_REQUIREMENTS.md`
+> - `infra/archive/SOC2_PRODUCTION_ONLY_STRATEGY.md`
+> - `powervision-web/docs/archive/AZURE-INFRASTRUCTURE-REFERENCE-2026-02-10.md`
+> - `powervision-web/docs/archive/AZURE-SERVICES-SOC2-REQUIRED.md`
+> - `powervision-backend/docs/archive/DEPLOYMENT.md`
+> - `powervision-backend/docs/archive/DEPLOYMENT-old.md`
+> - `powervision-backend/docs/archive/azure-best-practices.md`
