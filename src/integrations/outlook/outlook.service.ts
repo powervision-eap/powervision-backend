@@ -17,9 +17,9 @@ export class OutlookService {
 
   constructor(private readonly configService: ConfigService) {
     // Validate Microsoft Graph credentials at bootstrap
-    if (!process.env.AZURE_AD_CLIENT_SECRET) {
+    if (!process.env.MICROSOFT_GRAPH_CLIENT_SECRET) {
       if (process.env.NODE_ENV === 'production') {
-        throw new Error('AZURE_AD_CLIENT_SECRET required for Graph integration');
+        throw new Error('MICROSOFT_GRAPH_CLIENT_SECRET required for Graph integration');
       }
       this.logger.warn('[Graph] Client secret not configured — calendar integration disabled');
     }

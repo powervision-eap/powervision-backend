@@ -31,4 +31,5 @@ runs:
           --from-literal=AZURE_COMMUNICATION_CONNECTION_STRING="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AZURE-COMMUNICATION-CONNECTION-STRING --query value -o tsv 2>/dev/null || echo "")" \
           --from-literal=AZURE_EMAIL_SENDER="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AZURE-EMAIL-SENDER --query value -o tsv 2>/dev/null || echo "")" \
           --from-literal=AZURE_NOTIFICATION_HUB_CONNECTION_STRING="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name NOTIFICATION-HUB-CONNECTION-STRING --query value -o tsv 2>/dev/null || echo "")" \
+          --from-literal=AZURE_AD_CLIENT_SECRET="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AZURE-AD-CLIENT-SECRET --query value -o tsv 2>/dev/null || echo "")" \
           --dry-run=client -o yaml | kubectl apply -f -
