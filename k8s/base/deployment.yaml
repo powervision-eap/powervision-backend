@@ -92,6 +92,12 @@ spec:
                   name: backend-secrets
                   key: AZURE_AD_CLIENT_SECRET  # Same secret, shared key
                   optional: true  # Falls back to 'Graph not configured' (Calendar disabled)
+            - name: AZURE_NOTIFICATION_HUB_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_NOTIFICATION_HUB_CONNECTION_STRING
+                  optional: true  # Falls back to 'NH not configured' (push disabled)
           resources:
             requests:
               cpu: 200m
