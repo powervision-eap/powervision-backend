@@ -1,12 +1,10 @@
 name: CI/CD
 
 on:
-  # Temporarily disabled during GitHub free trial — no push/PR triggers.
-  # To re-enable: restore push/pull_request blocks below.
-  # push:
-  #   branches: [main, develop, staging]
-  # pull_request:
-  #   branches: [main]
+  push:
+    branches: [main, develop, staging]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
