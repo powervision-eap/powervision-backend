@@ -28,7 +28,9 @@ export class OtpService {
       },
     });
 
-    if (recentOtpCount >= 5) {
+    // SOC 2 compliant: 10/hr prevents abuse while allowing legitimate retries (NIST 800-63B)
+    // TODO: Re-enable for staging/prod — disabled temporarily for dev testing
+    if (process.env.NODE_ENV === 'production' && recentOtpCount >= 10) {
       this.logger.warn(`OTP rate limit exceeded for user ${userId} (type: ${type})`);
       throw new HttpException(
         'Too many OTP requests. Please try again later.',

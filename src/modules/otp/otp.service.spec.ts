@@ -76,17 +76,35 @@ describe('OtpService', () => {
       );
     });
 
-    it('should throw TOO_MANY_REQUESTS when rate limit exceeded', async () => {
-      // Mock 5 recent OTPs to trigger rate limit
-      otpRepo.count.mockResolvedValue(5);
+    it('should throw TOO_MANY_REQUESTS when rate limit exceeded in production', async () => {
+      const origEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        // Mock 10 recent OTPs to trigger rate limit (production threshold)
+        otpRepo.count.mockResolvedValue(10);
 
-      await expect(service.generate('user-1', 'login_mfa', 'user@test.com')).rejects.toThrow(
-        'Too many OTP requests. Please try again later.',
-      );
+        await expect(service.generate('user-1', 'login_mfa', 'user@test.com')).rejects.toThrow(
+          'Too many OTP requests. Please try again later.',
+        );
 
-      // Should not create new OTP when rate limited
-      expect(otpRepo.create).not.toHaveBeenCalled();
-      expect(emailQueue.add).not.toHaveBeenCalled();
+        // Should not create new OTP when rate limited
+        expect(otpRepo.create).not.toHaveBeenCalled();
+        expect(emailQueue.add).not.toHaveBeenCalled();
+      } finally {
+        process.env.NODE_ENV = origEnv;
+      }
+    });
+
+    it('should skip rate limit in non-production (dev/test)', async () => {
+      // Even with 20 OTPs, dev/test should not rate limit
+      otpRepo.count.mockResolvedValue(20);
+      otpRepo.update.mockResolvedValue({ affected: 1 } as any);
+      otpRepo.create.mockReturnValue({ id: 'otp-1' } as any);
+      otpRepo.save.mockResolvedValue({ id: 'otp-1' } as any);
+      emailQueue.add.mockResolvedValue({} as any);
+
+      await expect(service.generate('user-1', 'login_mfa', 'user@test.com')).resolves.not.toThrow();
+      expect(otpRepo.create).toHaveBeenCalled();
     });
   });
 
