@@ -1,5 +1,5 @@
 # PowerVision — Azure Infrastructure Reference
-> **Last verified: 2026-03-05 15:43 GMT+8** · Subscription `b121dda3-db22-439a-9471-7dc1e9b9d56d` · Tenant `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a`
+> **Last verified: 2026-03-06 11:06 GMT+8** · Subscription `b121dda3-db22-439a-9471-7dc1e9b9d56d` · Tenant `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a`
 >
 > This is the **single source of truth** for Azure infrastructure across all environments.
 > All other infra docs have been archived — do not create parallel references.
@@ -52,7 +52,7 @@
 | Monitoring addon | ❌ Off (no ama-logs — freed ~490 Mi memory) |
 | Diagnostic settings | ❌ All off (6 resources × 0 settings) |
 | Azure Policy | AKS addon ❌ Off · 4 RG-level assignments (DoNotEnforce / audit only) |
-| Outbound IP | `20.43.146.235` (in PostgreSQL firewall rule `AllowAKS`) |
+| Outbound IP | `20.43.146.235` |
 | Ingress IP | `20.43.186.184` (ingress-nginx, hostNetwork) |
 
 ### Database: PostgreSQL
@@ -63,7 +63,7 @@
 | Storage | 32 GB · 7-day backup · no HA · no geo-backup |
 | Network | Public access (dev intentional) |
 | DB user | `app_dev` (least-privilege; `pgadmin` for migrations only) |
-| Firewall | `AllowAKS` (`20.43.146.235`) · `AllowLocalDevelopment` (`112.200.134.45`) · `AllowAzureServices` (`0.0.0.0`) |
+| Firewall | No rules (public access, dev intentional) |
 
 ### Key Vault
 
@@ -79,7 +79,7 @@
 |---|---|
 | Registry | `powervisiondevacr` · Basic · admin disabled |
 | Images | `powervision-backend` (15 tags) · `powervision-web` (15 tags) |
-| Platforms | `linux/amd64,linux/arm64` (multi-arch since 2026-03-05) |
+| Platforms | `linux/amd64` (arm64 removed 2026-03-06 — QEMU added ~20min to CI; AKS runs amd64) |
 
 ### Other Resources
 
@@ -266,17 +266,17 @@ ingress-nginx community Helm chart v4.14.3 · `hostNetwork: true` · `externalTr
 
 ## 7. Kubernetes Workloads
 
-### Dev — Live State (2026-03-05)
+### Dev — Live State (2026-03-06)
 
 | Pod | Status | CPU | Memory |
 |---|---|---|---|
-| `backend-65979c557d-72mgw` | Running · 0 restarts | 3m | 113Mi |
-| `redis-7b7f978688-gxvbj` | Running · 0 restarts | 4m | 9Mi |
-| `web-b8cd9f749-87d5j` | Running · 0 restarts | 1m | 60Mi |
+| `backend-9c57454b5-xwx7j` | Running · 0 restarts | 5m | 116Mi |
+| `redis-7b7f978688-gxvbj` | Running · 0 restarts | 5m | 9Mi |
+| `web-5689b4747b-z58j4` | Running · 0 restarts | 1m | 36Mi |
 
-**Node utilisation:** CPU 8% (158m) · Memory 60% (1,907Mi / ~3,200Mi)
+**Node utilisation:** CPU 7% (134m) · Memory 63% (2,020Mi / ~3,200Mi)
 
-**Images:** backend `0.3.16` · web `0.2.21` · both multi-arch (amd64+arm64)
+**Images:** backend `0.3.23` · web `0.2.22` · amd64
 
 **HPA:** backend 22% CPU / 64% mem (1 replica) · web 2% CPU / 60% mem (1 replica) *(point-in-time; varies with load)*
 
@@ -504,9 +504,18 @@ kubectl exec deployment/backend -n powervision -- \
 |---|---|---|
 | `mikee.quimson@powervisioneap.com` | Owner | Single Owner ✅ |
 | `jacob.salting@powervisioneap.com` | Contributor | Downgraded from Owner 2026-03-02 |
+| `arcserve_svc@powervisioneap.com` | Backup Contributor | Backup service account |
 | Sprinto SP (`4eb19e05`) | Reader + Security Reader | SOC 2 compliance scanning |
+| GitHub Deploy SP (`12d4e807`) | Contributor + AcrPush + AKS Cluster Admin | `powervision-github-deploy` · OIDC federated credentials for both repos |
 
-### Resource Group Scope (Managed Identity)
+### Resource Group Scope — Key Vault Secrets Officer
+
+| Principal | Scope |
+|---|---|
+| `mikee.quimson@powervisioneap.com` | `powervision-dev-rg` |
+| `jacob.salting@powervisioneap.com` | `powervision-dev-rg` |
+
+### Resource Group Scope — Managed Identity (`powervision-dev-backend-mi`)
 
 | Role | Scope |
 |---|---|
