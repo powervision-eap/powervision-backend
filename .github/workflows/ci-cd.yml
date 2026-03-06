@@ -281,7 +281,8 @@ jobs:
   docker-push:
     name: Build & Push Image
     needs: [prepare]
-    if: needs.prepare.outputs.should-deploy == 'true'
+    # Deploy disabled — using manual az acr build + kubectl (GitHub free tier)
+    if: false # needs.prepare.outputs.should-deploy == 'true'
     runs-on: ubuntu-latest
     environment: dev
     steps:
