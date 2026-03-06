@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { UsersService } from './users.service';
@@ -561,6 +561,59 @@ describe('UsersService', () => {
       // findOne called twice: once for findById, once for post-save refresh with roleEntity
       expect(userRepo.findOne).toHaveBeenCalledTimes(2);
       expect(result.firstName).toBe('Updated');
+    });
+  });
+
+  describe('validateAdminAccess', () => {
+    it('should pass when user has adminAccess', async () => {
+      userRepo.findOne.mockResolvedValue(
+        createUser({ id: 'admin-id', roleEntity: { adminAccess: true } as any }),
+      );
+      await expect(service.validateAdminAccess('admin-id')).resolves.not.toThrow();
+    });
+
+    it('should throw NotFoundException when user not found', async () => {
+      userRepo.findOne.mockResolvedValue(null);
+      await expect(service.validateAdminAccess('missing-id')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw ForbiddenException when user lacks adminAccess', async () => {
+      userRepo.findOne.mockResolvedValue(
+        createUser({ id: 'user-id', roleEntity: { adminAccess: false } as any }),
+      );
+      await expect(service.validateAdminAccess('user-id')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException when roleEntity is null', async () => {
+      const user = createUser({ id: 'user-id' });
+      user.roleEntity = null as any;
+      userRepo.findOne.mockResolvedValue(user);
+      await expect(service.validateAdminAccess('user-id')).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('update — role string to roleId sync', () => {
+    it('should auto-resolve roleId when only role string is provided', async () => {
+      const existing = createUser({ id: 'sync-id' });
+      userRepo.findOne
+        .mockResolvedValueOnce(existing) // findById
+        .mockResolvedValueOnce({ ...existing, role: 'EAPCounseling_Counselor' }); // post-save refresh
+      roleRepo.findOne.mockResolvedValue({ id: 'role-uuid', name: 'EAPCounseling_Counselor' });
+      userRepo.save.mockResolvedValue({ ...existing, role: 'EAPCounseling_Counselor' });
+
+      await service.update('sync-id', { role: 'EAPCounseling_Counselor' } as any, 'actor');
+
+      expect(roleRepo.findOne).toHaveBeenCalledWith({ where: { name: 'EAPCounseling_Counselor' } });
+    });
+
+    it('should not lookup role when roleId is already provided', async () => {
+      const existing = createUser({ id: 'sync-id' });
+      userRepo.findOne.mockResolvedValueOnce(existing).mockResolvedValueOnce(existing);
+      userRepo.save.mockResolvedValue(existing);
+
+      await service.update('sync-id', { role: 'Counselor', roleId: 'explicit-id' } as any, 'actor');
+
+      expect(roleRepo.findOne).not.toHaveBeenCalled();
     });
   });
 

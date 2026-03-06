@@ -39,6 +39,7 @@ export function createUser(overrides: Record<string, any> = {}) {
     updatedAt: new Date('2025-01-01'),
     updatedBy: null,
     deletedAt: null,
+    roleEntity: { adminAccess: false, name: 'admin', permissionsVersion: 1 },
     ...overrides,
   };
 }
