@@ -1,5 +1,5 @@
 # PowerVision — Azure Infrastructure Reference
-> **Last verified: 2026-03-06 10:55 GMT+8** · Subscription `b121dda3-db22-439a-9471-7dc1e9b9d56d` · Tenant `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a`
+> **Last verified: 2026-03-05 15:43 GMT+8** · Subscription `b121dda3-db22-439a-9471-7dc1e9b9d56d` · Tenant `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a`
 >
 > This is the **single source of truth** for Azure infrastructure across all environments.
 > All other infra docs have been archived — do not create parallel references.
@@ -52,7 +52,7 @@
 | Monitoring addon | ❌ Off (no ama-logs — freed ~490 Mi memory) |
 | Diagnostic settings | ❌ All off (6 resources × 0 settings) |
 | Azure Policy | AKS addon ❌ Off · 4 RG-level assignments (DoNotEnforce / audit only) |
-| Outbound IP | `20.43.146.235` |
+| Outbound IP | `20.43.146.235` (in PostgreSQL firewall rule `AllowAKS`) |
 | Ingress IP | `20.43.186.184` (ingress-nginx, hostNetwork) |
 
 ### Database: PostgreSQL
@@ -63,7 +63,7 @@
 | Storage | 32 GB · 7-day backup · no HA · no geo-backup |
 | Network | Public access (dev intentional) |
 | DB user | `app_dev` (least-privilege; `pgadmin` for migrations only) |
-| Firewall | No rules (public access, dev intentional) |
+| Firewall | `AllowAKS` (`20.43.146.235`) · `AllowLocalDevelopment` (`112.200.134.45`) · `AllowAzureServices` (`0.0.0.0`) |
 
 ### Key Vault
 
@@ -79,7 +79,7 @@
 |---|---|
 | Registry | `powervisiondevacr` · Basic · admin disabled |
 | Images | `powervision-backend` (15 tags) · `powervision-web` (15 tags) |
-| Platforms | `linux/amd64` (arm64 removed from CI 2026-03-06 — QEMU emulation added ~20min; AKS runs amd64) |
+| Platforms | `linux/amd64,linux/arm64` (multi-arch since 2026-03-05) |
 
 ### Other Resources
 
@@ -266,17 +266,17 @@ ingress-nginx community Helm chart v4.14.3 · `hostNetwork: true` · `externalTr
 
 ## 7. Kubernetes Workloads
 
-### Dev — Live State (2026-03-06)
+### Dev — Live State (2026-03-05)
 
 | Pod | Status | CPU | Memory |
 |---|---|---|---|
-| `backend-9c57454b5-xwx7j` | Running · 0 restarts | 6m | 125Mi |
-| `redis-7b7f978688-gxvbj` | Running · 0 restarts | 5m | 9Mi |
-| `web-5689b4747b-z58j4` | Running · 0 restarts | 2m | 30Mi |
+| `backend-65979c557d-72mgw` | Running · 0 restarts | 3m | 113Mi |
+| `redis-7b7f978688-gxvbj` | Running · 0 restarts | 4m | 9Mi |
+| `web-b8cd9f749-87d5j` | Running · 0 restarts | 1m | 60Mi |
 
-**Node utilisation:** CPU 8% (156m) · Memory 63% (1,995Mi / ~3,200Mi)
+**Node utilisation:** CPU 8% (158m) · Memory 60% (1,907Mi / ~3,200Mi)
 
-**Images:** backend `0.3.23` · web `0.2.22` · amd64 (CI builds amd64 only; Dockerfiles support multi-arch)
+**Images:** backend `0.3.16` · web `0.2.21` · both multi-arch (amd64+arm64)
 
 **HPA:** backend 22% CPU / 64% mem (1 replica) · web 2% CPU / 60% mem (1 replica) *(point-in-time; varies with load)*
 
@@ -337,29 +337,26 @@ k8s/
 
 ### Deploy Trigger
 
-CI runs on every push. **Deploy steps are disabled** (`if: false`) — GitHub free tier does not include enough Actions minutes for Docker builds. Deploys are done manually via `docker build/push` + `kubectl set image`.
+Deploys fire **only on `package.json` version bump**. Code without version bump runs CI only.
 
 ```
-develop push → CI only (lint, test, security)
-staging push → CI only (if: false — not yet enabled)
-main push    → CI only (if: false — not yet enabled)
+develop push → CI + deploy dev      (if version changed)
+staging push → CI + deploy staging  (if: false — not yet enabled)
+main push    → CI + deploy prod     (if: false — not yet enabled)
 ```
 
-### Pipeline Steps (CI only — deploy disabled)
+### Pipeline Steps
 
 ```
 Push → Lint & Typecheck
      → Unit Tests (PG + Redis service containers)
-     → E2E Tests (backend only — currently disabled, pre-existing failure)
+     → E2E Tests (backend only)
      → Security Scan:
          • Semgrep SAST (OWASP Top 10, secrets, TypeScript — BLOCKING)
          • npm audit --audit-level=critical (BLOCKING)
      → Build check
-```
-
-Deploy steps (disabled — manual deploy instead):
-```
-     → Build & Push Docker image → ACR (linux/amd64)
+     → Version gate (skip deploy if no version bump)
+     → Build & Push Docker image → ACR (linux/amd64,linux/arm64)
      → Trivy image scan (CRITICAL/HIGH — BLOCKING)
      → Sync Key Vault → K8s Secret
      → kubectl apply (Kustomize overlay)
@@ -372,7 +369,7 @@ All security scans are **blocking** — no `continue-on-error`.
 
 | Secret | Value |
 |---|---|
-| `AZURE_CLIENT_ID` | `powervision-github-deploy` SP (`12d4e807-4f96-45f2-8f30-5f762dace035`) |
+| `AZURE_CLIENT_ID` | Service Principal app ID |
 | `AZURE_TENANT_ID` | `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a` |
 | `AZURE_SUBSCRIPTION_ID` | `b121dda3-db22-439a-9471-7dc1e9b9d56d` |
 | `APPINSIGHTS_CONNECTION_STRING` | Environment-level secret |
@@ -381,22 +378,15 @@ All security scans are **blocking** — no `continue-on-error`.
 
 ## 10. Deployment Guide
 
-### Deploy to Dev (Manual — primary method)
+### Deploy to Dev (CI/CD)
 
 ```bash
-# 1. Build & push image
 cd powervision-backend   # or powervision-web
-VERSION=$(node -e "console.log(require('./package.json').version)")
-az acr login --name powervisiondevacr
-docker build --platform linux/amd64 -t powervisiondevacr.azurecr.io/powervision-backend:${VERSION} .
-docker push powervisiondevacr.azurecr.io/powervision-backend:${VERSION}
-
-# 2. Rolling update
-kubectl set image deployment/backend backend=powervisiondevacr.azurecr.io/powervision-backend:${VERSION} -n powervision
-kubectl rollout status deployment/backend -n powervision
+npm version patch        # bumps version → triggers deploy
+git push origin develop
 ```
 
-### Deploy to Dev (Script)
+### Deploy to Dev (Manual)
 
 ```bash
 cd powervision-backend
@@ -514,18 +504,9 @@ kubectl exec deployment/backend -n powervision -- \
 |---|---|---|
 | `mikee.quimson@powervisioneap.com` | Owner | Single Owner ✅ |
 | `jacob.salting@powervisioneap.com` | Contributor | Downgraded from Owner 2026-03-02 |
-| `arcserve_svc@powervisioneap.com` | Backup Contributor | Backup service account |
 | Sprinto SP (`4eb19e05`) | Reader + Security Reader | SOC 2 compliance scanning |
-| GitHub Deploy SP (`12d4e807`) | Contributor + AcrPush + AKS Cluster Admin | `powervision-github-deploy` · OIDC federated credentials for both repos (prepared for when CI/CD deploy is re-enabled) |
 
-### Resource Group Scope — Key Vault Secrets Officer
-
-| Principal | Scope |
-|---|---|
-| `mikee.quimson@powervisioneap.com` | `powervision-dev-rg` |
-| `jacob.salting@powervisioneap.com` | `powervision-dev-rg` |
-
-### Resource Group Scope — Managed Identity (`powervision-dev-backend-mi`)
+### Resource Group Scope (Managed Identity)
 
 | Role | Scope |
 |---|---|
