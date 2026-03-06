@@ -137,6 +137,8 @@ jobs:
 
       - name: Run E2E tests
         run: npm run test:e2e -- --passWithNoTests
+        env:
+          SKIP_OTP: 'true'
 
   security:
     name: Security Scan
