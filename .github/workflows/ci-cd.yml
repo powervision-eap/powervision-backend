@@ -125,6 +125,7 @@ jobs:
       REDIS_PORT: 6379
       JWT_SECRET: test-jwt-secret-for-ci
       TYPEORM_SYNCHRONIZE: "true"
+      SKIP_OTP: "true"
     steps:
       - uses: actions/checkout@v4
 
@@ -137,8 +138,6 @@ jobs:
 
       - name: Run E2E tests
         run: npm run test:e2e -- --passWithNoTests
-        env:
-          SKIP_OTP: 'true'
 
   security:
     name: Security Scan
