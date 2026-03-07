@@ -53,13 +53,16 @@ export const REDIS_ENABLED = !!process.env.REDIS_HOST;
 /** No-op Queue stub for when Redis is disabled */
 function createNullQueue(name: string) {
   const logger = new Logger(`NullQueue:${name}`);
-  const noop = () => {
-    logger.warn(`Queue "${name}" unavailable (Redis disabled)`);
-  };
   return {
     name,
-    add: () => Promise.resolve(noop()),
-    addBulk: () => Promise.resolve([]),
+    add: (jobName: string) => {
+      logger.warn(`Job "${jobName}" dropped — Queue "${name}" unavailable (Redis disabled)`);
+      return Promise.resolve(undefined);
+    },
+    addBulk: (jobs: Array<{ name: string }>) => {
+      logger.warn(`${jobs.length} job(s) dropped — Queue "${name}" unavailable (Redis disabled)`);
+      return Promise.resolve([]);
+    },
     getJobCounts: () => Promise.resolve({}),
     upsertJobScheduler: () => Promise.resolve({}),
     getRepeatableJobs: () => Promise.resolve([]),

@@ -65,5 +65,7 @@ export const AUDIT_ACTION = [
   'USER_UNLOCKED',
   'ACCOUNT_LOCKED',
   'USER_REGISTERED',
+  'PROFILE_PHOTO_UPLOADED',
+  'PROFILE_PHOTO_DELETED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTION)[number];

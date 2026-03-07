@@ -3,14 +3,18 @@ import {
   Post,
   Get,
   Patch,
+  Delete,
   Body,
   Query,
   UnauthorizedException,
+  BadRequestException,
   Ip,
   Headers,
   ParseIntPipe,
   DefaultValuePipe,
+  Req,
 } from '@nestjs/common';
+import { FastifyRequest } from 'fastify';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
@@ -29,6 +33,19 @@ import {
 import { Public, CurrentUser, NoCache } from '@/common/decorators';
 import { resolveIp } from '@/common/utils';
 import { User } from '@/database/entities';
+
+/**
+ * Augmented FastifyRequest with the `@fastify/multipart` file() method.
+ * Extracted from the inline cast so TypeScript-safe changes to the multipart
+ * API surface require only one update here rather than at every call site.
+ */
+type FastifyRequestWithMultipart = FastifyRequest & {
+  file?: () => Promise<{
+    filename: string;
+    mimetype: string;
+    toBuffer: () => Promise<Buffer>;
+  }>;
+};
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -211,6 +228,45 @@ export class AuthController {
     @Headers('user-agent') userAgent?: string,
   ) {
     return this.authService.updateProfile(userId, dto, resolveIp(xff, ip), userAgent);
+  }
+
+  @Post('profile/photo')
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({ summary: 'Upload profile photo (multipart/form-data, field: "file")' })
+  async uploadProfilePhoto(
+    @CurrentUser('sub') userId: string,
+    @Req() req: FastifyRequest,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    const file = await (req as FastifyRequestWithMultipart).file?.();
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    const buffer = await file.toBuffer();
+    return this.authService.uploadProfilePhoto(
+      userId,
+      buffer,
+      file.filename,
+      file.mimetype,
+      resolveIp(xff, ip),
+      userAgent,
+    );
+  }
+
+  @Delete('profile/photo')
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({ summary: 'Delete profile photo' })
+  deleteProfilePhoto(
+    @CurrentUser('sub') userId: string,
+    @Ip() ip: string,
+    @Headers('x-forwarded-for') xff?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.deleteProfilePhoto(userId, resolveIp(xff, ip), userAgent);
   }
 
   // --- Entra ID SSO ---

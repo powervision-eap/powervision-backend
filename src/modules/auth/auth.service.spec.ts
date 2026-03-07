@@ -17,6 +17,7 @@ import { UsersService } from '../users/users.service';
 import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
+import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { User, PasswordResetToken, UserSession, PasswordHistory } from '@/database/entities';
 import { UpdateSelfDto } from './dto';
@@ -37,6 +38,7 @@ describe('AuthService', () => {
   let auditService: ReturnType<typeof createMockAuditService>;
   let entraIdStrategy: Partial<EntraIdStrategy>;
   let azureEmailService: { sendPasswordResetEmail: jest.Mock; sendEmail: jest.Mock };
+  let azureBlobService: { uploadFile: jest.Mock; deleteFile: jest.Mock };
   let resetTokenRepo: ReturnType<typeof createMockRepository>;
   let sessionRepo: ReturnType<typeof createMockRepository>;
   let passwordHistoryRepo: ReturnType<typeof createMockRepository>;
@@ -112,6 +114,11 @@ describe('AuthService', () => {
       sendEmail: jest.fn().mockResolvedValue(undefined),
     };
 
+    azureBlobService = {
+      uploadFile: jest.fn().mockResolvedValue('local://user-photos/test-avatar.jpg'),
+      deleteFile: jest.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -120,6 +127,7 @@ describe('AuthService', () => {
         { provide: OtpService, useValue: otpService },
         { provide: AuditService, useValue: auditService },
         { provide: AzureEmailService, useValue: azureEmailService },
+        { provide: AzureBlobService, useValue: azureBlobService },
         { provide: EntraIdStrategy, useValue: entraIdStrategy },
         {
           provide: ConfigService,
@@ -1887,6 +1895,188 @@ describe('AuthService', () => {
       await service.updateProfile(userId, dto);
 
       expect(mockUserRepo.findOne).toHaveBeenCalled();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // uploadProfilePhoto
+  // ---------------------------------------------------------------------------
+  describe('uploadProfilePhoto', () => {
+    const userId = 'user-1';
+    const validBuffer = Buffer.alloc(100); // 100 bytes — well under 2MB
+    const largBuffer = Buffer.alloc(2 * 1024 * 1024 + 1); // 1 byte over 2MB
+
+    it('should upload photo and return avatarUrl', async () => {
+      const userWithNoAvatar = createUser({ id: userId, avatarUrl: null });
+      (usersService.findById as jest.Mock).mockResolvedValue(userWithNoAvatar);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      azureBlobService.uploadFile.mockResolvedValue('local://user-photos/user-1-12345.jpg');
+
+      const result = await service.uploadProfilePhoto(
+        userId,
+        validBuffer,
+        'avatar.jpg',
+        'image/jpeg',
+        mockIp,
+        mockUserAgent,
+      );
+
+      expect(result).toEqual({ avatarUrl: 'local://user-photos/user-1-12345.jpg' });
+      expect(azureBlobService.uploadFile).toHaveBeenCalledWith(
+        expect.stringMatching(/^user-1-\d+\.jpg$/),
+        validBuffer,
+        'user-photos',
+        'image/jpeg',
+      );
+      expect(usersService.update).toHaveBeenCalledWith(
+        userId,
+        { avatarUrl: 'local://user-photos/user-1-12345.jpg' },
+        userId,
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'PROFILE_PHOTO_UPLOADED',
+          entityType: 'user',
+          entityId: userId,
+          actorId: userId,
+          oldValue: { avatarUrl: null },
+          newValue: { avatarUrl: 'local://user-photos/user-1-12345.jpg' },
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
+    });
+
+    it('should reject invalid MIME type (application/pdf)', async () => {
+      await expect(
+        service.uploadProfilePhoto(userId, validBuffer, 'file.pdf', 'application/pdf'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject file larger than 2MB', async () => {
+      await expect(
+        service.uploadProfilePhoto(userId, largBuffer, 'big.jpg', 'image/jpeg'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should delete old avatar blob when uploading a new one', async () => {
+      const existingAvatarUrl = 'local://user-photos/user-1-99999.jpg';
+      const userWithAvatar = createUser({ id: userId, avatarUrl: existingAvatarUrl });
+      (usersService.findById as jest.Mock).mockResolvedValue(userWithAvatar);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      azureBlobService.uploadFile.mockResolvedValue('local://user-photos/user-1-12345.jpg');
+
+      await service.uploadProfilePhoto(userId, validBuffer, 'new.png', 'image/png');
+
+      expect(azureBlobService.deleteFile).toHaveBeenCalledWith('user-1-99999.jpg', 'user-photos');
+    });
+
+    it('should not throw if deleting old blob fails (non-fatal)', async () => {
+      const userWithAvatar = createUser({
+        id: userId,
+        avatarUrl: 'local://user-photos/user-1-old.jpg',
+      });
+      (usersService.findById as jest.Mock).mockResolvedValue(userWithAvatar);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      azureBlobService.uploadFile.mockResolvedValue('local://user-photos/user-1-new.jpg');
+      azureBlobService.deleteFile.mockRejectedValue(new Error('Blob not found'));
+
+      // Should resolve without throwing
+      await expect(
+        service.uploadProfilePhoto(userId, validBuffer, 'new.jpg', 'image/jpeg'),
+      ).resolves.toBeDefined();
+    });
+
+    it('should accept PNG mimetype', async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(
+        createUser({ id: userId, avatarUrl: null }),
+      );
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      azureBlobService.uploadFile.mockResolvedValue('local://user-photos/user-1-12345.png');
+
+      const result = await service.uploadProfilePhoto(
+        userId,
+        validBuffer,
+        'photo.png',
+        'image/png',
+      );
+      expect(result.avatarUrl).toContain('.png');
+    });
+
+    it('should accept GIF mimetype', async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(
+        createUser({ id: userId, avatarUrl: null }),
+      );
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      azureBlobService.uploadFile.mockResolvedValue('local://user-photos/user-1-12345.gif');
+
+      const result = await service.uploadProfilePhoto(
+        userId,
+        validBuffer,
+        'animated.gif',
+        'image/gif',
+      );
+      expect(result.avatarUrl).toContain('.gif');
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // deleteProfilePhoto
+  // ---------------------------------------------------------------------------
+  describe('deleteProfilePhoto', () => {
+    const userId = 'user-1';
+
+    it('should delete photo, update user to null avatarUrl, and emit audit log', async () => {
+      const existingAvatarUrl = 'local://user-photos/user-1-12345.jpg';
+      const userWithAvatar = createUser({ id: userId, avatarUrl: existingAvatarUrl });
+      (usersService.findById as jest.Mock).mockResolvedValue(userWithAvatar);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+
+      const result = await service.deleteProfilePhoto(userId, mockIp, mockUserAgent);
+
+      expect(result).toEqual({ message: 'Profile photo removed' });
+      expect(azureBlobService.deleteFile).toHaveBeenCalledWith('user-1-12345.jpg', 'user-photos');
+      expect(usersService.update).toHaveBeenCalledWith(userId, { avatarUrl: null }, userId);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'PROFILE_PHOTO_DELETED',
+          entityType: 'user',
+          entityId: userId,
+          actorId: userId,
+          oldValue: { avatarUrl: existingAvatarUrl },
+          newValue: { avatarUrl: null },
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
+    });
+
+    it('should return a "no photo" message when avatarUrl is already null', async () => {
+      const userWithNoAvatar = createUser({ id: userId, avatarUrl: null });
+      (usersService.findById as jest.Mock).mockResolvedValue(userWithNoAvatar);
+
+      const result = await service.deleteProfilePhoto(userId);
+
+      expect(result).toEqual({ message: 'No profile photo to remove' });
+      expect(azureBlobService.deleteFile).not.toHaveBeenCalled();
+      expect(usersService.update).not.toHaveBeenCalled();
+    });
+
+    it('should not throw if blob deletion fails (non-fatal)', async () => {
+      const userWithAvatar = createUser({
+        id: userId,
+        avatarUrl: 'local://user-photos/user-1-broken.jpg',
+      });
+      (usersService.findById as jest.Mock).mockResolvedValue(userWithAvatar);
+      (usersService.update as jest.Mock).mockResolvedValue(undefined);
+      azureBlobService.deleteFile.mockRejectedValue(new Error('Blob gone'));
+
+      // Should resolve successfully — blob errors are non-fatal
+      await expect(service.deleteProfilePhoto(userId)).resolves.toEqual({
+        message: 'Profile photo removed',
+      });
+      // DB update should still happen
+      expect(usersService.update).toHaveBeenCalledWith(userId, { avatarUrl: null }, userId);
     });
   });
 });

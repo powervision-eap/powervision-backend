@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   UseGuards,
+  HttpCode,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
@@ -29,7 +30,7 @@ export class CategorySetsController {
     'SystemsMaintenance_Admin',
     'EAPCounseling_Manager',
   )
-  @RequirePermission('user_role_security', 'read')
+  @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'List all category sets' })
   findAll() {
     return this.categorySetsService.findAll();
@@ -42,7 +43,7 @@ export class CategorySetsController {
     'SystemsMaintenance_Admin',
     'EAPCounseling_Manager',
   )
-  @RequirePermission('user_role_security', 'read')
+  @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get category set by ID' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.categorySetsService.findById(id);
@@ -50,7 +51,7 @@ export class CategorySetsController {
 
   @Post()
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('user_role_security', 'create')
+  @RequirePermission('settings_management', 'create')
   @ApiOperation({ summary: 'Create category set' })
   create(@Body() dto: CreateCategorySetDto, @CurrentUser('sub') actorId: string) {
     return this.categorySetsService.create(dto, actorId);
@@ -58,7 +59,7 @@ export class CategorySetsController {
 
   @Patch(':id')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('user_role_security', 'update')
+  @RequirePermission('settings_management', 'update')
   @ApiOperation({ summary: 'Update category set' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -69,8 +70,9 @@ export class CategorySetsController {
   }
 
   @Delete(':id')
+  @HttpCode(204)
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('user_role_security', 'delete')
+  @RequirePermission('settings_management', 'delete')
   @ApiOperation({ summary: 'Delete category set' })
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.categorySetsService.remove(id, actorId);

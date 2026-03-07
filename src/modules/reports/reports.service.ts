@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, Between } from 'typeorm';
+import { Repository, IsNull, Between, ILike } from 'typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import {
@@ -158,14 +158,21 @@ export class ReportsService {
     // Get all account IDs
     const accountIds = accounts.map((a) => a.id);
 
+    // Short-circuit if there are no accounts to avoid SQL syntax errors from IN ()
+    if (accountIds.length === 0) {
+      return [];
+    }
+
     // Aggregate employee and case counts using single query per entity type (eliminates N+1)
+    // NOTE: andWhere('x.account_id IN (:...accountIds)') is used instead of andWhereInIds()
+    // because andWhereInIds filters by the entity's primary key (own UUID), not by account_id FK.
     const [employeeCounts, caseCounts, activeContracts] = await Promise.all([
       this.employeeRepository
         .createQueryBuilder('e')
         .select('e.account_id', 'accountId')
         .addSelect('COUNT(*)', 'count')
         .where('e.deleted_at IS NULL')
-        .andWhereInIds(accountIds)
+        .andWhere('e.account_id IN (:...accountIds)', { accountIds })
         .groupBy('e.account_id')
         .getRawMany(),
       this.caseRepository
@@ -173,7 +180,7 @@ export class ReportsService {
         .select('c.account_id', 'accountId')
         .addSelect('COUNT(*)', 'count')
         .where('c.deleted_at IS NULL')
-        .andWhereInIds(accountIds)
+        .andWhere('c.account_id IN (:...accountIds)', { accountIds })
         .groupBy('c.account_id')
         .getRawMany(),
       this.contractRepository
@@ -186,7 +193,7 @@ export class ReportsService {
         .addSelect('c.sessions_used', 'sessionsUsed')
         .where('c.status = :status', { status: 'active' })
         .andWhere('c.deleted_at IS NULL')
-        .andWhereInIds(accountIds)
+        .andWhere('c.account_id IN (:...accountIds)', { accountIds })
         .orderBy('c.end_date', 'DESC')
         .getRawMany(),
     ]);
@@ -198,6 +205,7 @@ export class ReportsService {
     const typedCaseCounts = caseCounts as Array<{ accountId: string; count: string }>;
     const typedContracts = activeContracts as Array<{
       accountId: string;
+      contractId: string;
       contractNumber: string;
       endDate: string;
       sessionLimit: number;
@@ -401,5 +409,41 @@ export class ReportsService {
     });
 
     return { jobId: job.id! };
+  }
+
+  async getUserSummaryReport() {
+    const [totalEmployees, activeEmployees] = await Promise.all([
+      this.employeeRepository.count({ where: { deletedAt: IsNull() } }),
+      this.employeeRepository.count({ where: { status: 'active', deletedAt: IsNull() } }),
+    ]);
+
+    return {
+      totalEmployees,
+      activeEmployees,
+      inactiveEmployees: totalEmployees - activeEmployees,
+    };
+  }
+
+  async getAccountSummaryReport(filters?: { search?: string; status?: string }) {
+    const accounts = await this.accountRepository.find({
+      where: {
+        deletedAt: IsNull(),
+        ...(filters?.search ? { name: ILike(`%${filters.search}%`) } : {}),
+        ...(filters?.status === 'active'
+          ? { isActive: true }
+          : filters?.status === 'inactive'
+            ? { isActive: false }
+            : {}),
+      },
+      order: { name: 'ASC' },
+    });
+
+    return accounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      headcount: a.headcount,
+      isActive: a.isActive,
+      companyCode: a.companyCode,
+    }));
   }
 }

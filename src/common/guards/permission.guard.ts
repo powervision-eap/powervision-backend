@@ -1,4 +1,4 @@
-import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { RolesService } from '@/modules/roles/roles.service';
 import {
@@ -8,6 +8,8 @@ import {
 
 @Injectable()
 export class PermissionGuard implements CanActivate {
+  private readonly logger = new Logger(PermissionGuard.name);
+
   constructor(
     private reflector: Reflector,
     private rolesService: RolesService,
@@ -42,7 +44,7 @@ export class PermissionGuard implements CanActivate {
     // could grant unintended access to stale/misconfigured accounts.
     // See: RBAC fix plan Phase 7 (GAP-17) — legacy fallback removed.
     if (!user.roleId) {
-      console.warn(
+      this.logger.warn(
         `[PermissionGuard] User ${user.id} (role: ${user.role}) has no roleId — access denied to ${requirement.module}:${requirement.action}`,
       );
       return false;
@@ -55,7 +57,7 @@ export class PermissionGuard implements CanActivate {
       requirement.action,
     );
     if (!canAccess) {
-      console.warn(
+      this.logger.warn(
         `[PermissionGuard] User ${user.id} (roleId ${user.roleId}) denied ${requirement.action} on ${requirement.module}`,
       );
     }

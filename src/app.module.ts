@@ -34,6 +34,8 @@ import { OtpModule } from './modules/otp/otp.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { CategorySetsModule } from './modules/category-sets/category-sets.module';
+import { ServiceCodesModule } from './modules/service-codes/service-codes.module';
+import { ProblemCategoriesModule } from './modules/problem-categories/problem-categories.module';
 import { EmailTemplatesModule } from './modules/email-templates/email-templates.module';
 import { ImportModule } from './modules/import/import.module';
 import { ExportModule } from './modules/export/export.module';
@@ -106,6 +108,8 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
     RolesModule,
     SettingsModule,
     CategorySetsModule,
+    ServiceCodesModule,
+    ProblemCategoriesModule,
     EmailTemplatesModule,
     ImportModule,
     ExportModule,

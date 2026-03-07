@@ -113,4 +113,7 @@ export class Account extends BaseEntity {
   @ManyToOne(() => Account, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'parent_account_id' })
   parentAccount: Account | null;
+
+  @Column({ name: 'category_set_id', type: 'uuid', nullable: true })
+  categorySetId: string | null;
 }

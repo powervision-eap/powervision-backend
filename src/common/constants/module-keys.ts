@@ -33,6 +33,7 @@ export const ALL_MODULE_KEYS = [
   'feedbacks',
   'dashboard',
   'content_pages',
+  'settings_management', // service codes, problem categories, category sets
   // ── Mobile App modules ───────────────────────────────────────────────────────
   'mobile_client_portal',
   'mobile_scheduler',

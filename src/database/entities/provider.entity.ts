@@ -44,4 +44,25 @@ export class Provider extends BaseEntity {
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
+
+  @Column({ name: 'personnel_id', type: 'varchar', length: 50, nullable: true, unique: true })
+  personnelId: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  team: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  activities: string[] | null;
+
+  @Column({ name: 'service_types', type: 'jsonb', nullable: true })
+  serviceTypes: string[] | null;
+
+  @Column({ name: 'start_date', type: 'date', nullable: true })
+  startDate: Date | null;
+
+  @Column({ name: 'end_date', type: 'date', nullable: true })
+  endDate: Date | null;
+
+  @Column({ name: 'provider_status', type: 'varchar', length: 20, default: 'active' })
+  providerStatus: string;
 }

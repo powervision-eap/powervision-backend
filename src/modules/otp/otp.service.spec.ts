@@ -76,11 +76,11 @@ describe('OtpService', () => {
       );
     });
 
-    it('should throw TOO_MANY_REQUESTS when rate limit exceeded in production', async () => {
+    it('should throw TOO_MANY_REQUESTS when rate limit exceeded in non-test environments', async () => {
       const origEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'production';
+      process.env.NODE_ENV = 'development';
       try {
-        // Mock 10 recent OTPs to trigger rate limit (production threshold)
+        // Mock 10 recent OTPs to trigger rate limit (threshold active in dev/staging/prod)
         otpRepo.count.mockResolvedValue(10);
 
         await expect(service.generate('user-1', 'login_mfa', 'user@test.com')).rejects.toThrow(
@@ -95,14 +95,16 @@ describe('OtpService', () => {
       }
     });
 
-    it('should skip rate limit in non-production (dev/test)', async () => {
-      // Even with 20 OTPs, dev/test should not rate limit
+    it('should skip rate limit when NODE_ENV is test', async () => {
+      // Test environment skips rate limit — SKIP_OTP=true handles dev bypass for OTP verification
+      // Rate limiting is a separate abuse-prevention control; test mode skips it for test isolation
       otpRepo.count.mockResolvedValue(20);
       otpRepo.update.mockResolvedValue({ affected: 1 } as any);
       otpRepo.create.mockReturnValue({ id: 'otp-1' } as any);
       otpRepo.save.mockResolvedValue({ id: 'otp-1' } as any);
       emailQueue.add.mockResolvedValue({} as any);
 
+      // NODE_ENV is already 'test' in this Jest context
       await expect(service.generate('user-1', 'login_mfa', 'user@test.com')).resolves.not.toThrow();
       expect(otpRepo.create).toHaveBeenCalled();
     });

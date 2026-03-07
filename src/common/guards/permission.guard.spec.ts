@@ -1,6 +1,6 @@
 import { PermissionGuard } from './permission.guard';
 import { Reflector } from '@nestjs/core';
-import { ExecutionContext } from '@nestjs/common';
+import { ExecutionContext, Logger } from '@nestjs/common';
 import { RolesService } from '@/modules/roles/roles.service';
 import { PERMISSION_KEY } from '@/common/decorators/require-permission.decorator';
 
@@ -144,7 +144,7 @@ describe('PermissionGuard', () => {
         module: 'user_management',
         action: 'delete',
       });
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const loggerWarnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       const context = createMockContext({
         id: 'legacy-admin-1',
         roleId: undefined,
@@ -155,8 +155,8 @@ describe('PermissionGuard', () => {
 
       expect(result).toBe(false);
       expect(rolesService.can).not.toHaveBeenCalled();
-      expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('legacy-admin-1'));
-      consoleWarnSpy.mockRestore();
+      expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('legacy-admin-1'));
+      loggerWarnSpy.mockRestore();
     });
 
     it('should DENY InformationSystems_Admin without roleId', async () => {
@@ -164,7 +164,7 @@ describe('PermissionGuard', () => {
         module: 'case_management',
         action: 'read',
       });
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const loggerWarnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       const context = createMockContext({
         id: 'legacy-admin-2',
         roleId: undefined,
@@ -174,10 +174,10 @@ describe('PermissionGuard', () => {
       const result = await guard.canActivate(context);
 
       expect(result).toBe(false);
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
+      expect(loggerWarnSpy).toHaveBeenCalledWith(
         expect.stringContaining('no roleId — access denied'),
       );
-      consoleWarnSpy.mockRestore();
+      loggerWarnSpy.mockRestore();
     });
 
     it('should deny access for non-admin user without roleId', async () => {
@@ -185,7 +185,7 @@ describe('PermissionGuard', () => {
         module: 'case_management',
         action: 'read',
       });
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const loggerWarnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       const context = createMockContext({
         id: 'legacy-user-1',
         roleId: undefined,
@@ -196,8 +196,8 @@ describe('PermissionGuard', () => {
 
       expect(result).toBe(false);
       expect(rolesService.can).not.toHaveBeenCalled();
-      expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('legacy-user-1'));
-      consoleWarnSpy.mockRestore();
+      expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('legacy-user-1'));
+      loggerWarnSpy.mockRestore();
     });
 
     it('should deny access for user with undefined role and no roleId', async () => {
@@ -205,7 +205,7 @@ describe('PermissionGuard', () => {
         module: 'case_management',
         action: 'read',
       });
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const loggerWarnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       const context = createMockContext({
         id: 'legacy-user-2',
         roleId: undefined,
@@ -215,10 +215,10 @@ describe('PermissionGuard', () => {
       const result = await guard.canActivate(context);
 
       expect(result).toBe(false);
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
+      expect(loggerWarnSpy).toHaveBeenCalledWith(
         expect.stringContaining('no roleId — access denied'),
       );
-      consoleWarnSpy.mockRestore();
+      loggerWarnSpy.mockRestore();
     });
   });
 

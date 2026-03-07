@@ -4,3 +4,8 @@ export * from './create-account-poc.dto';
 export * from './create-program-scope.dto';
 export * from './create-contract.dto';
 export * from './update-contract.dto';
+export * from './update-contract-status.dto';
+export * from './submit-headcount.dto';
+export * from './update-brand-color.dto';
+export * from './update-account-poc.dto';
+export * from './update-program-scope.dto';

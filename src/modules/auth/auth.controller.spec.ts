@@ -19,6 +19,8 @@ describe('AuthController', () => {
     getProfile: jest.Mock;
     getLoginHistory: jest.Mock;
     updateProfile: jest.Mock;
+    uploadProfilePhoto: jest.Mock;
+    deleteProfilePhoto: jest.Mock;
     getEntraLoginUrl: jest.Mock;
     handleEntraCallback: jest.Mock;
     validateEntraState: jest.Mock;
@@ -43,6 +45,8 @@ describe('AuthController', () => {
       getProfile: jest.fn(),
       getLoginHistory: jest.fn(),
       updateProfile: jest.fn(),
+      uploadProfilePhoto: jest.fn(),
+      deleteProfilePhoto: jest.fn(),
       getEntraLoginUrl: jest.fn(),
       handleEntraCallback: jest.fn(),
       validateEntraState: jest.fn(),
@@ -319,6 +323,91 @@ describe('AuthController', () => {
         result,
       );
       expect(service.updateProfile).toHaveBeenCalledWith(userId, dto, mockIp, mockUserAgent);
+    });
+  });
+
+  describe('uploadProfilePhoto', () => {
+    it('should call authService.uploadProfilePhoto and return avatarUrl', async () => {
+      const userId = 'user-uuid';
+      const mockFile = {
+        filename: 'avatar.jpg',
+        mimetype: 'image/jpeg',
+        toBuffer: jest.fn().mockResolvedValue(Buffer.alloc(100)),
+      };
+      const mockReq = { file: jest.fn().mockResolvedValue(mockFile) } as any;
+      const result = { avatarUrl: 'local://user-photos/user-uuid-12345.jpg' };
+      service.uploadProfilePhoto.mockResolvedValue(result as any);
+
+      const response = await controller.uploadProfilePhoto(
+        userId,
+        mockReq,
+        mockIp,
+        undefined,
+        mockUserAgent,
+      );
+
+      expect(mockReq.file).toHaveBeenCalled();
+      expect(mockFile.toBuffer).toHaveBeenCalled();
+      expect(service.uploadProfilePhoto).toHaveBeenCalledWith(
+        userId,
+        expect.any(Buffer),
+        'avatar.jpg',
+        'image/jpeg',
+        mockIp,
+        mockUserAgent,
+      );
+      expect(response).toEqual(result);
+    });
+
+    it('should throw BadRequestException when no file is provided', async () => {
+      const userId = 'user-uuid';
+      const mockReq = { file: jest.fn().mockResolvedValue(undefined) } as any;
+
+      await expect(
+        controller.uploadProfilePhoto(userId, mockReq, mockIp, undefined, mockUserAgent),
+      ).rejects.toThrow('No file uploaded');
+    });
+
+    it('should throw BadRequestException when req.file is not available (non-multipart request)', async () => {
+      const userId = 'user-uuid';
+      const mockReq = {} as any; // no .file method — not a multipart request
+
+      await expect(
+        controller.uploadProfilePhoto(userId, mockReq, mockIp, undefined, mockUserAgent),
+      ).rejects.toThrow('No file uploaded');
+    });
+  });
+
+  describe('deleteProfilePhoto', () => {
+    it('should call authService.deleteProfilePhoto and return message', async () => {
+      const userId = 'user-uuid';
+      const result = { message: 'Profile photo removed' };
+      service.deleteProfilePhoto.mockResolvedValue(result as any);
+
+      const response = await controller.deleteProfilePhoto(
+        userId,
+        mockIp,
+        undefined,
+        mockUserAgent,
+      );
+
+      expect(service.deleteProfilePhoto).toHaveBeenCalledWith(userId, mockIp, mockUserAgent);
+      expect(response).toEqual(result);
+    });
+
+    it('should return "no photo" message when user has no avatar', async () => {
+      const userId = 'user-uuid';
+      const result = { message: 'No profile photo to remove' };
+      service.deleteProfilePhoto.mockResolvedValue(result as any);
+
+      const response = await controller.deleteProfilePhoto(
+        userId,
+        mockIp,
+        undefined,
+        mockUserAgent,
+      );
+
+      expect(response).toEqual(result);
     });
   });
 

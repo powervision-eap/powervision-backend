@@ -165,4 +165,9 @@ export class CreateAccountDto {
   @IsUUID()
   @IsOptional()
   parentAccountId?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  categorySetId?: string;
 }

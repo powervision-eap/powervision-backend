@@ -84,6 +84,17 @@ async function bootstrap() {
     new FastifyAdapter({ logger: true, bodyLimit: 10 * 1024 * 1024, trustProxy: true }), // 10MB limit; trustProxy required for correct client IP behind Azure App Gateway
   );
 
+  // Multipart file uploads (for profile photo and future file endpoints)
+  // Must be registered BEFORE any routes that accept file uploads.
+  // Limits are enforced here as a first line of defence; AuthService validates again.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  await app.register(require('@fastify/multipart') as Parameters<typeof app.register>[0], {
+    limits: {
+      fileSize: 2 * 1024 * 1024, // 2MB
+      files: 1,
+    },
+  });
+
   // Security: Helmet headers
   const isDev = process.env.NODE_ENV === 'development';
   await app.register(helmet, {

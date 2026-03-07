@@ -149,4 +149,35 @@ export class ReportsController {
   async queueExport(@Body() dto: QueueReportExportDto) {
     return this.reportsService.queueExport(dto.type, dto.format, dto.filters || {});
   }
+
+  @Get('user-summary')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('regular_reports', 'read')
+  @ApiOperation({ summary: 'Get user/employee summary report' })
+  async getUserSummaryReport() {
+    return this.reportsService.getUserSummaryReport();
+  }
+
+  @Get('account-summary')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('regular_reports', 'read')
+  @ApiOperation({ summary: 'Get account summary report' })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, type: String })
+  async getAccountSummaryReport(
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.reportsService.getAccountSummaryReport({ search, status });
+  }
 }

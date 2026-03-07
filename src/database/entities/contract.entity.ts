@@ -28,7 +28,7 @@ export class Contract extends BaseEntity {
   @Column({ name: 'sessions_used', type: 'int', default: 0 })
   sessionsUsed: number;
 
-  @Column({ type: 'varchar', length: 20, default: 'active' })
+  @Column({ type: 'varchar', length: 20, default: 'draft' })
   status: string;
 
   @Column({ name: 'program_type', type: 'varchar', length: 50, nullable: true })
@@ -62,5 +62,5 @@ export class Contract extends BaseEntity {
   dataDestructionRequired: boolean;
 }
 
-export const CONTRACT_STATUS = ['active', 'expired', 'terminated'] as const;
+export const CONTRACT_STATUS = ['draft', 'active', 'expired', 'terminated'] as const;
 export type ContractStatus = (typeof CONTRACT_STATUS)[number];

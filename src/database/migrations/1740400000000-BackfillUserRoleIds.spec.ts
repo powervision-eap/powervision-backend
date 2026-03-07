@@ -143,6 +143,58 @@ describe('BackfillUserRoleIds1740400000000', () => {
 
       expect(updateWithLowerCalls.length).toBeGreaterThan(0);
     });
+
+    it('should not crash when roles table is empty (SELECT returns null)', async () => {
+      // Simulate: roles table has no matching rows → UPDATE sets role_id = NULL (sub-select returns null)
+      // The migration should still complete without throwing
+      queryRunner.query.mockResolvedValue(undefined);
+
+      await expect(migration.up(queryRunner)).resolves.not.toThrow();
+    });
+
+    it('should handle users that already have role_id set (idempotency)', async () => {
+      // First run
+      queryRunner.query.mockResolvedValue(undefined);
+      await migration.up(queryRunner);
+
+      const firstRunCallCount = (queryRunner.query as jest.Mock).mock.calls.length;
+
+      // Second run — same queries execute, but "AND role_id IS NULL" prevents overwrites
+      queryRunner.query.mockClear();
+      queryRunner.query.mockResolvedValue(undefined);
+      await migration.up(queryRunner);
+
+      const secondRunCallCount = (queryRunner.query as jest.Mock).mock.calls.length;
+
+      // Same number of queries (idempotent — no short-circuit, but WHERE clause is safe)
+      expect(secondRunCallCount).toBe(firstRunCallCount);
+
+      // All update queries still include the IS NULL guard
+      // Note: this verifies SQL structure only — real idempotency comes from
+      // the WHERE role_id IS NULL clause in the actual Postgres execution.
+      const updateCalls = (queryRunner.query as jest.Mock).mock.calls.filter(
+        (call: string[]) => call[0].includes('UPDATE users') && !call[0].includes('ADD COLUMN'),
+      );
+      updateCalls.forEach((call: string[]) => {
+        expect(call[0]).toContain('role_id IS NULL');
+      });
+    });
+
+    it('should assign Regular_User as fallback for any unrecognized legacy role string', async () => {
+      queryRunner.query.mockResolvedValue(undefined);
+      await migration.up(queryRunner);
+
+      // The final UPDATE (no $2 param) catches all remaining NULL role_ids
+      const fallbackCall = (queryRunner.query as jest.Mock).mock.calls.find(
+        (call: string[]) =>
+          call[0].includes('UPDATE users') &&
+          call[0].includes("'Regular_User'") &&
+          call[0].includes('WHERE role_id IS NULL') &&
+          !call[1], // no params = the catch-all query
+      );
+
+      expect(fallbackCall).toBeDefined();
+    });
   });
 
   describe('down', () => {

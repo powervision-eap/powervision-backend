@@ -57,4 +57,7 @@ export class User extends BaseEntity {
 
   @Column({ name: 'refresh_token', type: 'varchar', length: 500, nullable: true, select: false })
   refreshToken: string | null;
+
+  @Column({ name: 'avatar_url', type: 'varchar', length: 500, nullable: true })
+  avatarUrl: string | null;
 }

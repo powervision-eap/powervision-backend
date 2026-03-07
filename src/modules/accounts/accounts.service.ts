@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import { Account, Contract, HeadcountHistory, AccountPoc, ProgramScope } from '@/database/entities';
@@ -9,6 +9,9 @@ import {
   CreateProgramScopeDto,
   CreateContractDto,
   UpdateContractDto,
+  UpdateAccountPocDto,
+  UpdateProgramScopeDto,
+  SubmitHeadcountDto,
 } from './dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
@@ -256,5 +259,219 @@ export class AccountsService {
     });
 
     return saved;
+  }
+
+  async updateContractStatus(
+    accountId: string,
+    contractId: string,
+    newStatus: string,
+    actorId: string,
+  ): Promise<Contract> {
+    await this.findById(accountId);
+    const contract = await this.contractRepository.findOne({
+      where: { id: contractId, accountId, deletedAt: IsNull() },
+    });
+    if (!contract) {
+      throw new NotFoundException(`Contract ${contractId} not found`);
+    }
+
+    const validTransitions: Record<string, string[]> = {
+      draft: ['active'],
+      active: ['expired', 'terminated'],
+      expired: [],
+      terminated: [],
+    };
+
+    const allowed = validTransitions[contract.status] ?? [];
+    if (!allowed.includes(newStatus)) {
+      throw new BadRequestException(
+        `Cannot transition contract status from '${contract.status}' to '${newStatus}'`,
+      );
+    }
+
+    // Only one active contract per account
+    if (newStatus === 'active') {
+      const existingActive = await this.contractRepository.findOne({
+        where: { accountId, status: 'active', deletedAt: IsNull() },
+      });
+      if (existingActive && existingActive.id !== contractId) {
+        throw new BadRequestException('Account already has an active contract');
+      }
+    }
+
+    const oldValue = { ...contract };
+    contract.status = newStatus;
+    contract.updatedBy = actorId;
+    const updated = await this.contractRepository.save(contract);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'contract',
+      entityId: contractId,
+      actorId,
+      oldValue,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  async updatePoc(
+    accountId: string,
+    pocId: string,
+    dto: UpdateAccountPocDto,
+    actorId: string,
+  ): Promise<AccountPoc> {
+    await this.findById(accountId);
+    const poc = await this.pocRepository.findOne({
+      where: { id: pocId, accountId, deletedAt: IsNull() },
+    });
+    if (!poc) {
+      throw new NotFoundException(`POC ${pocId} not found`);
+    }
+    const oldValue = { ...poc };
+    Object.assign(poc, dto, { updatedBy: actorId });
+    const updated = await this.pocRepository.save(poc);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'account_poc',
+      entityId: pocId,
+      actorId,
+      oldValue,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  async deletePoc(accountId: string, pocId: string, actorId: string): Promise<void> {
+    await this.findById(accountId);
+    const poc = await this.pocRepository.findOne({
+      where: { id: pocId, accountId, deletedAt: IsNull() },
+    });
+    if (!poc) {
+      throw new NotFoundException(`POC ${pocId} not found`);
+    }
+    await this.pocRepository.softDelete(pocId);
+
+    await this.auditService.log({
+      action: 'DELETE',
+      entityType: 'account_poc',
+      entityId: pocId,
+      actorId,
+      oldValue: poc,
+    });
+  }
+
+  async submitHeadcount(
+    accountId: string,
+    dto: SubmitHeadcountDto,
+    actorId: string,
+  ): Promise<HeadcountHistory> {
+    const account = await this.findById(accountId);
+
+    const record = this.headcountHistoryRepository.create({
+      accountId,
+      headcount: dto.headcount,
+      effectiveDate: new Date(dto.effectiveDate),
+      source: 'manual',
+      notes: dto.notes,
+      createdBy: actorId,
+    });
+    const saved = await this.headcountHistoryRepository.save(record);
+
+    // Update account headcount
+    account.headcount = dto.headcount;
+    account.updatedBy = actorId;
+    await this.accountRepository.save(account);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'headcount_history',
+      entityId: saved.id,
+      actorId,
+      newValue: saved,
+    });
+
+    return saved;
+  }
+
+  async updateScope(
+    accountId: string,
+    contractId: string,
+    scopeId: string,
+    dto: UpdateProgramScopeDto,
+    actorId: string,
+  ): Promise<ProgramScope> {
+    await this.findById(accountId);
+    const scope = await this.programScopeRepository.findOne({
+      where: { id: scopeId, contractId, deletedAt: IsNull() },
+    });
+    if (!scope) {
+      throw new NotFoundException(`Program scope ${scopeId} not found`);
+    }
+    const oldValue = { ...scope };
+    Object.assign(scope, dto, { updatedBy: actorId });
+    const updated = await this.programScopeRepository.save(scope);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'program_scope',
+      entityId: scopeId,
+      actorId,
+      oldValue,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  async deleteScope(
+    accountId: string,
+    contractId: string,
+    scopeId: string,
+    actorId: string,
+  ): Promise<void> {
+    await this.findById(accountId);
+    const scope = await this.programScopeRepository.findOne({
+      where: { id: scopeId, contractId, deletedAt: IsNull() },
+    });
+    if (!scope) {
+      throw new NotFoundException(`Program scope ${scopeId} not found`);
+    }
+    await this.programScopeRepository.softDelete(scopeId);
+
+    await this.auditService.log({
+      action: 'DELETE',
+      entityType: 'program_scope',
+      entityId: scopeId,
+      actorId,
+      oldValue: scope,
+    });
+  }
+
+  async updateBranding(
+    accountId: string,
+    field: 'brandColor' | 'logoUrl' | 'secondaryLogoUrl' | 'faviconUrl',
+    value: string,
+    actorId: string,
+  ): Promise<Account> {
+    const account = await this.findById(accountId);
+    const oldValue = { ...account };
+    account[field] = value;
+    account.updatedBy = actorId;
+    const updated = await this.accountRepository.save(account);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'account',
+      entityId: accountId,
+      actorId,
+      oldValue,
+      newValue: updated,
+    });
+
+    return updated;
   }
 }

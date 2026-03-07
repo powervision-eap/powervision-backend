@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   UseGuards,
+  HttpCode,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { AccountsService } from './accounts.service';
@@ -18,6 +19,11 @@ import {
   CreateProgramScopeDto,
   CreateContractDto,
   UpdateContractDto,
+  UpdateContractStatusDto,
+  UpdateAccountPocDto,
+  SubmitHeadcountDto,
+  UpdateProgramScopeDto,
+  UpdateBrandColorDto,
 } from './dto';
 import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
@@ -159,6 +165,7 @@ export class AccountsController {
   }
 
   @Delete(':id')
+  @HttpCode(204)
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete account (admin only)' })
@@ -236,5 +243,126 @@ export class AccountsController {
     @CurrentUser('sub') actorId: string,
   ) {
     return this.accountsService.createScope(id, contractId, dto, actorId);
+  }
+
+  @Patch(':id/contracts/:contractId/status')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('eap_contract', 'update')
+  @ApiOperation({ summary: 'Update contract status (workflow)' })
+  updateContractStatus(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Body() dto: UpdateContractStatusDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updateContractStatus(accountId, contractId, dto.status, actorId);
+  }
+
+  @Patch(':id/pocs/:pocId')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Update account POC' })
+  updatePoc(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('pocId', ParseUuidPipe) pocId: string,
+    @Body() dto: UpdateAccountPocDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updatePoc(accountId, pocId, dto, actorId);
+  }
+
+  @Delete(':id/pocs/:pocId')
+  @HttpCode(204)
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('account_management', 'delete')
+  @ApiOperation({ summary: 'Delete account POC' })
+  deletePoc(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('pocId', ParseUuidPipe) pocId: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.deletePoc(accountId, pocId, actorId);
+  }
+
+  @Post(':id/headcount')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Submit monthly headcount' })
+  submitHeadcount(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Body() dto: SubmitHeadcountDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.submitHeadcount(accountId, dto, actorId);
+  }
+
+  @Patch(':id/contracts/:contractId/scopes/:scopeId')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('eap_contract', 'update')
+  @ApiOperation({ summary: 'Update program scope' })
+  updateScope(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Param('scopeId', ParseUuidPipe) scopeId: string,
+    @Body() dto: UpdateProgramScopeDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updateScope(accountId, contractId, scopeId, dto, actorId);
+  }
+
+  @Delete(':id/contracts/:contractId/scopes/:scopeId')
+  @HttpCode(204)
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+  )
+  @RequirePermission('eap_contract', 'delete')
+  @ApiOperation({ summary: 'Delete program scope' })
+  deleteScope(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Param('scopeId', ParseUuidPipe) scopeId: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.deleteScope(accountId, contractId, scopeId, actorId);
+  }
+
+  @Patch(':id/branding/color')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Update account brand color' })
+  updateBrandColor(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Body() dto: UpdateBrandColorDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updateBranding(accountId, 'brandColor', dto.brandColor, actorId);
   }
 }

@@ -6,6 +6,11 @@ import {
   UpdateAccountDto,
   CreateAccountPocDto,
   CreateProgramScopeDto,
+  UpdateContractStatusDto,
+  UpdateAccountPocDto,
+  SubmitHeadcountDto,
+  UpdateProgramScopeDto,
+  UpdateBrandColorDto,
 } from './dto';
 import { PaginationDto } from '@/common/dto';
 import { PermissionGuard } from '@/common/guards';
@@ -26,6 +31,13 @@ describe('AccountsController', () => {
     createScope: jest.Mock;
     createContract: jest.Mock;
     updateContract: jest.Mock;
+    updateContractStatus: jest.Mock;
+    updatePoc: jest.Mock;
+    deletePoc: jest.Mock;
+    submitHeadcount: jest.Mock;
+    updateScope: jest.Mock;
+    deleteScope: jest.Mock;
+    updateBranding: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -43,6 +55,13 @@ describe('AccountsController', () => {
       createScope: jest.fn(),
       createContract: jest.fn(),
       updateContract: jest.fn(),
+      updateContractStatus: jest.fn(),
+      updatePoc: jest.fn(),
+      deletePoc: jest.fn(),
+      submitHeadcount: jest.fn(),
+      updateScope: jest.fn(),
+      deleteScope: jest.fn(),
+      updateBranding: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -245,6 +264,127 @@ describe('AccountsController', () => {
 
       expect(await controller.updateContract(id, contractId, dto as any, actorId)).toEqual(result);
       expect(service.updateContract).toHaveBeenCalledWith(contractId, dto, actorId);
+    });
+  });
+
+  describe('updateContractStatus', () => {
+    it('should call service.updateContractStatus with correct args', async () => {
+      const accountId = 'account-uuid';
+      const contractId = 'contract-uuid';
+      const dto: UpdateContractStatusDto = { status: 'active' };
+      const actorId = 'actor-uuid';
+      const result = { id: contractId, status: 'active' };
+
+      service.updateContractStatus.mockResolvedValue(result as any);
+
+      expect(await controller.updateContractStatus(accountId, contractId, dto, actorId)).toEqual(
+        result,
+      );
+      expect(service.updateContractStatus).toHaveBeenCalledWith(
+        accountId,
+        contractId,
+        'active',
+        actorId,
+      );
+    });
+  });
+
+  describe('updatePoc', () => {
+    it('should call service.updatePoc with correct args', async () => {
+      const accountId = 'account-uuid';
+      const pocId = 'poc-uuid';
+      const dto: UpdateAccountPocDto = { firstName: 'Jane' };
+      const actorId = 'actor-uuid';
+      const result = { id: pocId, firstName: 'Jane' };
+
+      service.updatePoc.mockResolvedValue(result as any);
+
+      expect(await controller.updatePoc(accountId, pocId, dto, actorId)).toEqual(result);
+      expect(service.updatePoc).toHaveBeenCalledWith(accountId, pocId, dto, actorId);
+    });
+  });
+
+  describe('deletePoc', () => {
+    it('should call service.deletePoc with correct args', async () => {
+      const accountId = 'account-uuid';
+      const pocId = 'poc-uuid';
+      const actorId = 'actor-uuid';
+
+      service.deletePoc.mockResolvedValue(undefined);
+
+      expect(await controller.deletePoc(accountId, pocId, actorId)).toBeUndefined();
+      expect(service.deletePoc).toHaveBeenCalledWith(accountId, pocId, actorId);
+    });
+  });
+
+  describe('submitHeadcount', () => {
+    it('should call service.submitHeadcount with correct args', async () => {
+      const accountId = 'account-uuid';
+      const dto: SubmitHeadcountDto = { headcount: 150, effectiveDate: '2025-03-01' };
+      const actorId = 'actor-uuid';
+      const result = { id: 'hc-uuid', accountId, headcount: 150 };
+
+      service.submitHeadcount.mockResolvedValue(result as any);
+
+      expect(await controller.submitHeadcount(accountId, dto, actorId)).toEqual(result);
+      expect(service.submitHeadcount).toHaveBeenCalledWith(accountId, dto, actorId);
+    });
+  });
+
+  describe('updateScope', () => {
+    it('should call service.updateScope with correct args', async () => {
+      const accountId = 'account-uuid';
+      const contractId = 'contract-uuid';
+      const scopeId = 'scope-uuid';
+      const dto: UpdateProgramScopeDto = { sessionsIncluded: 10 };
+      const actorId = 'actor-uuid';
+      const result = { id: scopeId, sessionsIncluded: 10 };
+
+      service.updateScope.mockResolvedValue(result as any);
+
+      expect(await controller.updateScope(accountId, contractId, scopeId, dto, actorId)).toEqual(
+        result,
+      );
+      expect(service.updateScope).toHaveBeenCalledWith(
+        accountId,
+        contractId,
+        scopeId,
+        dto,
+        actorId,
+      );
+    });
+  });
+
+  describe('deleteScope', () => {
+    it('should call service.deleteScope with correct args', async () => {
+      const accountId = 'account-uuid';
+      const contractId = 'contract-uuid';
+      const scopeId = 'scope-uuid';
+      const actorId = 'actor-uuid';
+
+      service.deleteScope.mockResolvedValue(undefined);
+
+      expect(await controller.deleteScope(accountId, contractId, scopeId, actorId)).toBeUndefined();
+      expect(service.deleteScope).toHaveBeenCalledWith(accountId, contractId, scopeId, actorId);
+    });
+  });
+
+  describe('updateBrandColor', () => {
+    it('should call service.updateBranding with brandColor field', async () => {
+      const accountId = 'account-uuid';
+      const dto: UpdateBrandColorDto = { brandColor: '#12722E' };
+      const actorId = 'actor-uuid';
+      const result = { id: accountId, brandColor: '#12722E' };
+
+      service.updateBranding.mockResolvedValue(result as any);
+
+      expect(await controller.updateBrandColor(accountId, dto, actorId)).toEqual(result);
+      expect(service.updateBranding).toHaveBeenCalledWith(
+        accountId,
+        'brandColor',
+        '#12722E',
+        actorId,
+      );
     });
   });
 });

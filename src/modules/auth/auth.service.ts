@@ -19,6 +19,7 @@ import { UsersService } from '../users/users.service';
 import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
+import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { RegisterDto, UpdateSelfDto } from './dto';
 import {
@@ -41,6 +42,7 @@ export class AuthService {
     private readonly otpService: OtpService,
     private readonly auditService: AuditService,
     private readonly azureEmailService: AzureEmailService,
+    private readonly azureBlobService: AzureBlobService,
     private readonly entraIdStrategy: EntraIdStrategy,
     private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
@@ -699,6 +701,125 @@ export class AuthService {
     }
 
     return this.getProfile(userId);
+  }
+
+  // --- Profile Photo ---
+
+  async uploadProfilePhoto(
+    userId: string,
+    fileBuffer: Buffer,
+    filename: string,
+    mimetype: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<{ avatarUrl: string }> {
+    // Validate MIME type server-side (defense in depth)
+    const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif'];
+    if (!allowedMimeTypes.includes(mimetype)) {
+      throw new BadRequestException('Invalid file type. Only JPEG, PNG, and GIF are allowed.');
+    }
+
+    // Validate file size (2MB max)
+    const MAX_SIZE = 2 * 1024 * 1024;
+    if (fileBuffer.length > MAX_SIZE) {
+      throw new BadRequestException('File too large. Maximum size is 2MB.');
+    }
+
+    const user = await this.usersService.findById(userId);
+    const oldAvatarUrl = user.avatarUrl ?? null;
+
+    // Generate unique filename: {userId}-{timestamp}.{ext} for the user-photos container
+    const ext = (filename.split('.').pop() || 'jpg').toLowerCase();
+    const safeName = `${userId}-${Date.now()}.${ext}`;
+    const avatarUrl = await this.azureBlobService.uploadFile(
+      safeName,
+      fileBuffer,
+      'user-photos',
+      mimetype,
+    );
+
+    // Delete old avatar blob if one existed (ignore errors — blob may already be gone)
+    if (oldAvatarUrl) {
+      const oldBlobName = oldAvatarUrl.split('/').pop() ?? '';
+      if (oldBlobName) {
+        try {
+          await this.azureBlobService.deleteFile(oldBlobName, 'user-photos');
+        } catch {
+          /* non-fatal */
+        }
+      }
+    }
+
+    await this.usersService.update(userId, { avatarUrl }, userId);
+
+    // Defensive cache invalidation — matches updateProfile() for consistency.
+    // @NoCache() on GET /auth/profile already prevents URL-key caching, but
+    // clearing the key symmetrically keeps the two methods consistent for
+    // future cache strategy changes.
+    try {
+      await this.cacheManager.del('/auth/profile');
+    } catch {
+      // Cache invalidation is non-critical — the data is already in the DB
+    }
+
+    await this.auditService.log({
+      action: 'PROFILE_PHOTO_UPLOADED',
+      entityType: 'user',
+      entityId: userId,
+      actorId: userId,
+      oldValue: { avatarUrl: oldAvatarUrl },
+      newValue: { avatarUrl },
+      ipAddress,
+      userAgent,
+    });
+
+    return { avatarUrl };
+  }
+
+  async deleteProfilePhoto(
+    userId: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<{ message: string }> {
+    const user = await this.usersService.findById(userId);
+
+    if (!user.avatarUrl) {
+      return { message: 'No profile photo to remove' };
+    }
+
+    const oldAvatarUrl = user.avatarUrl;
+
+    // Delete blob (ignore errors — blob may already be gone)
+    const oldBlobName = oldAvatarUrl.split('/').pop() ?? '';
+    if (oldBlobName) {
+      try {
+        await this.azureBlobService.deleteFile(oldBlobName, 'user-photos');
+      } catch {
+        /* non-fatal */
+      }
+    }
+
+    await this.usersService.update(userId, { avatarUrl: null }, userId);
+
+    // Defensive cache invalidation — matches updateProfile() for consistency.
+    try {
+      await this.cacheManager.del('/auth/profile');
+    } catch {
+      // Cache invalidation is non-critical — the data is already in the DB
+    }
+
+    await this.auditService.log({
+      action: 'PROFILE_PHOTO_DELETED',
+      entityType: 'user',
+      entityId: userId,
+      actorId: userId,
+      oldValue: { avatarUrl: oldAvatarUrl },
+      newValue: { avatarUrl: null },
+      ipAddress,
+      userAgent,
+    });
+
+    return { message: 'Profile photo removed' };
   }
 
   // --- Entra ID (CMS Staff SSO) ---

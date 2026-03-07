@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { AccountsService } from './accounts.service';
 import { Account, Contract, HeadcountHistory, AccountPoc, ProgramScope } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
@@ -506,6 +506,339 @@ describe('AccountsService', () => {
       await expect(
         service.updateContract('missing', { endDate: '2025-12-31' } as any, 'actor'),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('updateContractStatus', () => {
+    it('should transition contract from draft to active', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const contract = {
+        id: 'contract-id',
+        accountId: 'acc-id',
+        status: 'draft',
+        updatedBy: null,
+        deletedAt: null,
+      };
+      // First findOne: get contract by id+accountId, second: check for existing active
+      contractRepo.findOne.mockResolvedValueOnce(contract).mockResolvedValueOnce(null); // no existing active
+      contractRepo.save.mockResolvedValue({ ...contract, status: 'active' });
+
+      const result = await service.updateContractStatus(
+        'acc-id',
+        'contract-id',
+        'active',
+        'actor-uuid',
+      );
+
+      expect(result.status).toBe('active');
+      expect(contractRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'contract',
+          entityId: 'contract-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw BadRequestException for invalid transition (active → draft)', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const contract = {
+        id: 'contract-id',
+        accountId: 'acc-id',
+        status: 'active',
+        deletedAt: null,
+      };
+      contractRepo.findOne.mockResolvedValue(contract);
+
+      await expect(
+        service.updateContractStatus('acc-id', 'contract-id', 'draft', 'actor-uuid'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw BadRequestException if another active contract exists', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const contract = {
+        id: 'contract-id',
+        accountId: 'acc-id',
+        status: 'draft',
+        deletedAt: null,
+      };
+      const existingActive = {
+        id: 'other-contract-id',
+        accountId: 'acc-id',
+        status: 'active',
+        deletedAt: null,
+      };
+      contractRepo.findOne.mockResolvedValueOnce(contract).mockResolvedValueOnce(existingActive);
+
+      await expect(
+        service.updateContractStatus('acc-id', 'contract-id', 'active', 'actor-uuid'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw NotFoundException if contract not found', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      contractRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateContractStatus('acc-id', 'missing-contract', 'active', 'actor-uuid'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('updatePoc', () => {
+    it('should update POC and log audit', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const poc = {
+        id: 'poc-id',
+        accountId: 'acc-id',
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john@test.com',
+        deletedAt: null,
+      };
+      pocRepo.findOne.mockResolvedValue(poc);
+      pocRepo.save.mockResolvedValue({ ...poc, firstName: 'Jane' });
+
+      const result = await service.updatePoc(
+        'acc-id',
+        'poc-id',
+        { firstName: 'Jane' } as any,
+        'actor-uuid',
+      );
+
+      expect(result.firstName).toBe('Jane');
+      expect(pocRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'account_poc',
+          entityId: 'poc-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if POC not found', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updatePoc('acc-id', 'missing-poc', {} as any, 'actor-uuid'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('deletePoc', () => {
+    it('should soft delete POC and log audit', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const poc = {
+        id: 'poc-id',
+        accountId: 'acc-id',
+        firstName: 'John',
+        deletedAt: null,
+      };
+      pocRepo.findOne.mockResolvedValue(poc);
+      pocRepo.softDelete.mockResolvedValue(undefined);
+
+      await service.deletePoc('acc-id', 'poc-id', 'actor-uuid');
+
+      expect(pocRepo.softDelete).toHaveBeenCalledWith('poc-id');
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'DELETE',
+          entityType: 'account_poc',
+          entityId: 'poc-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if POC not found', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.deletePoc('acc-id', 'missing-poc', 'actor-uuid')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('submitHeadcount', () => {
+    it('should create headcount history and update account', async () => {
+      const account = createAccount({ id: 'acc-id', headcount: 100 });
+      accountRepo.findOne.mockResolvedValue(account);
+      const headcountRecord = {
+        id: 'hc-hist-id',
+        accountId: 'acc-id',
+        headcount: 150,
+        effectiveDate: new Date('2025-03-01'),
+        source: 'manual',
+      };
+      headcountHistoryRepo.create.mockReturnValue(headcountRecord);
+      headcountHistoryRepo.save.mockResolvedValue(headcountRecord);
+      accountRepo.save.mockResolvedValue({ ...account, headcount: 150 });
+
+      const result = await service.submitHeadcount(
+        'acc-id',
+        { headcount: 150, effectiveDate: '2025-03-01' },
+        'actor-uuid',
+      );
+
+      expect(headcountHistoryRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountId: 'acc-id',
+          headcount: 150,
+          source: 'manual',
+          createdBy: 'actor-uuid',
+        }),
+      );
+      expect(headcountHistoryRepo.save).toHaveBeenCalled();
+      expect(accountRepo.save).toHaveBeenCalledWith(expect.objectContaining({ headcount: 150 }));
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'headcount_history',
+          entityId: 'hc-hist-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+      expect(result.id).toBe('hc-hist-id');
+    });
+  });
+
+  describe('updateScope', () => {
+    it('should update scope and log audit', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const scope = {
+        id: 'scope-id',
+        contractId: 'con-id',
+        serviceCodeId: 'sc-id',
+        sessionsIncluded: 6,
+        deletedAt: null,
+      };
+      programScopeRepo.findOne.mockResolvedValue(scope);
+      programScopeRepo.save.mockResolvedValue({ ...scope, sessionsIncluded: 10 });
+
+      const result = await service.updateScope(
+        'acc-id',
+        'con-id',
+        'scope-id',
+        { sessionsIncluded: 10 } as any,
+        'actor-uuid',
+      );
+
+      expect(result.sessionsIncluded).toBe(10);
+      expect(programScopeRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'program_scope',
+          entityId: 'scope-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if scope not found', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      programScopeRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateScope('acc-id', 'con-id', 'missing-scope', {} as any, 'actor-uuid'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('deleteScope', () => {
+    it('should soft delete scope and log audit', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const scope = {
+        id: 'scope-id',
+        contractId: 'con-id',
+        deletedAt: null,
+      };
+      programScopeRepo.findOne.mockResolvedValue(scope);
+      programScopeRepo.softDelete.mockResolvedValue(undefined);
+
+      await service.deleteScope('acc-id', 'con-id', 'scope-id', 'actor-uuid');
+
+      expect(programScopeRepo.softDelete).toHaveBeenCalledWith('scope-id');
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'DELETE',
+          entityType: 'program_scope',
+          entityId: 'scope-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if scope not found', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      programScopeRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.deleteScope('acc-id', 'con-id', 'missing-scope', 'actor-uuid'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('updateBranding', () => {
+    it('should update brandColor and log audit', async () => {
+      const account = createAccount({ id: 'acc-id', brandColor: '#000000' });
+      accountRepo.findOne.mockResolvedValue(account);
+      accountRepo.save.mockResolvedValue({ ...account, brandColor: '#12722E' });
+
+      const result = await service.updateBranding('acc-id', 'brandColor', '#12722E', 'actor-uuid');
+
+      expect(result.brandColor).toBe('#12722E');
+      expect(accountRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'account',
+          entityId: 'acc-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should update logoUrl and log audit', async () => {
+      const account = createAccount({ id: 'acc-id', logoUrl: null });
+      accountRepo.findOne.mockResolvedValue(account);
+      accountRepo.save.mockResolvedValue({ ...account, logoUrl: 'https://example.com/logo.png' });
+
+      const result = await service.updateBranding(
+        'acc-id',
+        'logoUrl',
+        'https://example.com/logo.png',
+        'actor-uuid',
+      );
+
+      expect(result.logoUrl).toBe('https://example.com/logo.png');
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'account',
+          entityId: 'acc-id',
+          actorId: 'actor-uuid',
+        }),
+      );
     });
   });
 });

@@ -1,4 +1,10 @@
-import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -24,6 +30,7 @@ interface RequestWithUser {
 export class SessionActivityGuard implements CanActivate {
   private static readonly CACHE_TTL_MS = 60_000; // 60 seconds
 
+  private readonly logger = new Logger(SessionActivityGuard.name);
   private cachedConfig: SessionTimeoutConfig | null = null;
   private cacheExpiresAt = 0;
 
@@ -45,8 +52,14 @@ export class SessionActivityGuard implements CanActivate {
       this.cacheExpiresAt = now + SessionActivityGuard.CACHE_TTL_MS;
       return config;
     } catch {
-      // DB unreachable — use hardcoded fallbacks and cache them briefly so a
-      // sustained outage doesn't add a failed DB call to every single request.
+      // DB unreachable — use hardcoded fallbacks matching the DB seed values.
+      // These are deliberately conservative: 15 min admin / 30 min default.
+      // The brief cache (CACHE_TTL_MS) prevents every request from hitting a
+      // failed DB query, and the values are IDENTICAL to the seed — so the
+      // security posture is unchanged during a brief DB outage.
+      this.logger.warn(
+        '[SessionActivity] SettingsService unavailable, using fallback timeouts: admin=15min, default=30min',
+      );
       const fallback: SessionTimeoutConfig = {
         adminTimeoutMinutes: 15,
         defaultTimeoutMinutes: 30,

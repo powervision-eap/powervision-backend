@@ -362,6 +362,7 @@ async function seed() {
     'feedbacks',
     'dashboard',
     'content_pages',
+    'settings_management',
   ] as const;
 
   const ALL_MOBILE_MODULES = [
@@ -586,7 +587,7 @@ async function seed() {
 
     if (perms.length > 0) await permissionRepo.save(perms);
   }
-  console.log('Seeded role permissions (15 roles × 28 modules)');
+  console.log('Seeded role permissions (15 roles × 30 modules)');
 
   // 3. Create super admin user via secure admin setup
   // NOTE: Initial admin account must be created via secure admin-setup script or environment variable.

@@ -145,7 +145,7 @@ describe('AzureEmailService', () => {
       const svc = module.get<AzureEmailService>(AzureEmailService);
       expect((svc as any).defaultSender).toBe('DoNotReply@powervision.com');
       expect(loggerWarnSpy).toHaveBeenCalledWith(
-        'azure.emailSender config not set — using hardcoded fallback',
+        'azure.emailSender config not set — using hardcoded fallback (dev only)',
       );
 
       loggerWarnSpy.mockRestore();

@@ -41,11 +41,20 @@ export class AzureEmailService {
     private readonly configService: ConfigService,
     private readonly emailTemplatesService: EmailTemplatesService,
   ) {
-    this.defaultSender =
-      this.configService.get<string>('azure.emailSender') || 'DoNotReply@powervision.com';
+    const configuredSender = this.configService.get<string>('azure.emailSender');
+    this.defaultSender = configuredSender || 'DoNotReply@powervision.com';
 
-    if (this.defaultSender === 'DoNotReply@powervision.com') {
-      this.logger.warn('azure.emailSender config not set — using hardcoded fallback');
+    if (!configuredSender) {
+      // No sender configured — using hardcoded fallback.
+      // In production this is a fatal misconfiguration: real emails would come from
+      // an unverified address and may be rejected by ACS.
+      const nodeEnv = this.configService.get<string>('app.nodeEnv');
+      if (nodeEnv === 'production') {
+        throw new Error(
+          'azure.emailSender config MUST be set in production — refusing hardcoded fallback',
+        );
+      }
+      this.logger.warn('azure.emailSender config not set — using hardcoded fallback (dev only)');
     }
 
     // ✅ Priority 1: Managed Identity via endpoint URL (best practice)

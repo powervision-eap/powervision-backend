@@ -6,6 +6,8 @@ export const MODULE_CONTROLLER_MAP: Record<string, string> = {
   // CMS Modules
   user_profile: 'users.controller.ts',
   user_role_security: 'roles.controller.ts',
+  settings_management:
+    'service-codes.controller.ts, problem-categories.controller.ts, category-sets.controller.ts',
   counselor_availability: 'providers.controller.ts',
   account_management: 'accounts.controller.ts',
   eap_contract: 'accounts.controller.ts',
