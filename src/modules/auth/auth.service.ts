@@ -955,7 +955,7 @@ export class AuthService {
       adminAccess: roleEntity?.adminAccess || false,
       cmsAccess: roleEntity?.cmsAccess || false,
       mobileAccess: roleEntity?.mobileAccess || false,
-      permissionsVersion: roleEntity?.permissionsVersion?.getTime() || Date.now(),
+      permissionsVersion: roleEntity?.permissionsVersion?.getTime() ?? Date.now(),
     };
 
     const accessToken = this.jwtService.sign(payload, {
@@ -1026,7 +1026,7 @@ export class AuthService {
                 // with getProfile() (line ~560) and the JWT payload. Without this the
                 // raw Date object would be JSON-serialised as an ISO string, causing a
                 // type mismatch with User.roleEntity.permissionsVersion: number.
-                permissionsVersion: roleEntity.permissionsVersion?.getTime(),
+                permissionsVersion: roleEntity.permissionsVersion?.getTime() ?? Date.now(),
               },
             }
           : {}),
