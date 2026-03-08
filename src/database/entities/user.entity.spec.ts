@@ -78,25 +78,42 @@ describe('User entity serialization', () => {
     expect(plain).toHaveProperty('firstName', 'Test');
     expect(plain).toHaveProperty('lastName', 'User');
     expect(plain).toHaveProperty('role', 'Super_Admin');
+    expect(plain).toHaveProperty('roleId', 'role-uuid-1234');
     expect(plain).toHaveProperty('isActive', true);
     expect(plain).toHaveProperty('isFirstLogin', false);
     expect(plain).toHaveProperty('avatarUrl', 'https://blob.example.com/avatar.jpg');
+    expect(plain).toHaveProperty('passwordChangedAt', null);
   });
 
-  it('should exclude all 6 sensitive fields in a single serialization call', () => {
+  it('should not expose any unintended fields (allowlist check)', () => {
     const plain = instanceToPlain(user);
 
-    const sensitiveFields = [
-      'passwordHash',
-      'refreshToken',
-      'mfaEnabled',
-      'failedLoginAttempts',
-      'lockedUntil',
-      'entraId',
-    ];
+    // All keys present on the serialized object must be in this set.
+    // Any future field added to User without @Exclude() will cause this test to fail,
+    // forcing an explicit decision about whether the field should be public.
+    const allowedKeys = new Set([
+      // BaseEntity audit fields (all public — no @Exclude())
+      'id',
+      'createdAt',
+      'createdBy',
+      'updatedAt',
+      'updatedBy',
+      'deletedAt',
+      // User profile fields
+      'email',
+      'firstName',
+      'lastName',
+      'role',
+      'roleId',
+      'roleEntity', // ManyToOne relation — not excluded, intentionally public
+      'isActive',
+      'isFirstLogin',
+      'passwordChangedAt',
+      'avatarUrl',
+    ]);
 
-    for (const field of sensitiveFields) {
-      expect(plain).not.toHaveProperty(field);
+    for (const key of Object.keys(plain)) {
+      expect(allowedKeys).toContain(key);
     }
   });
 });
