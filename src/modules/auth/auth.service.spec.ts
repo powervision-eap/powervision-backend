@@ -662,6 +662,10 @@ describe('AuthService', () => {
       expect(result).not.toHaveProperty('failedLoginAttempts');
       expect(result).not.toHaveProperty('lockedUntil');
       expect(result).not.toHaveProperty('entraId');
+
+      // permissionsVersion must be a millisecond epoch number, not a raw Date
+      expect(typeof result.roleEntity.permissionsVersion).toBe('number');
+      expect(result.roleEntity.permissionsVersion).toBe(new Date('2025-01-01').getTime());
     });
   });
 

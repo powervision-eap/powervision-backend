@@ -570,7 +570,7 @@ export class AuthService {
         adminAccess: user.roleEntity.adminAccess,
         cmsAccess: user.roleEntity.cmsAccess,
         mobileAccess: user.roleEntity.mobileAccess,
-        permissionsVersion: user.roleEntity.permissionsVersion.getTime(),
+        permissionsVersion: user.roleEntity.permissionsVersion?.getTime() ?? Date.now(),
       };
     }
 
