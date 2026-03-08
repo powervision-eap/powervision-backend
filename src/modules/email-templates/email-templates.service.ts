@@ -41,13 +41,24 @@ export class EmailTemplatesService {
     return template;
   }
 
+  private sanitizeHtml(html: string): string {
+    return html
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+      .replace(/\bon\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, '')
+      .replace(/\{\{\{(.+?)\}\}\}/g, '{{$1}}');
+  }
+
   async create(dto: CreateEmailTemplateDto, actorId: string): Promise<EmailTemplate> {
     const existing = await this.templateRepository.findOne({ where: { code: dto.code } });
     if (existing) {
       throw new ConflictException(`Template code "${dto.code}" already exists`);
     }
 
-    const template = this.templateRepository.create({ ...dto, createdBy: actorId });
+    const sanitizedDto = {
+      ...dto,
+      ...(dto.bodyHtml && { bodyHtml: this.sanitizeHtml(dto.bodyHtml) }),
+    };
+    const template = this.templateRepository.create({ ...sanitizedDto, createdBy: actorId });
     const saved = await this.templateRepository.save(template);
 
     await this.auditService.log({
@@ -63,7 +74,11 @@ export class EmailTemplatesService {
 
   async update(id: string, dto: UpdateEmailTemplateDto, actorId: string): Promise<EmailTemplate> {
     const template = await this.findById(id);
-    Object.assign(template, dto, { updatedBy: actorId });
+    const sanitizedDto = {
+      ...dto,
+      ...(dto.bodyHtml && { bodyHtml: this.sanitizeHtml(dto.bodyHtml) }),
+    };
+    Object.assign(template, sanitizedDto, { updatedBy: actorId });
     const updated = await this.templateRepository.save(template);
 
     await this.auditService.log({
@@ -91,14 +106,9 @@ export class EmailTemplatesService {
   }
 
   renderTemplate(bodyHtml: string, variables: Record<string, string>): string {
-    // Strip dangerous HTML patterns before compilation:
-    // 1. Remove <script> tags and their contents
-    // 2. Remove on* event handlers (onclick, onerror, etc.)
-    // 3. Remove {{{triple-stash}}} raw blocks that bypass Handlebars escaping
-    const sanitized = bodyHtml
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/\bon\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, '')
-      .replace(/\{\{\{(.+?)\}\}\}/g, '{{$1}}');
+    // Use shared sanitizeHtml() — strips <script> tags, on* event handlers,
+    // and {{{triple-stash}}} raw blocks that bypass Handlebars escaping.
+    const sanitized = this.sanitizeHtml(bodyHtml);
 
     // Compile with default Handlebars escaping (noEscape: false enables HTML escaping)
     // All template variables are automatically HTML-escaped to prevent XSS

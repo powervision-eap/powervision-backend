@@ -4,6 +4,7 @@ import { NotFoundException, ConflictException } from '@nestjs/common';
 import { EmailTemplatesService } from './email-templates.service';
 import { EmailTemplate } from '@/database/entities';
 import { AuditService } from '@/modules/audit/audit.service';
+import { CreateEmailTemplateDto, UpdateEmailTemplateDto } from './dto';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 
 describe('EmailTemplatesService', () => {
@@ -296,6 +297,82 @@ describe('EmailTemplatesService', () => {
       templateRepository.findOne.mockResolvedValue(null);
 
       await expect(service.remove('deleted-uuid', 'actor-uuid')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('HTML sanitization', () => {
+    it('should strip <script> tags from bodyHtml on create', async () => {
+      const dto = {
+        code: 'xss_test',
+        name: 'XSS Test',
+        subject: 'Test',
+        bodyHtml: '<p>Hello</p><script>alert("xss")</script><p>World</p>',
+      };
+      templateRepository.findOne.mockResolvedValue(null);
+      templateRepository.create.mockImplementation((data) => data as EmailTemplate);
+      templateRepository.save.mockImplementation(
+        async (data) => ({ ...data, id: 'new-id' }) as EmailTemplate,
+      );
+
+      await service.create(dto as CreateEmailTemplateDto, 'actor-1');
+
+      expect(templateRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bodyHtml: '<p>Hello</p><p>World</p>',
+        }),
+      );
+    });
+
+    it('should strip on* event handlers from bodyHtml on update', async () => {
+      const existing = { id: 'tmpl-1', code: 'test' } as EmailTemplate;
+      templateRepository.findOne.mockResolvedValue(existing);
+      templateRepository.save.mockImplementation(async (data) => data as EmailTemplate);
+
+      await service.update(
+        'tmpl-1',
+        { bodyHtml: '<img onerror="alert(1)" src="x">' } as UpdateEmailTemplateDto,
+        'actor-1',
+      );
+
+      expect(templateRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bodyHtml: '<img  src="x">',
+        }),
+      );
+    });
+
+    it('should strip triple-stash from bodyHtml on create', async () => {
+      const dto = {
+        code: 'triple_stash_test',
+        name: 'Triple Stash Test',
+        subject: 'Test',
+        bodyHtml: '<p>{{{dangerousVar}}}</p>',
+      };
+      templateRepository.findOne.mockResolvedValue(null);
+      templateRepository.create.mockImplementation((data) => data as EmailTemplate);
+      templateRepository.save.mockImplementation(
+        async (data) => ({ ...data, id: 'new-id' }) as EmailTemplate,
+      );
+
+      await service.create(dto as CreateEmailTemplateDto, 'actor-1');
+
+      expect(templateRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bodyHtml: '<p>{{dangerousVar}}</p>',
+        }),
+      );
+    });
+
+    it('should not modify bodyHtml if not provided on update', async () => {
+      const existing = { id: 'tmpl-1', code: 'test', name: 'Old Name' } as EmailTemplate;
+      templateRepository.findOne.mockResolvedValue(existing);
+      templateRepository.save.mockImplementation(async (data) => data as EmailTemplate);
+
+      await service.update('tmpl-1', { name: 'New Name' } as UpdateEmailTemplateDto, 'actor-1');
+
+      // bodyHtml not in the saved call's sanitized payload
+      const savedArg = templateRepository.save.mock.calls[0][0] as Partial<EmailTemplate>;
+      expect(savedArg.bodyHtml).toBeUndefined();
     });
   });
 
