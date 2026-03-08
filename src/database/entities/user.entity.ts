@@ -1,4 +1,5 @@
 import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { Exclude } from 'class-transformer';
 import { BaseEntity } from './base.entity';
 import { Role } from './role.entity';
 
@@ -15,6 +16,7 @@ export class User extends BaseEntity {
   @Column({ type: 'varchar', length: 255, unique: true })
   email: string;
 
+  @Exclude()
   @Column({ name: 'password_hash', type: 'varchar', length: 255, select: false })
   passwordHash: string;
 
@@ -40,21 +42,35 @@ export class User extends BaseEntity {
   @Column({ name: 'is_first_login', type: 'boolean', default: true })
   isFirstLogin: boolean;
 
+  /**
+   * Defense-in-depth: @Exclude() prevents ClassSerializerInterceptor from serializing
+   * this field in generic responses (e.g., admin user lists, audit logs).
+   *
+   * Exception: getProfile() in AuthService explicitly includes mfaEnabled in its
+   * ProfileResponseDto — users must be able to see their own MFA status (HIPAA-aligned).
+   * The DTO acts as an explicit opt-in allowlist; @Exclude() here is the safe default
+   * for all other serialization paths.
+   */
+  @Exclude()
   @Column({ name: 'mfa_enabled', type: 'boolean', default: false })
   mfaEnabled: boolean;
 
   @Column({ name: 'password_changed_at', type: 'timestamptz', nullable: true })
   passwordChangedAt: Date | null;
 
+  @Exclude()
   @Column({ name: 'failed_login_attempts', type: 'int', default: 0 })
   failedLoginAttempts: number;
 
+  @Exclude()
   @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
   lockedUntil: Date | null;
 
+  @Exclude()
   @Column({ name: 'entra_id', type: 'varchar', length: 255, nullable: true })
   entraId: string | null;
 
+  @Exclude()
   @Column({ name: 'refresh_token', type: 'varchar', length: 500, nullable: true, select: false })
   refreshToken: string | null;
 

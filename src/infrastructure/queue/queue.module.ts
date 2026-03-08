@@ -87,6 +87,23 @@ export class QueueModule implements OnModuleInit, OnModuleDestroy {
       this.logger.warn('Redis disabled — skipping repeatable job registration');
       return;
     }
+    // Try/catch #1 — Resume paused queue. Failure is logged but does NOT prevent job registration.
+    // Queue.pause() is Redis-global; the replacement pod must unpause so Workers
+    // (BLMOVE/BRPOPLPUSH) can see jobs that landed in `paused` instead of `wait`.
+    try {
+      if (await this.scheduledQueue.isPaused()) {
+        await this.scheduledQueue.resume();
+        this.logger.log('Scheduled queue resumed after previous pod shutdown');
+      }
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      this.logger.error(`Failed to resume scheduled queue: ${err.message}`, err.stack);
+      // NOTE: Queue may remain paused. Workers will not process jobs until manually resumed.
+      // This should trigger an alert via Application Insights error tracking.
+    }
+
+    // Try/catch #2 — Register repeatable jobs. Independent from resume() so jobs are
+    // always registered even if resume() failed (avoids losing job schedules on pod restart).
     try {
       await this.registerRepeatableJobs();
     } catch (error) {
@@ -95,9 +112,18 @@ export class QueueModule implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  onModuleDestroy() {
-    if (REDIS_ENABLED) {
-      this.logger.log('Queue module shutting down, waiting for active jobs to complete...');
+  async onModuleDestroy() {
+    if (!REDIS_ENABLED) return;
+
+    this.logger.log('Queue module shutting down — pausing scheduled queue...');
+    try {
+      // Pause the queue so no new jobs are dispatched to this pod during shutdown.
+      // Active jobs continue to completion; WorkerHost.close() handles Worker teardown.
+      await this.scheduledQueue.pause();
+      this.logger.log('Scheduled queue paused successfully');
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      this.logger.error(`Failed to pause queue during shutdown: ${err.message}`, err.stack);
     }
   }
 

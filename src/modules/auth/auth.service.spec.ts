@@ -567,6 +567,42 @@ describe('AuthService', () => {
       });
     });
 
+    it('should not include failedLoginAttempts, lockedUntil, or entraId in profile response', async () => {
+      const sensitiveUser = {
+        ...testUser,
+        failedLoginAttempts: 3,
+        lockedUntil: new Date('2026-03-08T10:00:00Z'),
+        entraId: 'entra-object-id-secret',
+        roleEntity: {
+          name: 'Regular_User',
+          displayName: 'Regular User',
+          adminAccess: false,
+          cmsAccess: false,
+          mobileAccess: true,
+          permissionsVersion: new Date('2025-01-01'),
+        },
+      };
+      const mockUserRepo = {
+        findOne: jest.fn().mockResolvedValue(sensitiveUser),
+      };
+      dataSource.getRepository.mockReturnValue(mockUserRepo);
+
+      const result = (await service.getProfile('user-1')) as any;
+
+      // Security fields stripped at service layer
+      expect(result).not.toHaveProperty('failedLoginAttempts');
+      expect(result).not.toHaveProperty('lockedUntil');
+      expect(result).not.toHaveProperty('entraId');
+      expect(result).not.toHaveProperty('passwordHash');
+      expect(result).not.toHaveProperty('refreshToken');
+
+      // Safe fields preserved
+      expect(result).toHaveProperty('id', 'user-1');
+      expect(result).toHaveProperty('email', 'test@test.com');
+      expect(result).toHaveProperty('firstName', 'Test');
+      expect(result).toHaveProperty('mfaEnabled', false); // User can see own MFA status
+    });
+
     it('should throw NotFoundException when user is not found', async () => {
       const mockUserRepo = {
         findOne: jest.fn().mockResolvedValue(null),
@@ -574,6 +610,58 @@ describe('AuthService', () => {
       dataSource.getRepository.mockReturnValue(mockUserRepo);
 
       await expect(service.getProfile('nonexistent-user')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should return exactly the ProfileResponseDto fields (no extra fields leak)', async () => {
+      const fullUser = {
+        id: 'user-1',
+        email: 'test@test.com',
+        firstName: 'Test',
+        lastName: 'User',
+        role: 'Regular_User',
+        roleId: 'role-uuid',
+        isActive: true,
+        isFirstLogin: false,
+        mfaEnabled: true,
+        passwordChangedAt: new Date('2026-01-01'),
+        avatarUrl: null,
+        createdAt: new Date('2025-01-01'),
+        updatedAt: new Date('2026-01-01'),
+        // sensitive fields — must not appear in result
+        passwordHash: 'hashed-pw',
+        refreshToken: 'token-xyz',
+        failedLoginAttempts: 5,
+        lockedUntil: new Date('2026-03-08'),
+        entraId: 'azure-entra-id',
+        deletedAt: null,
+        deletedBy: null,
+        roleEntity: {
+          name: 'Regular_User',
+          displayName: 'Regular User',
+          adminAccess: false,
+          cmsAccess: true,
+          mobileAccess: true,
+          permissionsVersion: new Date('2025-01-01'),
+        },
+      };
+      const mockUserRepo = { findOne: jest.fn().mockResolvedValue(fullUser) };
+      dataSource.getRepository.mockReturnValue(mockUserRepo);
+
+      const result = (await service.getProfile('user-1')) as any;
+
+      // Allowed fields present
+      expect(result).toHaveProperty('id', 'user-1');
+      expect(result).toHaveProperty('email', 'test@test.com');
+      expect(result).toHaveProperty('mfaEnabled', true); // intentionally exposed
+      expect(result).toHaveProperty('isActive', true);
+      expect(result).toHaveProperty('roleEntity');
+
+      // Sensitive fields must be absent
+      expect(result).not.toHaveProperty('passwordHash');
+      expect(result).not.toHaveProperty('refreshToken');
+      expect(result).not.toHaveProperty('failedLoginAttempts');
+      expect(result).not.toHaveProperty('lockedUntil');
+      expect(result).not.toHaveProperty('entraId');
     });
   });
 

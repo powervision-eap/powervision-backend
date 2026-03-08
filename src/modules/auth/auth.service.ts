@@ -21,7 +21,7 @@ import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
-import { RegisterDto, UpdateSelfDto } from './dto';
+import { RegisterDto, UpdateSelfDto, ProfileResponseDto } from './dto';
 import {
   User,
   PasswordResetToken,
@@ -561,10 +561,8 @@ export class AuthService {
       throw new NotFoundException(`User ${userId} not found`);
     }
 
-    const { passwordHash: _pw, refreshToken: _rt, ...profile } = user;
-
     // Build role data from joined entity
-    let roleData = null;
+    let roleData: ProfileResponseDto['roleEntity'] = null;
     if (user.roleEntity) {
       roleData = {
         name: user.roleEntity.name,
@@ -576,10 +574,24 @@ export class AuthService {
       };
     }
 
-    return {
-      ...profile,
-      roleEntity: roleData,
-    };
+    // Explicit allowlist — only permitted fields returned. Any new User column must be
+    // consciously added to ProfileResponseDto to appear here (safe-by-default).
+    const dto = new ProfileResponseDto();
+    dto.id = user.id;
+    dto.email = user.email;
+    dto.firstName = user.firstName;
+    dto.lastName = user.lastName;
+    dto.role = user.role;
+    dto.roleId = user.roleId;
+    dto.isActive = user.isActive;
+    dto.isFirstLogin = user.isFirstLogin;
+    dto.mfaEnabled = user.mfaEnabled; // intentionally included — user sees own MFA status
+    dto.passwordChangedAt = user.passwordChangedAt;
+    dto.avatarUrl = user.avatarUrl;
+    dto.createdAt = user.createdAt;
+    dto.updatedAt = user.updatedAt;
+    dto.roleEntity = roleData;
+    return dto;
   }
 
   async getLoginHistory(

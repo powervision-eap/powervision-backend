@@ -9,3 +9,4 @@ export * from './set-initial-password.dto';
 export * from './resend-otp.dto';
 export * from './update-self.dto';
 export * from './upload-profile-photo.dto';
+export * from './profile-response.dto';

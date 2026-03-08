@@ -791,4 +791,321 @@ describe('ReportProcessor', () => {
       );
     });
   });
+
+  describe('process - utilization-detailed report', () => {
+    it('should generate utilization-detailed report with same shape as utilization', async () => {
+      const sessions = [
+        {
+          id: 'session-d1',
+          caseId: 'case-d1',
+          status: 'completed',
+          scheduledAt: new Date('2026-02-10'),
+          completedAt: new Date('2026-02-10'),
+          duration: 90,
+          provider: { firstName: 'Dr.', lastName: 'Lee' },
+        },
+      ] as Session[];
+
+      const jobData: ReportJobData = {
+        type: 'utilization-detailed',
+        format: 'csv',
+        filters: {},
+      };
+
+      const mockJob = {
+        id: 'job-ud-1',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      sessionRepo.find.mockResolvedValue(sessions);
+      csvGenerator.generate.mockReturnValue(Buffer.from('csv data'));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/utilization-detailed.csv');
+
+      const result = await processor.process(mockJob);
+
+      expect(sessionRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: 'completed' }),
+        }),
+      );
+      expect(csvGenerator.generate).toHaveBeenCalledWith([
+        {
+          sessionId: 'session-d1',
+          caseId: 'case-d1',
+          provider: 'Dr. Lee',
+          status: 'completed',
+          scheduledAt: expect.any(Date),
+          completedAt: expect.any(Date),
+          duration: 90,
+        },
+      ]);
+      expect(result.fileUrl).toBe('https://blob.storage/utilization-detailed.csv');
+    });
+
+    it('should apply date filters for utilization-detailed report', async () => {
+      const jobData: ReportJobData = {
+        type: 'utilization-detailed',
+        format: 'xlsx',
+        filters: { startDate: '2026-02-01', endDate: '2026-02-28' },
+      };
+
+      const mockJob = {
+        id: 'job-ud-2',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      sessionRepo.find.mockResolvedValue([]);
+      excelGenerator.generate.mockResolvedValue(Buffer.from('excel'));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/ud.xlsx');
+
+      await processor.process(mockJob);
+
+      expect(sessionRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ completedAt: expect.any(Object) }),
+        }),
+      );
+    });
+  });
+
+  describe('process - account report type', () => {
+    it('should generate account report with accountId filter', async () => {
+      const cases = [
+        {
+          caseNumber: 'CASE-A01',
+          status: 'open',
+          priority: 'high',
+          createdAt: new Date('2026-02-01'),
+          employee: { firstName: 'Bob', lastName: 'Chen' },
+        },
+      ] as unknown as Case[];
+
+      const jobData: ReportJobData = {
+        type: 'account',
+        format: 'csv',
+        filters: { accountId: 'acct-uuid-123' },
+      };
+
+      const mockJob = {
+        id: 'job-acct-1',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      caseRepo.find.mockResolvedValue(cases);
+      csvGenerator.generate.mockReturnValue(Buffer.from('csv'));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/account.csv');
+
+      const result = await processor.process(mockJob);
+
+      expect(caseRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ accountId: 'acct-uuid-123' }),
+        }),
+      );
+      expect(csvGenerator.generate).toHaveBeenCalledWith([
+        {
+          caseNumber: 'CASE-A01',
+          status: 'open',
+          priority: 'high',
+          employee: 'Bob Chen',
+          createdAt: expect.any(Date),
+        },
+      ]);
+      expect(result.fileUrl).toBe('https://blob.storage/account.csv');
+    });
+
+    it('should generate account report without accountId filter (all cases)', async () => {
+      const cases = [
+        {
+          caseNumber: 'CASE-A02',
+          status: 'closed',
+          priority: 'low',
+          createdAt: new Date('2026-02-15'),
+          employee: null,
+        },
+      ] as unknown as Case[];
+
+      const jobData: ReportJobData = {
+        type: 'account',
+        format: 'csv',
+        filters: {},
+      };
+
+      const mockJob = {
+        id: 'job-acct-2',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      caseRepo.find.mockResolvedValue(cases);
+      csvGenerator.generate.mockReturnValue(Buffer.from('csv'));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/account2.csv');
+
+      const result = await processor.process(mockJob);
+
+      expect(caseRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.not.objectContaining({ accountId: expect.anything() }),
+        }),
+      );
+      // Null employee handled gracefully
+      expect(csvGenerator.generate).toHaveBeenCalledWith([
+        expect.objectContaining({ employee: '' }),
+      ]);
+      expect(result.fileUrl).toBe('https://blob.storage/account2.csv');
+    });
+  });
+
+  describe('process - date filters for utilization report', () => {
+    it('should apply completedAt date filter for utilization report', async () => {
+      const jobData: ReportJobData = {
+        type: 'utilization',
+        format: 'csv',
+        filters: { startDate: '2026-01-01', endDate: '2026-01-31' },
+      };
+
+      const mockJob = {
+        id: 'job-util-date',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      sessionRepo.find.mockResolvedValue([]);
+      csvGenerator.generate.mockReturnValue(Buffer.from('csv'));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/u.csv');
+
+      await processor.process(mockJob);
+
+      expect(sessionRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ completedAt: expect.any(Object) }),
+        }),
+      );
+    });
+  });
+
+  describe('process - date filters for engagement report', () => {
+    it('should apply createdAt date filter for engagement report', async () => {
+      const jobData: ReportJobData = {
+        type: 'engagement',
+        format: 'csv',
+        filters: { startDate: '2026-02-01', endDate: '2026-02-28' },
+      };
+
+      const mockJob = {
+        id: 'job-eng-date',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      hotlineLogRepo.find.mockResolvedValue([]);
+      csvGenerator.generate.mockReturnValue(Buffer.from('csv'));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/e.csv');
+
+      await processor.process(mockJob);
+
+      expect(hotlineLogRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ createdAt: expect.any(Object) }),
+        }),
+      );
+    });
+  });
+
+  describe('process - empty data for employees report', () => {
+    it('should handle empty employees result gracefully', async () => {
+      const jobData: ReportJobData = {
+        type: 'employees',
+        format: 'csv',
+        filters: {},
+      };
+
+      const mockJob = {
+        id: 'job-emp-empty',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      employeeRepo.find.mockResolvedValue([]);
+      csvGenerator.generate.mockReturnValue(Buffer.from(''));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/empty-employees.csv');
+
+      const result = await processor.process(mockJob);
+
+      expect(csvGenerator.generate).toHaveBeenCalledWith([]);
+      expect(result.fileUrl).toBe('https://blob.storage/empty-employees.csv');
+    });
+  });
+
+  describe('process - empty data for accounts report', () => {
+    it('should handle empty accounts result gracefully', async () => {
+      const jobData: ReportJobData = {
+        type: 'accounts',
+        format: 'csv',
+        filters: {},
+      };
+
+      const mockJob = {
+        id: 'job-accts-empty',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      accountRepo.find.mockResolvedValue([]);
+      csvGenerator.generate.mockReturnValue(Buffer.from(''));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/empty-accounts.csv');
+
+      const result = await processor.process(mockJob);
+
+      expect(csvGenerator.generate).toHaveBeenCalledWith([]);
+      expect(result.fileUrl).toBe('https://blob.storage/empty-accounts.csv');
+    });
+  });
+
+  describe('getReportTitle - unmapped type', () => {
+    it('should return "Report" as fallback title for an unmapped report type', async () => {
+      const jobData: ReportJobData = {
+        type: 'some-future-type',
+        format: 'pdf',
+        filters: {},
+      };
+
+      const mockJob = {
+        id: 'job-title-fallback',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      // unknown type returns [], then PDF generator called with fallback title
+      pdfGenerator.generate.mockResolvedValue(Buffer.from(''));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/report.pdf');
+
+      await processor.process(mockJob);
+
+      // PDF generator is called with 'Report' as the fallback title
+      expect(pdfGenerator.generate).toHaveBeenCalledWith('Report', []);
+    });
+  });
+
+  describe('onFailed - null error message', () => {
+    it('should handle error with empty message in onFailed', async () => {
+      const jobData: ReportJobData = {
+        type: 'utilization',
+        format: 'csv',
+        filters: {},
+      };
+
+      const mockJob = {
+        id: 'job-null-err',
+        data: jobData,
+        attemptsMade: 2,
+        opts: { attempts: 2 },
+      } as unknown as Job<ReportJobData>;
+
+      const error = new Error('');
+
+      await processor.onFailed(mockJob, error);
+
+      expect(deadLetterService.sendToDeadLetter).toHaveBeenCalledWith(
+        'report',
+        'job-null-err',
+        jobData,
+        '',
+      );
+    });
+  });
 });
