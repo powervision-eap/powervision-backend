@@ -157,9 +157,14 @@ export class AccountsService {
     return saved;
   }
 
-  async updateContract(id: string, dto: UpdateContractDto, actorId: string): Promise<Contract> {
+  async updateContract(
+    accountId: string,
+    id: string,
+    dto: UpdateContractDto,
+    actorId: string,
+  ): Promise<Contract> {
     const contract = await this.contractRepository.findOne({
-      where: { id, deletedAt: IsNull() },
+      where: { id, accountId, deletedAt: IsNull() },
     });
 
     if (!contract) {
@@ -228,6 +233,12 @@ export class AccountsService {
 
   async getScopes(accountId: string, contractId: string): Promise<ProgramScope[]> {
     await this.findById(accountId);
+    const contract = await this.contractRepository.findOne({
+      where: { id: contractId, accountId, deletedAt: IsNull() },
+    });
+    if (!contract) {
+      throw new NotFoundException(`Contract ${contractId} not found`);
+    }
     return this.programScopeRepository.find({
       where: { contractId, deletedAt: IsNull() },
       relations: ['serviceCode'],
@@ -242,6 +253,12 @@ export class AccountsService {
     actorId: string,
   ): Promise<ProgramScope> {
     await this.findById(accountId);
+    const contract = await this.contractRepository.findOne({
+      where: { id: contractId, accountId, deletedAt: IsNull() },
+    });
+    if (!contract) {
+      throw new NotFoundException(`Contract ${contractId} not found`);
+    }
 
     const scope = this.programScopeRepository.create({
       ...dto,
@@ -405,6 +422,12 @@ export class AccountsService {
     actorId: string,
   ): Promise<ProgramScope> {
     await this.findById(accountId);
+    const contract = await this.contractRepository.findOne({
+      where: { id: contractId, accountId, deletedAt: IsNull() },
+    });
+    if (!contract) {
+      throw new NotFoundException(`Contract ${contractId} not found`);
+    }
     const scope = await this.programScopeRepository.findOne({
       where: { id: scopeId, contractId, deletedAt: IsNull() },
     });
@@ -434,6 +457,12 @@ export class AccountsService {
     actorId: string,
   ): Promise<void> {
     await this.findById(accountId);
+    const contract = await this.contractRepository.findOne({
+      where: { id: contractId, accountId, deletedAt: IsNull() },
+    });
+    if (!contract) {
+      throw new NotFoundException(`Contract ${contractId} not found`);
+    }
     const scope = await this.programScopeRepository.findOne({
       where: { id: scopeId, contractId, deletedAt: IsNull() },
     });

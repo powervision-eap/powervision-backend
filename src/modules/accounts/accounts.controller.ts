@@ -124,12 +124,12 @@ export class AccountsController {
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Update contract' })
   updateContract(
-    @Param('id', ParseUuidPipe) _accountId: string,
+    @Param('id', ParseUuidPipe) accountId: string,
     @Param('contractId', ParseUuidPipe) contractId: string,
     @Body() dto: UpdateContractDto,
     @CurrentUser('sub') actorId: string,
   ) {
-    return this.accountsService.updateContract(contractId, dto, actorId);
+    return this.accountsService.updateContract(accountId, contractId, dto, actorId);
   }
 
   @Get(':id/headcount-history')

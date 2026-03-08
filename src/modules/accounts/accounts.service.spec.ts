@@ -367,7 +367,9 @@ describe('AccountsService', () => {
   describe('getScopes', () => {
     it('should return program scopes for contract with serviceCode relation', async () => {
       const account = createAccount({ id: 'acc-id' });
+      const contract = { id: 'con-id', accountId: 'acc-id' };
       accountRepo.findOne.mockResolvedValue(account);
+      contractRepo.findOne.mockResolvedValue(contract);
       const scopes = [
         { id: 's1', contractId: 'con-id', serviceCodeId: 'sc1', deletedAt: null },
         { id: 's2', contractId: 'con-id', serviceCodeId: 'sc2', deletedAt: null },
@@ -390,12 +392,24 @@ describe('AccountsService', () => {
 
       await expect(service.getScopes('missing', 'con-id')).rejects.toThrow(NotFoundException);
     });
+
+    it('should throw NotFoundException if contract does not belong to account', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      contractRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.getScopes('acc-id', 'wrong-contract')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
   });
 
   describe('createScope', () => {
     it('should create program scope and log audit', async () => {
       const account = createAccount({ id: 'acc-id' });
+      const contract = { id: 'con-id', accountId: 'acc-id' };
       accountRepo.findOne.mockResolvedValue(account);
+      contractRepo.findOne.mockResolvedValue(contract);
       const dto = { serviceCodeId: 'sc-id', sessionLimit: 10 };
       programScopeRepo.save.mockResolvedValue({ id: 'scope-id', contractId: 'con-id', ...dto });
 
@@ -425,6 +439,16 @@ describe('AccountsService', () => {
 
       await expect(
         service.createScope('missing', 'con-id', { serviceCodeId: 'sc-id' } as any, 'actor'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw NotFoundException if contract does not belong to account', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      contractRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.createScope('acc-id', 'wrong-contract', { serviceCodeId: 'sc-id' } as any, 'actor'),
       ).rejects.toThrow(NotFoundException);
     });
   });
@@ -479,10 +503,12 @@ describe('AccountsService', () => {
         contractNumber: 'CON-001',
         startDate: '2025-01-01',
       };
+      accountRepo.findOne.mockResolvedValue({ id: 'acc-id' });
       contractRepo.findOne.mockResolvedValue(existing);
       contractRepo.save.mockResolvedValue({ ...existing, endDate: '2025-12-31' });
 
       const result = await service.updateContract(
+        'acc-id',
         'contract-id',
         { endDate: '2025-12-31' } as any,
         'actor-uuid',
@@ -501,10 +527,11 @@ describe('AccountsService', () => {
     });
 
     it('should throw NotFoundException if contract does not exist', async () => {
+      accountRepo.findOne.mockResolvedValue({ id: 'acc-id' });
       contractRepo.findOne.mockResolvedValue(null);
 
       await expect(
-        service.updateContract('missing', { endDate: '2025-12-31' } as any, 'actor'),
+        service.updateContract('acc-id', 'missing', { endDate: '2025-12-31' } as any, 'actor'),
       ).rejects.toThrow(NotFoundException);
     });
   });
@@ -721,6 +748,8 @@ describe('AccountsService', () => {
     it('should update scope and log audit', async () => {
       const account = createAccount({ id: 'acc-id' });
       accountRepo.findOne.mockResolvedValue(account);
+      const contract = { id: 'con-id', accountId: 'acc-id', deletedAt: null };
+      contractRepo.findOne.mockResolvedValue(contract);
       const scope = {
         id: 'scope-id',
         contractId: 'con-id',
@@ -751,9 +780,21 @@ describe('AccountsService', () => {
       );
     });
 
+    it('should throw NotFoundException if contract does not belong to account', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      contractRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateScope('acc-id', 'other-contract', 'scope-id', {} as any, 'actor-uuid'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
     it('should throw NotFoundException if scope not found', async () => {
       const account = createAccount({ id: 'acc-id' });
       accountRepo.findOne.mockResolvedValue(account);
+      const contract = { id: 'con-id', accountId: 'acc-id', deletedAt: null };
+      contractRepo.findOne.mockResolvedValue(contract);
       programScopeRepo.findOne.mockResolvedValue(null);
 
       await expect(
@@ -766,6 +807,8 @@ describe('AccountsService', () => {
     it('should soft delete scope and log audit', async () => {
       const account = createAccount({ id: 'acc-id' });
       accountRepo.findOne.mockResolvedValue(account);
+      const contract = { id: 'con-id', accountId: 'acc-id', deletedAt: null };
+      contractRepo.findOne.mockResolvedValue(contract);
       const scope = {
         id: 'scope-id',
         contractId: 'con-id',
@@ -787,9 +830,21 @@ describe('AccountsService', () => {
       );
     });
 
+    it('should throw NotFoundException if contract does not belong to account', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      contractRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.deleteScope('acc-id', 'other-contract', 'scope-id', 'actor-uuid'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
     it('should throw NotFoundException if scope not found', async () => {
       const account = createAccount({ id: 'acc-id' });
       accountRepo.findOne.mockResolvedValue(account);
+      const contract = { id: 'con-id', accountId: 'acc-id', deletedAt: null };
+      contractRepo.findOne.mockResolvedValue(contract);
       programScopeRepo.findOne.mockResolvedValue(null);
 
       await expect(

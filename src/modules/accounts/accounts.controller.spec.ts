@@ -253,7 +253,7 @@ describe('AccountsController', () => {
   });
 
   describe('PATCH /:id/contracts/:contractId', () => {
-    it('should call service.updateContract with contractId, dto, and actorId', async () => {
+    it('should call service.updateContract with accountId, contractId, dto, and actorId', async () => {
       const id = 'account-uuid';
       const contractId = 'contract-uuid';
       const dto = { endDate: '2026-12-31' };
@@ -263,7 +263,7 @@ describe('AccountsController', () => {
       service.updateContract.mockResolvedValue(result as any);
 
       expect(await controller.updateContract(id, contractId, dto as any, actorId)).toEqual(result);
-      expect(service.updateContract).toHaveBeenCalledWith(contractId, dto, actorId);
+      expect(service.updateContract).toHaveBeenCalledWith(id, contractId, dto, actorId);
     });
   });
 

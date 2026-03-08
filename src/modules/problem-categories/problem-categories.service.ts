@@ -71,6 +71,16 @@ export class ProblemCategoriesService {
     actorId: string,
   ): Promise<ProblemCategory> {
     const category = await this.findById(id);
+
+    if (dto.code && dto.code !== category.code) {
+      const conflict = await this.problemCategoryRepository.findOne({
+        where: { code: dto.code },
+      });
+      if (conflict) {
+        throw new ConflictException(`Problem category code "${dto.code}" already exists`);
+      }
+    }
+
     const oldValue = { ...category };
 
     Object.assign(category, dto, { updatedBy: actorId });
@@ -147,6 +157,16 @@ export class ProblemCategoriesService {
     actorId: string,
   ): Promise<ProblemSubcategory> {
     const subcategory = await this.findSubcategory(subId);
+
+    if (dto.code && dto.code !== subcategory.code) {
+      const conflict = await this.problemSubcategoryRepository.findOne({
+        where: { code: dto.code },
+      });
+      if (conflict) {
+        throw new ConflictException(`Problem subcategory code "${dto.code}" already exists`);
+      }
+    }
+
     const oldValue = { ...subcategory };
 
     Object.assign(subcategory, dto, { updatedBy: actorId });

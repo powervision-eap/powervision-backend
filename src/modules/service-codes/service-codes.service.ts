@@ -62,6 +62,14 @@ export class ServiceCodesService {
 
   async update(id: string, dto: UpdateServiceCodeDto, actorId: string): Promise<ServiceCode> {
     const serviceCode = await this.findById(id);
+
+    if (dto.code && dto.code !== serviceCode.code) {
+      const conflict = await this.serviceCodeRepository.findOne({ where: { code: dto.code } });
+      if (conflict) {
+        throw new ConflictException(`Service code "${dto.code}" already exists`);
+      }
+    }
+
     const oldValue = { ...serviceCode };
 
     Object.assign(serviceCode, dto, { updatedBy: actorId });

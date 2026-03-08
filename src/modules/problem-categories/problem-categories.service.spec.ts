@@ -190,6 +190,23 @@ describe('ProblemCategoriesService', () => {
       expect(categoryRepository.save).not.toHaveBeenCalled();
       expect(auditService.log).not.toHaveBeenCalled();
     });
+
+    it('should throw ConflictException if updated code conflicts with an existing record', async () => {
+      const id = 'cat-uuid';
+      const existingCategory = { id, code: 'PERSONAL', name: 'Personal Issues' };
+      const conflictCategory = { id: 'other-uuid', code: 'WORK' };
+      const actorId = 'actor-uuid';
+
+      // findOne is called twice: once for findById (with relations), once for conflict check
+      categoryRepository.findOne
+        .mockResolvedValueOnce(existingCategory as any)
+        .mockResolvedValueOnce(conflictCategory as any);
+
+      await expect(service.update(id, { code: 'WORK' }, actorId)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(categoryRepository.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('softDelete', () => {

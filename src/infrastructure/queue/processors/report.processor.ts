@@ -126,6 +126,25 @@ export class ReportProcessor extends WorkerHost {
         }));
       }
 
+      case 'account': {
+        const cases = await this.caseRepo.find({
+          where: {
+            deletedAt: IsNull(),
+            ...(filters.accountId && { accountId: filters.accountId }),
+            ...(dateFilter && { createdAt: dateFilter }),
+          },
+          relations: ['employee'],
+          order: { createdAt: 'DESC' },
+        });
+        return cases.map((c) => ({
+          caseNumber: c.caseNumber,
+          status: c.status,
+          priority: c.priority,
+          employee: c.employee ? `${c.employee.firstName} ${c.employee.lastName}` : '',
+          createdAt: c.createdAt,
+        }));
+      }
+
       case 'cases': {
         const cases = await this.caseRepo.find({
           where: {
@@ -182,6 +201,26 @@ export class ReportProcessor extends WorkerHost {
         }));
       }
 
+      case 'utilization-detailed': {
+        const sessions = await this.sessionRepo.find({
+          where: {
+            status: 'completed',
+            deletedAt: IsNull(),
+            ...(dateFilter && { completedAt: dateFilter }),
+          },
+          relations: ['case', 'provider'],
+        });
+        return sessions.map((s) => ({
+          sessionId: s.id,
+          caseId: s.caseId,
+          provider: s.provider ? `${s.provider.firstName} ${s.provider.lastName}` : '',
+          status: s.status,
+          scheduledAt: s.scheduledAt,
+          completedAt: s.completedAt,
+          duration: s.duration,
+        }));
+      }
+
       default:
         this.logger.warn(`Unknown report type: ${type}`);
         return [];
@@ -210,7 +249,9 @@ export class ReportProcessor extends WorkerHost {
   private getReportTitle(type: string): string {
     const titles: Record<string, string> = {
       utilization: 'Utilization Report',
+      'utilization-detailed': 'Detailed Utilization Report',
       accounts: 'Accounts Report',
+      account: 'Account Report',
       cases: 'Cases Report',
       employees: 'Employees Report',
       engagement: 'Engagement Report',

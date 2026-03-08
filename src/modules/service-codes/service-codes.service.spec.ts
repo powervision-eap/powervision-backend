@@ -206,6 +206,23 @@ describe('ServiceCodesService', () => {
       expect(repository.save).not.toHaveBeenCalled();
       expect(auditService.log).not.toHaveBeenCalled();
     });
+
+    it('should throw ConflictException if updated code conflicts with an existing record', async () => {
+      const id = 'sc-uuid';
+      const existingCode = { id, code: 'EAP001', name: 'Counseling' };
+      const conflictCode = { id: 'other-uuid', code: 'EAP002' };
+      const actorId = 'actor-uuid';
+
+      // findOne is called twice: once for findById, once for conflict check
+      repository.findOne
+        .mockResolvedValueOnce(existingCode as any)
+        .mockResolvedValueOnce(conflictCode as any);
+
+      await expect(service.update(id, { code: 'EAP002' }, actorId)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('softDelete', () => {
