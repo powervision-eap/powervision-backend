@@ -7,6 +7,7 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
+import { Exclude } from 'class-transformer';
 import { User } from './user.entity';
 
 /**
@@ -28,9 +29,11 @@ export class PasswordResetToken {
   @JoinColumn({ name: 'user_id' })
   user: User;
 
+  @Exclude()
   @Column({ name: 'token_hash', type: 'varchar', length: 255 })
   tokenHash: string;
 
+  @Exclude()
   @Column({ name: 'token_prefix', type: 'varchar', length: 16 })
   tokenPrefix: string;
 

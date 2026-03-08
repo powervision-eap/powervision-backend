@@ -7,6 +7,7 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
+import { Exclude } from 'class-transformer';
 import { User } from './user.entity';
 
 /**
@@ -27,6 +28,7 @@ export class Otp {
   @JoinColumn({ name: 'user_id' })
   user: User;
 
+  @Exclude()
   @Column({ type: 'varchar', length: 10 })
   code: string;
 
@@ -36,6 +38,7 @@ export class Otp {
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt: Date;
 
+  @Exclude()
   @Column({ type: 'int', default: 0 })
   attempts: number; // Max 3
 
