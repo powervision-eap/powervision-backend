@@ -44,7 +44,7 @@ export class EmailTemplatesService {
   private sanitizeHtml(html: string): string {
     return html
       .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/\bon\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, '')
+      .replace(/(?<=[\s<])on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, '')
       .replace(/\{\{\{(.+?)\}\}\}/g, '{{$1}}');
   }
 
@@ -110,8 +110,8 @@ export class EmailTemplatesService {
     // and {{{triple-stash}}} raw blocks that bypass Handlebars escaping.
     const sanitized = this.sanitizeHtml(bodyHtml);
 
-    // Compile with default Handlebars escaping (noEscape: false enables HTML escaping)
-    // All template variables are automatically HTML-escaped to prevent XSS
+    // { noEscape: false } → HTML-escaping ON (this is the Handlebars default).
+    // All {{var}} output is escaped; safe against XSS in rendered emails.
     const compiled = Handlebars.compile(sanitized, { noEscape: false });
     return compiled(variables);
   }

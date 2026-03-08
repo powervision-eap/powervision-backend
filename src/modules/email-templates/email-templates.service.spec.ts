@@ -341,6 +341,25 @@ describe('EmailTemplatesService', () => {
       );
     });
 
+    it('should NOT strip data-on* attributes from bodyHtml', async () => {
+      const existing = { id: 'tmpl-1', code: 'test' } as EmailTemplate;
+      templateRepository.findOne.mockResolvedValue(existing);
+      templateRepository.save.mockImplementation(async (data) => data as EmailTemplate);
+
+      await service.update(
+        'tmpl-1',
+        { bodyHtml: '<div data-onclick="track" onclick="bad()">x</div>' } as UpdateEmailTemplateDto,
+        'actor-1',
+      );
+
+      expect(templateRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          // data-onclick preserved; onclick stripped
+          bodyHtml: '<div data-onclick="track" >x</div>',
+        }),
+      );
+    });
+
     it('should strip triple-stash from bodyHtml on create', async () => {
       const dto = {
         code: 'triple_stash_test',
