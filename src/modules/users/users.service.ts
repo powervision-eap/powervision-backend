@@ -260,6 +260,8 @@ export class UsersService {
     if ('password' in dto && dto.password) {
       updateData.passwordHash = await bcrypt.hash(dto.password, 10);
       delete updateData.password;
+      // Force the user to change the admin-set password on their next login.
+      updateData.isFirstLogin = true;
     }
     // Always store email lowercase regardless of call origin (HTTP or direct service call)
     if (updateData.email && typeof updateData.email === 'string') {
