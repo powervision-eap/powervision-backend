@@ -517,9 +517,9 @@ describe('UsersService', () => {
       (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$newhash');
       userRepo.save.mockResolvedValue({ ...existing, passwordHash: '$2b$10$newhash' });
 
-      await service.update('pw-id', { password: 'NewPass@1!' } as any, 'actor');
+      await service.update('pw-id', { password: 'NewPass@1!Aa' } as any, 'actor');
 
-      expect(bcrypt.hash).toHaveBeenCalledWith('NewPass@1!', 10);
+      expect(bcrypt.hash).toHaveBeenCalledWith('NewPass@1!Aa', 10);
     });
 
     it('should throw ConflictException when updating to an email that already exists', async () => {
