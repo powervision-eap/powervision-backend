@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ConflictException,
   ForbiddenException,
+  BadRequestException,
   Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -11,6 +12,11 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { User, Role } from '@/database/entities';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
+import {
+  STRONG_PASSWORD_REGEX,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+} from '@/common/validators';
 import { AuditService } from '../audit/audit.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -258,6 +264,19 @@ export class UsersService {
 
     const updateData: Record<string, unknown> = { ...dto };
     if ('password' in dto && dto.password) {
+      // Defense-in-depth: validate password strength at service layer even
+      // though the DTO already validates via @Matches. This catches direct
+      // service calls that bypass the HTTP validation pipe.
+      const pwd = dto.password;
+      if (
+        pwd.length < PASSWORD_MIN_LENGTH ||
+        pwd.length > PASSWORD_MAX_LENGTH ||
+        !STRONG_PASSWORD_REGEX.test(pwd)
+      ) {
+        throw new BadRequestException(
+          `Password must be ${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} characters with uppercase, lowercase, number, and special character (@$!%*?&#)`,
+        );
+      }
       updateData.passwordHash = await bcrypt.hash(dto.password, 10);
       delete updateData.password;
       // Force the user to change the admin-set password on their next login.

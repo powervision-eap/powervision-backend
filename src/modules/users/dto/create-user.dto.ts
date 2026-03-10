@@ -6,10 +6,17 @@ import {
   IsOptional,
   IsUUID,
   IsBoolean,
+  Matches,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsAllowedEmailSubaddress } from '@/common/validators';
+import {
+  IsAllowedEmailSubaddress,
+  STRONG_PASSWORD_REGEX,
+  STRONG_PASSWORD_MESSAGE,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+} from '@/common/validators';
 
 export class CreateUserDto {
   @ApiProperty()
@@ -19,13 +26,15 @@ export class CreateUserDto {
   email: string;
 
   @ApiPropertyOptional({
-    minLength: 8,
+    minLength: PASSWORD_MIN_LENGTH,
+    maxLength: PASSWORD_MAX_LENGTH,
     description: 'Leave blank to auto-generate a temporary password',
   })
   @IsOptional()
   @IsString()
-  @MinLength(8)
-  @MaxLength(128)
+  @MinLength(PASSWORD_MIN_LENGTH)
+  @MaxLength(PASSWORD_MAX_LENGTH)
+  @Matches(STRONG_PASSWORD_REGEX, { message: STRONG_PASSWORD_MESSAGE })
   password?: string;
 
   @ApiProperty()
