@@ -80,6 +80,16 @@ SOC 2 Type II, HIPAA, Philippine Data Privacy Act (RA 10173):
 - MFA mandatory, password complexity enforced, account lockout 5 attempts
 - Session timeout: admin 15 min · non-admin 30 min (backend JWT expiry 30 min), data retention 7yr, anonymization after 90 days
 
+## Shared Validators
+
+Password rules (regex, messages, min/max lengths) are centralised — **never duplicate them in a DTO**:
+
+```typescript
+import { STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE, PASSWORD_MIN_LENGTH } from 'src/common/validators/password.constants';
+```
+
+Used by all 7 password-bearing DTOs and `users.service.ts` (service-layer defence check). The same regex is mirrored in `powervision-web/src/lib/validators.ts` — keep them in sync.
+
 ## Docs (read on demand)
 
 - Architecture + entity map: `docs/CODEMAPS/INDEX.md`
