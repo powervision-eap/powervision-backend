@@ -73,9 +73,9 @@ async function bootstrap() {
   // Validate environment before starting the app
   validateEnvironmentVariables();
 
-  // Prevent SKIP_OTP in production
-  if (process.env.SKIP_OTP === 'true' && process.env.NODE_ENV === 'production') {
-    console.error('❌ SKIP_OTP=true is not allowed in production');
+  // Prevent SKIP_OTP outside development
+  if (process.env.SKIP_OTP === 'true' && process.env.NODE_ENV !== 'development') {
+    console.error('❌ SKIP_OTP=true is only allowed when NODE_ENV=development');
     process.exit(1);
   }
 

@@ -8,7 +8,7 @@ export default registerAs('app', () => ({
   version: process.env.npm_package_version || '0.1.0',
   allowedOrigins: process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3001'],
   isDevelopment: process.env.NODE_ENV === 'development',
-  skipOtp: process.env.SKIP_OTP === 'true',
+  skipOtp: process.env.SKIP_OTP === 'true' && process.env.NODE_ENV === 'development',
   isProduction: process.env.NODE_ENV === 'production',
   isTest: process.env.NODE_ENV === 'test',
   jwtSecret: (() => {
