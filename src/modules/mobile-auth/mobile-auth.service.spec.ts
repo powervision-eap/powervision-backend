@@ -306,6 +306,13 @@ describe('MobileAuthService', () => {
       expect(jwtService.verify).toHaveBeenCalledWith(tempToken);
       expect(otpService.verify).toHaveBeenCalledWith('employee-uuid', code, 'login_mfa');
       expect(jwtService.sign).toHaveBeenCalledTimes(2);
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({
+          role: 'Regular_User',
+          email: mockEmployee.email,
+        }),
+        expect.anything(),
+      );
       expect(auditService.log).toHaveBeenCalledWith({
         action: 'MOBILE_LOGIN',
         entityType: 'employee',

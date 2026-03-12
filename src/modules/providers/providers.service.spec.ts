@@ -20,7 +20,7 @@ describe('ProvidersService', () => {
     lastName: 'Provider',
     email: 'provider@test.com',
     phone: '+639170000001',
-    specializations: 'Clinical Psychology',
+    specializations: ['Clinical Psychology'],
     licenseNumber: 'LIC001',
     isActive: true,
     maxCaseload: 20,
@@ -74,7 +74,7 @@ describe('ProvidersService', () => {
         lastName: 'Provider',
         email: 'provider@test.com',
         phone: '+639170000001',
-        specializations: 'Clinical Psychology',
+        specializations: ['Clinical Psychology'],
         licenseNumber: 'LIC001',
         maxCaseload: 20,
       };
@@ -100,6 +100,55 @@ describe('ProvidersService', () => {
         newValue: expect.objectContaining({ id: 'provider-uuid' }),
       });
       expect(result.id).toBe('provider-uuid');
+    });
+
+    it('should normalize email to lowercase and trimmed on create', async () => {
+      const dto = {
+        userId: 'user-uuid',
+        firstName: 'Dr. Test',
+        lastName: 'Provider',
+        email: '  Provider@Test.COM  ',
+        specializations: ['Clinical Psychology'],
+        licenseNumber: 'LIC001',
+        maxCaseload: 20,
+      };
+
+      providerRepository.save.mockResolvedValue({
+        id: 'provider-uuid',
+        ...dto,
+        email: 'provider@test.com',
+        createdBy: actorId,
+      });
+
+      await service.create(dto as any, actorId);
+
+      expect(providerRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'provider@test.com' }),
+      );
+    });
+
+    it('should handle undefined email in create', async () => {
+      const dto = {
+        userId: 'user-uuid',
+        firstName: 'Dr. Test',
+        lastName: 'Provider',
+        specializations: ['Clinical Psychology'],
+        licenseNumber: 'LIC001',
+        maxCaseload: 20,
+      };
+
+      providerRepository.save.mockResolvedValue({
+        id: 'provider-uuid',
+        ...dto,
+        email: undefined,
+        createdBy: actorId,
+      });
+
+      await service.create(dto as any, actorId);
+
+      expect(providerRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ email: undefined }),
+      );
     });
   });
 
@@ -259,7 +308,7 @@ describe('ProvidersService', () => {
 
   describe('update', () => {
     it('should update a provider and log audit', async () => {
-      const dto = { specializations: 'Psychiatry', maxCaseload: 30 };
+      const dto = { specializations: ['Psychiatry'], maxCaseload: 30 };
       providerRepository.findOne.mockResolvedValue(mockProvider);
       providerRepository.save.mockResolvedValue({ ...mockProvider, ...dto, updatedBy: actorId });
 
@@ -276,7 +325,7 @@ describe('ProvidersService', () => {
         oldValue: mockProvider,
         newValue: expect.objectContaining(dto),
       });
-      expect(result.specializations).toBe('Psychiatry');
+      expect(result.specializations).toEqual(['Psychiatry']);
       expect(result.maxCaseload).toBe(30);
     });
 
@@ -284,6 +333,40 @@ describe('ProvidersService', () => {
       providerRepository.findOne.mockResolvedValue(null);
 
       await expect(service.update('invalid-uuid', {}, actorId)).rejects.toThrow(NotFoundException);
+    });
+
+    it('should normalize email to lowercase on update', async () => {
+      const dto = { email: '  NEW@Email.COM  ' };
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      providerRepository.save.mockResolvedValue({
+        ...mockProvider,
+        email: 'new@email.com',
+        updatedBy: actorId,
+      });
+
+      const result = await service.update('provider-uuid', dto as any, actorId);
+
+      expect(providerRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'new@email.com', updatedBy: actorId }),
+      );
+      expect(result.email).toBe('new@email.com');
+    });
+
+    it('should not normalize email when email is not in dto', async () => {
+      const dto = { specializations: ['Psychiatry'] };
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      providerRepository.save.mockResolvedValue({
+        ...mockProvider,
+        specializations: ['Psychiatry'],
+        updatedBy: actorId,
+      });
+
+      await service.update('provider-uuid', dto as any, actorId);
+
+      // email in the saved call should remain the original value (not modified)
+      expect(providerRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ email: mockProvider.email }),
+      );
     });
   });
 

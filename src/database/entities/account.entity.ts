@@ -2,6 +2,9 @@ import { Entity, Column, Index, ManyToOne, JoinColumn } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { User } from './user.entity';
 
+export const VAT_STATUS = ['vat_registered', 'non_vat', 'vat_exempt', 'zero_rated'] as const;
+export type VatStatus = (typeof VAT_STATUS)[number];
+
 @Index(['isActive'])
 @Index(['managerId'])
 @Index(['parentAccountId'])

@@ -9,10 +9,12 @@ import {
 } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
+import { Roles } from '@/common/decorators/roles.decorator';
 
 @ApiTags('Profile')
 @ApiBearerAuth()
 @Controller('mobile/profile')
+@Roles('Regular_User')
 export class ProfileController {
   constructor(private readonly profileService: ProfileService) {}
 

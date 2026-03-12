@@ -78,6 +78,23 @@ describe('CreateProblemCategoryDto', () => {
     expect(typeErrors).toHaveLength(0);
   });
 
+  it('should pass with valid type "partner"', async () => {
+    const dto = makeDto({ type: 'partner' });
+    const errors = await validate(dto);
+    const typeErrors = errors.filter((e) => e.property === 'type');
+    expect(typeErrors).toHaveLength(0);
+  });
+
+  it('should reject all invalid type values', async () => {
+    const invalidTypes = ['romantic', 'professional', 'social', 'PERSONAL', 'Work', ''];
+    for (const type of invalidTypes) {
+      const dto = makeDto({ type });
+      const errors = await validate(dto);
+      const typeErrors = errors.filter((e) => e.property === 'type');
+      expect(typeErrors.length).toBeGreaterThan(0);
+    }
+  });
+
   it('should fail when categorySetId is not a valid UUID', async () => {
     const dto = makeDto({ categorySetId: 'not-a-uuid' });
     const errors = await validate(dto);

@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bullmq';
 import { ReportsService } from './reports.service';
+import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 import {
   Case,
   Session,
@@ -11,7 +12,12 @@ import {
   HotlineLog,
   CriticalCase,
 } from '@/database/entities';
-import { createMockRepository, createMockQueue } from '../../../test/utils/test-helpers';
+import { AuditService } from '../audit/audit.service';
+import {
+  createMockRepository,
+  createMockQueue,
+  createMockAuditService,
+} from '../../../test/utils/test-helpers';
 import {
   createAccount,
   createCase,
@@ -29,6 +35,7 @@ describe('ReportsService', () => {
   let hotlineLogRepository: ReturnType<typeof createMockRepository>;
   let criticalCaseRepository: ReturnType<typeof createMockRepository>;
   let reportQueue: ReturnType<typeof createMockQueue>;
+  let auditService: ReturnType<typeof createMockAuditService>;
 
   beforeEach(async () => {
     caseRepository = createMockRepository();
@@ -39,6 +46,7 @@ describe('ReportsService', () => {
     hotlineLogRepository = createMockRepository();
     criticalCaseRepository = createMockRepository();
     reportQueue = createMockQueue();
+    auditService = createMockAuditService();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -74,6 +82,10 @@ describe('ReportsService', () => {
         {
           provide: getQueueToken('report'),
           useValue: reportQueue,
+        },
+        {
+          provide: AuditService,
+          useValue: auditService,
         },
       ],
     }).compile();
@@ -801,6 +813,23 @@ describe('ReportsService', () => {
 
       expect(result.averageSessionDuration).toBe('0.00');
     });
+
+    it('should calculate cancellationRate and noShowRate as 0.00 when both sessions and cancelled/noShow are 0', async () => {
+      const startDate = new Date('2026-01-01');
+      const endDate = new Date('2026-01-31');
+
+      caseRepository.find.mockResolvedValue([]);
+      sessionRepository.find.mockResolvedValue([]); // 0 completed sessions
+      hotlineLogRepository.count.mockResolvedValue(0);
+      sessionRepository.count
+        .mockResolvedValueOnce(0) // 0 cancelled
+        .mockResolvedValueOnce(0); // 0 no-show
+
+      const result = await service.getEngagementReport(startDate, endDate);
+
+      expect(result.cancellationRate).toBe('0.00');
+      expect(result.noShowRate).toBe('0.00');
+    });
   });
 
   describe('getDashboardSummary', () => {
@@ -814,10 +843,14 @@ describe('ReportsService', () => {
         .mockResolvedValueOnce(150) // total sessions
         .mockResolvedValueOnce(100); // completed sessions
       criticalCaseRepository.count.mockResolvedValue(5);
+      contractRepository.find.mockResolvedValue([
+        createContract({ sessionLimit: 10, sessionsUsed: 5 }),
+        createContract({ sessionLimit: 5, sessionsUsed: 3 }),
+      ]);
 
       const result = await service.getDashboardSummary();
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         totalAccounts: 10,
         totalEmployees: 500,
         totalCases: 75,
@@ -825,6 +858,7 @@ describe('ReportsService', () => {
         totalSessions: 150,
         completedSessions: 100,
         activeCriticalCases: 5,
+        utilizationRate: expect.any(Number),
       });
     });
 
@@ -834,10 +868,11 @@ describe('ReportsService', () => {
       caseRepository.count.mockResolvedValue(0);
       sessionRepository.count.mockResolvedValue(0);
       criticalCaseRepository.count.mockResolvedValue(0);
+      contractRepository.find.mockResolvedValue([]);
 
       const result = await service.getDashboardSummary();
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         totalAccounts: 0,
         totalEmployees: 0,
         totalCases: 0,
@@ -845,6 +880,7 @@ describe('ReportsService', () => {
         totalSessions: 0,
         completedSessions: 0,
         activeCriticalCases: 0,
+        utilizationRate: 0,
       });
     });
   });
@@ -854,16 +890,26 @@ describe('ReportsService', () => {
       const type = 'utilization';
       const format = 'xlsx';
       const filters = { accountId: 'account-uuid' };
+      const actorId = 'user-uuid';
 
       reportQueue.add.mockResolvedValue({ id: 'job-123' } as any);
 
-      const result = await service.queueExport(type, format, filters);
+      const result = await service.queueExport(type, format, filters, actorId);
 
       expect(reportQueue.add).toHaveBeenCalledWith('export-report', {
         type,
         format,
         filters,
       });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'EXPORT_REQUESTED',
+          entityType: 'report',
+          // BullMQ job IDs are not UUIDs — entityId is null per audit contract
+          entityId: null,
+          actorId,
+        }),
+      );
       expect(result).toEqual({ jobId: 'job-123' });
     });
 
@@ -884,6 +930,14 @@ describe('ReportsService', () => {
         format,
         filters,
       });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'EXPORT_REQUESTED',
+          entityType: 'report',
+          entityId: null,
+          actorId: SYSTEM_ACTOR_ID,
+        }),
+      );
       expect(result).toEqual({ jobId: 'job-456' });
     });
 
@@ -895,6 +949,127 @@ describe('ReportsService', () => {
       reportQueue.add.mockRejectedValue(new Error('Queue unavailable'));
 
       await expect(service.queueExport(type, format, filters)).rejects.toThrow('Queue unavailable');
+    });
+  });
+
+  describe('getUserSummaryReport', () => {
+    it('should return total, active, and inactive employee counts', async () => {
+      employeeRepository.count
+        .mockResolvedValueOnce(100) // total
+        .mockResolvedValueOnce(80); // active
+
+      const result = await service.getUserSummaryReport();
+
+      expect(result).toEqual({
+        totalEmployees: 100,
+        activeEmployees: 80,
+        inactiveEmployees: 20,
+      });
+      expect(employeeRepository.count).toHaveBeenCalledTimes(2);
+      expect(employeeRepository.count).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ status: 'active' }) }),
+      );
+      // The first call (total count) must NOT include a status filter
+      expect(employeeRepository.count).toHaveBeenNthCalledWith(
+        1,
+        expect.not.objectContaining({
+          where: expect.objectContaining({ status: expect.anything() }),
+        }),
+      );
+    });
+
+    it('should handle zero employees', async () => {
+      employeeRepository.count
+        .mockResolvedValueOnce(0) // total
+        .mockResolvedValueOnce(0); // active
+
+      const result = await service.getUserSummaryReport();
+
+      expect(result).toEqual({
+        totalEmployees: 0,
+        activeEmployees: 0,
+        inactiveEmployees: 0,
+      });
+      expect(employeeRepository.count).toHaveBeenCalledTimes(2);
+      expect(employeeRepository.count).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ status: 'active' }) }),
+      );
+    });
+  });
+
+  describe('getAccountSummaryReport', () => {
+    it('should return all accounts when no filters provided', async () => {
+      const mockAccounts = [
+        createAccount({
+          id: 'acc-1',
+          name: 'Alpha Corp',
+          headcount: 50,
+          isActive: true,
+          companyCode: 'ALPHA',
+        } as any),
+        createAccount({
+          id: 'acc-2',
+          name: 'Beta Inc',
+          headcount: 30,
+          isActive: false,
+          companyCode: 'BETA',
+        } as any),
+      ];
+      accountRepository.find.mockResolvedValue(mockAccounts);
+
+      const result = await service.getAccountSummaryReport();
+
+      expect(accountRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ deletedAt: expect.anything() }),
+        }),
+      );
+      expect(result).toHaveLength(2);
+      expect(result[0]).toMatchObject({ id: 'acc-1', name: 'Alpha Corp' });
+    });
+
+    it('should filter accounts by search term', async () => {
+      accountRepository.find.mockResolvedValue([]);
+
+      await service.getAccountSummaryReport({ search: 'acme' });
+
+      expect(accountRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ name: expect.anything() }),
+        }),
+      );
+    });
+
+    it('should filter accounts by active status', async () => {
+      accountRepository.find.mockResolvedValue([]);
+
+      await service.getAccountSummaryReport({ status: 'active' });
+
+      expect(accountRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ isActive: true }),
+        }),
+      );
+    });
+
+    it('should filter accounts by inactive status', async () => {
+      accountRepository.find.mockResolvedValue([]);
+
+      await service.getAccountSummaryReport({ status: 'inactive' });
+
+      expect(accountRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ isActive: false }),
+        }),
+      );
+    });
+
+    it('should return empty array when no accounts match', async () => {
+      accountRepository.find.mockResolvedValue([]);
+
+      const result = await service.getAccountSummaryReport({ search: 'nonexistent' });
+
+      expect(result).toEqual([]);
     });
   });
 });

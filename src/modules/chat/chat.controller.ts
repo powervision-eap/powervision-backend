@@ -6,6 +6,7 @@ import { SendMessageDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { JwtPayload } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
+import { Roles } from '@/common/decorators/roles.decorator';
 
 /**
  * Determine sender type from JWT role.
@@ -18,6 +19,13 @@ function getSenderType(user: JwtPayload): string {
 @ApiTags('Chat')
 @ApiBearerAuth()
 @Controller('mobile/chat')
+@Roles(
+  'Regular_User',
+  'EAPCounseling_Counselor',
+  'EAPCounseling_Manager',
+  'Super_Admin',
+  'InformationSystems_Admin',
+)
 export class ChatController {
   constructor(
     private readonly chatService: ChatService,

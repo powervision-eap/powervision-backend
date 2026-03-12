@@ -14,6 +14,8 @@ export class SettingsController {
   /**
    * GET /v1/settings/session-timeout
    * Readable by any authenticated user (used by auth store to get timeout at login).
+   * No @Roles decorator here intentionally — RolesGuard passes when no roles metadata is set,
+   * allowing any authenticated user to read this public setting.
    */
   @Get('session-timeout')
   @ApiOperation({ summary: 'Get current session timeout configuration' })

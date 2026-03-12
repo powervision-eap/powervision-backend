@@ -99,7 +99,7 @@ describe('BookingController', () => {
           id: 'p-1',
           firstName: 'Jane',
           lastName: 'Doe',
-          specializations: 'Anxiety',
+          specializations: ['Anxiety'],
           credentials: 'PhD',
           photoUrl: null,
           bio: null,

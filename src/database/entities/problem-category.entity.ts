@@ -30,5 +30,5 @@ export class ProblemCategory extends BaseEntity {
   isActive: boolean;
 }
 
-export const PROBLEM_CATEGORY_TYPE = ['personal', 'work', 'family'] as const;
+export const PROBLEM_CATEGORY_TYPE = ['personal', 'work', 'family', 'partner'] as const;
 export type ProblemCategoryType = (typeof PROBLEM_CATEGORY_TYPE)[number];

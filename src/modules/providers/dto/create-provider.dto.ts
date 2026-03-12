@@ -1,7 +1,16 @@
-import { IsString, IsOptional, IsEmail, IsBoolean, IsArray, IsDateString } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsEmail,
+  IsBoolean,
+  IsArray,
+  IsDateString,
+  IsIn,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsAllowedEmailSubaddress } from '@/common/validators';
+import { PROVIDER_STATUS } from '@/database/entities/provider.entity';
 
 export class CreateProviderDto {
   @ApiPropertyOptional()
@@ -33,10 +42,16 @@ export class CreateProviderDto {
   @IsOptional()
   licenseNumber?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: [String], description: 'List of counseling specializations' })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  specializations?: string[];
+
+  @ApiPropertyOptional({ description: 'Free-text notes about specializations or custom entries' })
   @IsString()
   @IsOptional()
-  specializations?: string;
+  specializationNotes?: string;
 
   @ApiPropertyOptional({ default: true })
   @IsBoolean()
@@ -75,8 +90,9 @@ export class CreateProviderDto {
   @IsOptional()
   endDate?: string;
 
-  @ApiPropertyOptional({ default: 'active' })
+  @ApiPropertyOptional({ default: 'active', enum: PROVIDER_STATUS })
   @IsString()
+  @IsIn([...PROVIDER_STATUS])
   @IsOptional()
   providerStatus?: string;
 }

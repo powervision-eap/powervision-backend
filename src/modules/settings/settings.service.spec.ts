@@ -3,7 +3,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import { SettingsService } from './settings.service';
 import { SystemSetting } from '@/database/entities';
-import { createMockRepository } from '../../../test/utils/test-helpers';
+import { AuditService } from '../audit/audit.service';
+import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { UpdateSessionTimeoutDto } from './dto/session-timeout.dto';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -27,12 +28,18 @@ function makeSetting(key: string, value: string): SystemSetting {
 describe('SettingsService', () => {
   let service: SettingsService;
   let repo: ReturnType<typeof createMockRepository>;
+  let auditService: ReturnType<typeof createMockAuditService>;
 
   beforeEach(async () => {
     repo = createMockRepository();
+    auditService = createMockAuditService();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SettingsService, { provide: getRepositoryToken(SystemSetting), useValue: repo }],
+      providers: [
+        SettingsService,
+        { provide: getRepositoryToken(SystemSetting), useValue: repo },
+        { provide: AuditService, useValue: auditService },
+      ],
     }).compile();
 
     service = module.get<SettingsService>(SettingsService);
@@ -88,57 +95,124 @@ describe('SettingsService', () => {
     const dto: UpdateSessionTimeoutDto = { adminTimeoutMinutes: 20, defaultTimeoutMinutes: 45 };
     const actorId = 'actor-uuid';
 
-    it('updates existing rows via repo.update', async () => {
+    it('upserts existing rows atomically and emits UPDATE audit', async () => {
       const existingAdmin = makeSetting('session.timeout.admin_minutes', '15');
       const existingDefault = makeSetting('session.timeout.default_minutes', '30');
-      // findOne is called twice (once per key)
+      // findOne is called twice (once per key) — only for audit metadata
       repo.findOne.mockResolvedValueOnce(existingAdmin).mockResolvedValueOnce(existingDefault);
-      repo.update.mockResolvedValue(undefined);
+      repo.upsert.mockResolvedValue({ identifiers: [], generatedMaps: [], raw: [] } as any);
 
       const result = await service.updateSessionTimeoutConfig(dto, actorId);
 
       expect(result).toEqual({ adminTimeoutMinutes: 20, defaultTimeoutMinutes: 45 });
-      expect(repo.update).toHaveBeenCalledTimes(2);
-      expect(repo.update).toHaveBeenCalledWith(existingAdmin.id, {
-        value: '20',
-        updatedBy: actorId,
-      });
-      expect(repo.update).toHaveBeenCalledWith(existingDefault.id, {
-        value: '45',
-        updatedBy: actorId,
-      });
+      // Atomic write path — update/save must NOT be called
+      expect(repo.update).not.toHaveBeenCalled();
+      expect(repo.save).not.toHaveBeenCalled();
+      // upsert called once per key
+      expect(repo.upsert).toHaveBeenCalledTimes(2);
+      expect(repo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'session.timeout.admin_minutes',
+          value: '20',
+          updatedBy: actorId,
+        }),
+        ['key'],
+      );
+      expect(repo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'session.timeout.default_minutes',
+          value: '45',
+          updatedBy: actorId,
+        }),
+        ['key'],
+      );
+      expect(auditService.log).toHaveBeenCalledTimes(2);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'system_setting',
+          entityId: existingAdmin.id,
+          actorId,
+          oldValue: { key: 'session.timeout.admin_minutes', value: '15' },
+        }),
+      );
     });
 
-    it('creates rows via repo.save when they do not exist', async () => {
+    it('upserts new rows atomically and emits CREATE audit', async () => {
+      // No rows exist yet — upsert will INSERT and return a new identifier
       repo.findOne.mockResolvedValue(null);
-      repo.create.mockImplementation((data: Partial<SystemSetting>) => data as SystemSetting);
-      repo.save.mockResolvedValue({});
+      repo.upsert
+        .mockResolvedValueOnce({
+          identifiers: [{ id: 'new-admin-uuid' }],
+          generatedMaps: [],
+          raw: [],
+        } as any)
+        .mockResolvedValueOnce({
+          identifiers: [{ id: 'new-default-uuid' }],
+          generatedMaps: [],
+          raw: [],
+        } as any);
 
       const result = await service.updateSessionTimeoutConfig(dto, actorId);
 
       expect(result).toEqual({ adminTimeoutMinutes: 20, defaultTimeoutMinutes: 45 });
-      expect(repo.save).toHaveBeenCalledTimes(2);
-      expect(repo.create).toHaveBeenCalledWith(
-        expect.objectContaining({ key: 'session.timeout.admin_minutes', value: '20' }),
+      expect(repo.update).not.toHaveBeenCalled();
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(repo.upsert).toHaveBeenCalledTimes(2);
+      // createdBy must be set for INSERT path
+      expect(repo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'session.timeout.admin_minutes',
+          value: '20',
+          createdBy: actorId,
+        }),
+        ['key'],
       );
-      expect(repo.create).toHaveBeenCalledWith(
-        expect.objectContaining({ key: 'session.timeout.default_minutes', value: '45' }),
+      expect(auditService.log).toHaveBeenCalledTimes(2);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'system_setting',
+          entityId: 'new-admin-uuid',
+          actorId,
+        }),
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'system_setting',
+          entityId: 'new-default-uuid',
+          actorId,
+        }),
       );
     });
 
-    it('mixes update and create when only one row exists', async () => {
+    it('mixes UPDATE and CREATE audit when only one row exists', async () => {
       const existing = makeSetting('session.timeout.admin_minutes', '15');
       repo.findOne
-        .mockResolvedValueOnce(existing) // admin exists → update
-        .mockResolvedValueOnce(null); // default missing → create
-      repo.update.mockResolvedValue(undefined);
-      repo.create.mockImplementation((data: Partial<SystemSetting>) => data as SystemSetting);
-      repo.save.mockResolvedValue({});
+        .mockResolvedValueOnce(existing) // admin exists → UPDATE audit
+        .mockResolvedValueOnce(null); // default missing → CREATE audit
+      repo.upsert
+        .mockResolvedValueOnce({
+          identifiers: [{ id: existing.id }],
+          generatedMaps: [],
+          raw: [],
+        } as any)
+        .mockResolvedValueOnce({
+          identifiers: [{ id: 'new-default-uuid' }],
+          generatedMaps: [],
+          raw: [],
+        } as any);
 
       await service.updateSessionTimeoutConfig(dto, actorId);
 
-      expect(repo.update).toHaveBeenCalledTimes(1);
-      expect(repo.save).toHaveBeenCalledTimes(1);
+      expect(repo.upsert).toHaveBeenCalledTimes(2);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'UPDATE', entityId: existing.id }),
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'CREATE', entityId: 'new-default-uuid' }),
+      );
     });
   });
 });

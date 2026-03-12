@@ -188,6 +188,7 @@ describe('AccountsController', () => {
         lastName: 'Doe',
         email: 'john@example.com',
         phone: '1234567890',
+        designation: 'HR Manager',
       };
       const actorId = 'actor-uuid';
       const result = { id: 'poc-uuid', ...dto };

@@ -26,11 +26,11 @@ export class AccountPoc extends BaseEntity {
   @Column({ type: 'varchar', length: 255 })
   email: string;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
-  phone: string | null;
+  @Column({ type: 'varchar', length: 50 })
+  phone: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
-  designation: string | null;
+  @Column({ type: 'varchar', length: 100 })
+  designation: string;
 
   @Column({ type: 'jsonb', nullable: true })
   authorizations: string[] | null; // e.g. ['booking', 'reports', 'billing']

@@ -285,6 +285,8 @@ export class MobileAuthService {
     const payload = {
       sub: employee.id,
       type: 'mobile',
+      role: 'Regular_User',
+      email: employee.email,
       accountId: employee.accountId,
       employeeNumber: employee.employeeNumber,
     };

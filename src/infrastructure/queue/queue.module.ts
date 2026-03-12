@@ -28,6 +28,8 @@ import {
   Employee,
   HotlineLog,
   ImportJob,
+  Contract,
+  AccountPoc,
 } from '@/database/entities';
 
 const ENTITIES = [
@@ -43,6 +45,8 @@ const ENTITIES = [
   Employee,
   HotlineLog,
   ImportJob,
+  Contract,
+  AccountPoc,
 ];
 
 /**
@@ -135,6 +139,7 @@ export class QueueModule implements OnModuleInit, OnModuleDestroy {
       { name: 'account-anonymization', pattern: '0 4 * * *' },
       { name: 'appointment-reminder-24h', pattern: '0 * * * *' },
       { name: 'appointment-reminder-1h', pattern: '*/15 * * * *' },
+      { name: 'contract-expiry-check', pattern: '0 1 * * 1' }, // Weekly Monday 9am PH time (UTC+8 → 01:00 UTC)
     ];
 
     const currentJobNames = new Set(repeatableJobs.map((j) => j.name));

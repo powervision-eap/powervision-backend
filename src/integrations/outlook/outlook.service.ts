@@ -17,16 +17,16 @@ export class OutlookService {
 
   constructor(private readonly configService: ConfigService) {
     // Validate Microsoft Graph credentials at bootstrap
-    if (!process.env.MICROSOFT_GRAPH_CLIENT_SECRET) {
-      if (process.env.NODE_ENV === 'production') {
+    const clientSecret = this.configService.get<string>('azure.graph.clientSecret');
+    if (!clientSecret) {
+      if (this.configService.get<boolean>('app.isProduction')) {
         throw new Error('MICROSOFT_GRAPH_CLIENT_SECRET required for Graph integration');
       }
       this.logger.warn('[Graph] Client secret not configured — calendar integration disabled');
     }
 
-    const clientId = this.configService.get<string>('MICROSOFT_GRAPH_CLIENT_ID');
-    const clientSecret = this.configService.get<string>('MICROSOFT_GRAPH_CLIENT_SECRET');
-    const tenantId = this.configService.get<string>('MICROSOFT_GRAPH_TENANT_ID');
+    const clientId = this.configService.get<string>('azure.graph.clientId');
+    const tenantId = this.configService.get<string>('azure.graph.tenantId');
 
     // Validate that ALL THREE or NONE are set
     const configCount = [clientId, clientSecret, tenantId].filter(Boolean).length;

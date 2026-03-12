@@ -33,4 +33,9 @@ export default registerAs('azure', () => ({
     hubName: process.env.AZURE_NOTIFICATION_HUB_NAME,
   },
   emailSender: process.env.AZURE_EMAIL_SENDER || 'DoNotReply@powervision.com',
+  graph: {
+    clientId: process.env.MICROSOFT_GRAPH_CLIENT_ID,
+    clientSecret: process.env.MICROSOFT_GRAPH_CLIENT_SECRET,
+    tenantId: process.env.MICROSOFT_GRAPH_TENANT_ID,
+  },
 }));

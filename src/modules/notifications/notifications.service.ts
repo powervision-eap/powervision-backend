@@ -4,6 +4,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Repository, IsNull } from 'typeorm';
 import { Queue } from 'bullmq';
 import { PushNotificationToken, Session } from '@/database/entities';
+import { AuditService } from '@/modules/audit/audit.service';
 import { RegisterTokenDto } from './dto';
 
 @Injectable()
@@ -17,6 +18,7 @@ export class NotificationsService {
     private readonly sessionRepository: Repository<Session>,
     @InjectQueue('notification')
     private readonly notificationQueue: Queue,
+    private readonly auditService: AuditService,
   ) {}
 
   async registerToken(employeeId: string, dto: RegisterTokenDto) {
@@ -26,7 +28,7 @@ export class NotificationsService {
       { isActive: false },
     );
 
-    const token = this.tokenRepository.create({
+    const tokenEntity = this.tokenRepository.create({
       employeeId,
       platform: dto.platform,
       token: dto.token,
@@ -34,11 +36,38 @@ export class NotificationsService {
       createdBy: employeeId,
     });
 
-    return this.tokenRepository.save(token);
+    const saved = await this.tokenRepository.save(tokenEntity);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'push_notification_token',
+      entityId: saved.id,
+      actorId: employeeId,
+      newValue: { platform: dto.platform },
+    });
+
+    return saved;
   }
 
   async unregisterToken(employeeId: string, token: string) {
-    await this.tokenRepository.update({ employeeId, token, isActive: true }, { isActive: false });
+    const result = await this.tokenRepository.update(
+      { employeeId, token, isActive: true },
+      { isActive: false },
+    );
+
+    // Only audit when a row was actually deactivated; skip when the token
+    // didn't exist so we don't emit an audit entry with no matching entity.
+    if ((result.affected ?? 0) > 0) {
+      await this.auditService.log({
+        action: 'UPDATE',
+        entityType: 'push_notification_token',
+        // No UUID available from a criteria-based update — column is nullable.
+        entityId: null,
+        actorId: employeeId,
+        newValue: { isActive: false },
+      });
+    }
+
     return { unregistered: true };
   }
 

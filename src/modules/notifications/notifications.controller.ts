@@ -3,10 +3,12 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service';
 import { RegisterTokenDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import { Roles } from '@/common/decorators/roles.decorator';
 
 @ApiTags('Notifications')
 @ApiBearerAuth()
 @Controller('mobile/notifications')
+@Roles('Regular_User')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 

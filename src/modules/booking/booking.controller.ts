@@ -4,10 +4,12 @@ import { BookingService } from './booking.service';
 import { CreateBookingDto, RescheduleBookingDto, CancelBookingDto, RecordConsentDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
+import { Roles } from '@/common/decorators/roles.decorator';
 
 @ApiTags('Booking')
 @ApiBearerAuth()
 @Controller('mobile/booking')
+@Roles('Regular_User')
 export class BookingController {
   constructor(private readonly bookingService: BookingService) {}
 

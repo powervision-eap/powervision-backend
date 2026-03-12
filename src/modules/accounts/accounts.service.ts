@@ -48,7 +48,9 @@ export class AccountsService {
       newValue: saved,
     });
 
-    // Record initial headcount
+    // Do not record a zero headcount at creation — no prior state exists to compare against.
+    // On update, headcount: 0 is meaningful (workforce zeroed out) and is explicitly captured
+    // via the `!== undefined` guard in update() to avoid silently dropping the change.
     if (dto.headcount > 0) {
       await this.headcountHistoryRepository.save({
         accountId: saved.id,
@@ -87,6 +89,15 @@ export class AccountsService {
 
   async update(id: string, dto: UpdateAccountDto, actorId: string): Promise<Account> {
     const account = await this.findById(id);
+
+    if (
+      dto.companyCode !== undefined &&
+      account.companyCode !== null &&
+      dto.companyCode !== account.companyCode
+    ) {
+      throw new BadRequestException('Account code (companyCode) cannot be changed after creation');
+    }
+
     const oldHeadcount = account.headcount;
 
     Object.assign(account, dto, { updatedBy: actorId });
@@ -101,8 +112,8 @@ export class AccountsService {
       newValue: updated,
     });
 
-    // Record headcount change
-    if (dto.headcount && dto.headcount !== oldHeadcount) {
+    // Record headcount change (use !== undefined so headcount: 0 is captured)
+    if (dto.headcount !== undefined && dto.headcount !== oldHeadcount) {
       await this.headcountHistoryRepository.save({
         accountId: id,
         headcount: dto.headcount,
@@ -157,6 +168,17 @@ export class AccountsService {
     return saved;
   }
 
+  /**
+   * Update an existing contract.
+   *
+   * Decision (Sprint 2 — Req 2.10): Extension vs. Renewal
+   * - **Extension**: update the existing contract's `endDate` (and optionally `sessionLimit`).
+   *   Use this method directly with the updated date fields.
+   * - **Renewal**: create a NEW contract record with a new `contractNumber` and date range.
+   *   The old contract should remain in its current state (e.g. `expired`) for audit history.
+   *
+   * Do NOT reuse the old contract ID for a renewal — always create a fresh record via `createContract()`.
+   */
   async updateContract(
     accountId: string,
     id: string,

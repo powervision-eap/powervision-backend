@@ -47,7 +47,12 @@ const BULL_QUEUES = [
 ];
 const QUEUE_NAMES = BULL_QUEUES.map((q) => q.name);
 
-/** Whether Redis is available (checked once at module load time) */
+/**
+ * Whether Redis is available. Read from process.env at module load time
+ * because this runs before the NestJS DI container initializes.
+ * This is an accepted exception to the "no direct process.env" rule.
+ * The value is consistent with redis.config.ts which reads the same env var.
+ */
 export const REDIS_ENABLED = !!process.env.REDIS_HOST;
 
 /** No-op Queue stub for when Redis is disabled */

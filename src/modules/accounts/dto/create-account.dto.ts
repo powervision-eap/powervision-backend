@@ -1,5 +1,15 @@
-import { IsString, IsOptional, IsInt, Min, IsDateString, IsBoolean, IsUUID } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsInt,
+  Min,
+  IsDateString,
+  IsBoolean,
+  IsUUID,
+  IsIn,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { VAT_STATUS } from '@/database/entities/account.entity';
 
 export class CreateAccountDto {
   @ApiProperty()
@@ -81,8 +91,8 @@ export class CreateAccountDto {
   @IsOptional()
   brandColor?: string;
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({ enum: VAT_STATUS })
+  @IsIn(VAT_STATUS)
   @IsOptional()
   vatStatus?: string;
 

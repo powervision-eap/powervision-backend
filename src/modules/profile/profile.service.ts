@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { Employee, Dependent, Contract, Session } from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
 import { UpdateProfileDto, UpdateNotificationPreferencesDto } from './dto';
@@ -97,7 +98,17 @@ export class ProfileService {
     employee.avatarUrl = avatarUrl;
     employee.updatedBy = employeeId;
 
-    return this.employeeRepository.save(employee);
+    const saved = await this.employeeRepository.save(employee);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'employee',
+      entityId: employeeId,
+      actorId: employeeId,
+      newValue: { avatarUrl },
+    });
+
+    return saved;
   }
 
   async getEapCoverage(employeeId: string) {
@@ -160,12 +171,21 @@ export class ProfileService {
       throw new NotFoundException('Dependent not found');
     }
 
-    // Generate a time-limited registration code (valid for 72 hours)
-    const code = Math.random().toString(36).substring(2, 10).toUpperCase();
+    // Generate a cryptographically secure time-limited registration code (valid for 72 hours).
+    // 5 random bytes → 10 uppercase hex chars (40 bits of entropy, perfectly uniform distribution).
+    const code = crypto.randomBytes(5).toString('hex').toUpperCase();
     dependent.registrationCode = code;
     dependent.registrationCodeExpiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
 
     const saved = await this.dependentRepository.save(dependent);
+
+    await this.auditService.log({
+      action: 'GENERATE_CODE',
+      entityType: 'dependent',
+      entityId: dependentId,
+      actorId: employeeId,
+      newValue: { expiresAt: saved.registrationCodeExpiresAt },
+    });
 
     return {
       registrationCode: saved.registrationCode,

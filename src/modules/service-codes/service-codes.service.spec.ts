@@ -70,6 +70,21 @@ describe('ServiceCodesService', () => {
         order: { code: 'ASC' },
       });
     });
+
+    it('should use default page 1 and limit 20 when called without arguments', async () => {
+      repository.findAndCount.mockResolvedValue([[], 0]);
+
+      const result = await service.findAll();
+
+      expect(repository.findAndCount).toHaveBeenCalledWith({
+        where: { deletedAt: IsNull() },
+        skip: 0,
+        take: 20,
+        order: { code: 'ASC' },
+      });
+      expect(result.meta.page).toBe(1);
+      expect(result.meta.limit).toBe(20);
+    });
   });
 
   describe('findById', () => {
@@ -222,6 +237,60 @@ describe('ServiceCodesService', () => {
         ConflictException,
       );
       expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should skip conflict check when code is unchanged', async () => {
+      const id = 'sc-uuid';
+      const existingCode = { id, code: 'EAP001', name: 'Counseling' };
+      const updatedCode = { ...existingCode, name: 'Updated Counseling', updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      repository.findOne.mockResolvedValueOnce(existingCode as any);
+      repository.save.mockResolvedValue(updatedCode as any);
+
+      const result = await service.update(
+        id,
+        { code: 'EAP001', name: 'Updated Counseling' },
+        actorId,
+      );
+
+      // Only one findOne call (findById), no conflict-check call
+      expect(repository.findOne).toHaveBeenCalledTimes(1);
+      expect(repository.save).toHaveBeenCalled();
+      expect(result.name).toBe('Updated Counseling');
+    });
+
+    it('should skip conflict check when code is not in dto', async () => {
+      const id = 'sc-uuid';
+      const existingCode = { id, code: 'EAP001', name: 'Counseling' };
+      const updatedCode = { ...existingCode, name: 'Updated Name', updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      repository.findOne.mockResolvedValueOnce(existingCode as any);
+      repository.save.mockResolvedValue(updatedCode as any);
+
+      await service.update(id, { name: 'Updated Name' }, actorId);
+
+      // Only one findOne call (findById), no conflict check
+      expect(repository.findOne).toHaveBeenCalledTimes(1);
+      expect(repository.save).toHaveBeenCalled();
+    });
+
+    it('should allow update when new code does not conflict', async () => {
+      const id = 'sc-uuid';
+      const existingCode = { id, code: 'EAP001', name: 'Counseling' };
+      const updatedCode = { ...existingCode, code: 'EAP003', updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      repository.findOne
+        .mockResolvedValueOnce(existingCode as any) // findById
+        .mockResolvedValueOnce(null); // conflict check → no conflict
+      repository.save.mockResolvedValue(updatedCode as any);
+
+      const result = await service.update(id, { code: 'EAP003' }, actorId);
+
+      expect(repository.save).toHaveBeenCalled();
+      expect(result.code).toBe('EAP003');
     });
   });
 

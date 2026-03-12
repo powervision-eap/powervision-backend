@@ -1,4 +1,12 @@
-import { IsString, IsEmail, IsOptional, IsArray, IsBoolean, MaxLength } from 'class-validator';
+import {
+  IsString,
+  IsEmail,
+  IsOptional,
+  IsArray,
+  IsBoolean,
+  MaxLength,
+  IsNotEmpty,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsAllowedEmailSubaddress } from '@/common/validators';
@@ -23,15 +31,15 @@ export class CreateAccountPocDto {
   @IsAllowedEmailSubaddress()
   email: string;
 
-  @ApiPropertyOptional()
+  @ApiProperty()
   @IsString()
-  @IsOptional()
-  phone?: string;
+  @IsNotEmpty()
+  phone: string;
 
-  @ApiPropertyOptional()
+  @ApiProperty()
   @IsString()
-  @IsOptional()
-  designation?: string;
+  @IsNotEmpty()
+  designation: string;
 
   @ApiPropertyOptional({ type: [String] })
   @IsArray()

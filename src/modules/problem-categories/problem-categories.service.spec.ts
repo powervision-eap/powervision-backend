@@ -76,6 +76,22 @@ describe('ProblemCategoriesService', () => {
         order: { sequence: 'ASC', name: 'ASC' },
       });
     });
+
+    it('should use default page 1 and limit 20 when called without arguments', async () => {
+      categoryRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      const result = await service.findAll();
+
+      expect(categoryRepository.findAndCount).toHaveBeenCalledWith({
+        where: { deletedAt: IsNull() },
+        relations: ['categorySet'],
+        skip: 0,
+        take: 20,
+        order: { sequence: 'ASC', name: 'ASC' },
+      });
+      expect(result.meta.page).toBe(1);
+      expect(result.meta.limit).toBe(20);
+    });
   });
 
   describe('findById', () => {
@@ -206,6 +222,39 @@ describe('ProblemCategoriesService', () => {
         ConflictException,
       );
       expect(categoryRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should skip conflict check when code is unchanged', async () => {
+      const id = 'cat-uuid';
+      const existingCategory = { id, code: 'PERSONAL', name: 'Personal Issues' };
+      const updatedCategory = { ...existingCategory, name: 'New Name', updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      categoryRepository.findOne.mockResolvedValueOnce(existingCategory as any);
+      categoryRepository.save.mockResolvedValue(updatedCategory as any);
+
+      const result = await service.update(id, { code: 'PERSONAL', name: 'New Name' }, actorId);
+
+      // Only one findOne call (findById), no second conflict-check call
+      expect(categoryRepository.findOne).toHaveBeenCalledTimes(1);
+      expect(categoryRepository.save).toHaveBeenCalled();
+      expect(result.name).toBe('New Name');
+    });
+
+    it('should skip conflict check when code is not in dto', async () => {
+      const id = 'cat-uuid';
+      const existingCategory = { id, code: 'PERSONAL', name: 'Personal Issues' };
+      const updatedCategory = { ...existingCategory, name: 'New Name', updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      categoryRepository.findOne.mockResolvedValueOnce(existingCategory as any);
+      categoryRepository.save.mockResolvedValue(updatedCategory as any);
+
+      await service.update(id, { name: 'New Name' }, actorId);
+
+      // Only one findOne call (findById), no conflict check
+      expect(categoryRepository.findOne).toHaveBeenCalledTimes(1);
+      expect(categoryRepository.save).toHaveBeenCalled();
     });
   });
 
@@ -377,6 +426,54 @@ describe('ProblemCategoriesService', () => {
       ).rejects.toThrow(NotFoundException);
       expect(subcategoryRepository.save).not.toHaveBeenCalled();
       expect(auditService.log).not.toHaveBeenCalled();
+    });
+
+    it('should throw ConflictException if updated code conflicts with an existing subcategory', async () => {
+      const subId = 'sub-uuid';
+      const existingSub = { id: subId, categoryId: 'cat-uuid', code: 'ANXIETY', name: 'Anxiety' };
+      const conflictSub = { id: 'other-uuid', code: 'DEPRESSION' };
+      const actorId = 'actor-uuid';
+
+      subcategoryRepository.findOne
+        .mockResolvedValueOnce(existingSub as any) // findSubcategory
+        .mockResolvedValueOnce(conflictSub as any); // conflict check
+
+      await expect(
+        service.updateSubcategory(subId, { code: 'DEPRESSION' }, actorId),
+      ).rejects.toThrow(ConflictException);
+      expect(subcategoryRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should skip conflict check when code is unchanged', async () => {
+      const subId = 'sub-uuid';
+      const existingSub = { id: subId, categoryId: 'cat-uuid', code: 'ANXIETY', name: 'Anxiety' };
+      const updatedSub = { ...existingSub, name: 'Updated Anxiety', updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      subcategoryRepository.findOne.mockResolvedValueOnce(existingSub as any);
+      subcategoryRepository.save.mockResolvedValue(updatedSub as any);
+
+      await service.updateSubcategory(subId, { code: 'ANXIETY', name: 'Updated Anxiety' }, actorId);
+
+      // Only one findOne (findSubcategory), no second conflict-check call
+      expect(subcategoryRepository.findOne).toHaveBeenCalledTimes(1);
+      expect(subcategoryRepository.save).toHaveBeenCalled();
+    });
+
+    it('should skip conflict check when code is not in dto', async () => {
+      const subId = 'sub-uuid';
+      const existingSub = { id: subId, categoryId: 'cat-uuid', code: 'ANXIETY', name: 'Anxiety' };
+      const updatedSub = { ...existingSub, name: 'Updated Anxiety', updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      subcategoryRepository.findOne.mockResolvedValueOnce(existingSub as any);
+      subcategoryRepository.save.mockResolvedValue(updatedSub as any);
+
+      await service.updateSubcategory(subId, { name: 'Updated Anxiety' }, actorId);
+
+      // Only one findOne call (findSubcategory), no conflict check
+      expect(subcategoryRepository.findOne).toHaveBeenCalledTimes(1);
+      expect(subcategoryRepository.save).toHaveBeenCalled();
     });
   });
 

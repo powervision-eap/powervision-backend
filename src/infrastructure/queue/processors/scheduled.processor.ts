@@ -15,14 +15,14 @@ import {
   User,
   Session,
   PushNotificationToken,
+  Contract,
+  AccountPoc,
 } from '@/database/entities';
+import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
 interface ScheduledJobData {
   type: string;
 }
-
-/** Nil UUID used as actorId for system-initiated audit log entries (e.g. session timeout, scheduled cleanup) */
-const SYSTEM_ACTOR_ID = '00000000-0000-0000-0000-000000000000';
 
 /**
  * Scheduled processor - Handles all repeatable/cron jobs
@@ -50,6 +50,10 @@ export class ScheduledProcessor extends WorkerHost {
     private readonly appointmentRepo: Repository<Session>,
     @InjectRepository(PushNotificationToken)
     private readonly pushTokenRepo: Repository<PushNotificationToken>,
+    @InjectRepository(Contract)
+    private readonly contractRepo: Repository<Contract>,
+    @InjectRepository(AccountPoc)
+    private readonly pocRepo: Repository<AccountPoc>,
     @InjectQueue('email')
     private readonly emailQueue: Queue,
     @InjectQueue('notification')
@@ -83,6 +87,9 @@ export class ScheduledProcessor extends WorkerHost {
           break;
         case 'appointment-reminder-1h':
           await this.handleAppointmentReminder1h();
+          break;
+        case 'contract-expiry-check':
+          await this.handleContractExpiryCheck();
           break;
         default:
           this.logger.warn(`Unknown scheduled job type: ${type}`);
@@ -325,6 +332,129 @@ export class ScheduledProcessor extends WorkerHost {
 
     this.logger.log(
       `Appointment reminder (${reminderType}): sent ${sentCount} reminders for sessions in window`,
+    );
+  }
+
+  /**
+   * Check for contracts expiring within 30 days (alert Account Manager)
+   * and within 90 days (alert HR POC).
+   * Runs weekly on Monday at 9am (PH time, UTC+8 → 01:00 UTC).
+   * Uses cache-based idempotency to avoid duplicate alerts within the same window.
+   */
+  private async handleContractExpiryCheck(): Promise<void> {
+    const now = new Date();
+    const in90days = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+
+    // Find active contracts expiring within 90 days, join account + manager for email resolution
+    const expiringContracts = await this.contractRepo
+      .createQueryBuilder('contract')
+      .leftJoinAndSelect('contract.account', 'account')
+      .leftJoinAndSelect('account.manager', 'manager')
+      .where('contract.status = :status', { status: 'active' })
+      .andWhere('contract.end_date <= :in90days', { in90days })
+      .andWhere('contract.end_date > :now', { now })
+      .andWhere('contract.deleted_at IS NULL')
+      .getMany();
+
+    let alertsSent = 0;
+
+    for (const contract of expiringContracts) {
+      const daysUntilExpiry = Math.ceil(
+        (new Date(contract.endDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
+      );
+      const isWithin30Days = daysUntilExpiry <= 30;
+      const isWithin90Days = daysUntilExpiry <= 90;
+
+      // --- 30-day alert: notify Account Manager ---
+      if (isWithin30Days) {
+        const cacheKey30 = `contract-expiry:${contract.id}:30`;
+        const alreadyAlerted30 = await this.cacheManager.get(cacheKey30);
+        if (!alreadyAlerted30) {
+          const managerEmail = contract.account?.manager?.email ?? null;
+          if (managerEmail) {
+            await this.emailQueue.add(
+              'send-contract-expiry-alert',
+              {
+                to: managerEmail,
+                contractId: contract.id,
+                contractNumber: contract.contractNumber,
+                accountId: contract.accountId,
+                daysUntilExpiry,
+                alertWindow: 30,
+                recipient: 'account_manager',
+                subject: `⚠️ Contract Expiring Soon — ${contract.contractNumber} (${daysUntilExpiry} days)`,
+                htmlContent: `
+                  <p>Contract <strong>${contract.contractNumber}</strong> for account
+                  <strong>${contract.account?.name ?? contract.accountId}</strong> will expire in
+                  <strong>${daysUntilExpiry} day(s)</strong> on
+                  <strong>${new Date(contract.endDate).toLocaleDateString()}</strong>.</p>
+                  <p>Please take action to renew or extend this contract.</p>
+                `,
+              },
+              {
+                jobId: `contract-expiry-30d-${contract.id}`,
+              },
+            );
+            // Idempotency: expire cache after 8 days so it fires again next week only if still active
+            await this.cacheManager.set(cacheKey30, true, 8 * 24 * 60 * 60 * 1000);
+            alertsSent++;
+          } else {
+            this.logger.warn(
+              `No account manager email found for account ${contract.accountId} (contract ${contract.contractNumber}); skipping 30-day alert`,
+            );
+          }
+        }
+      }
+
+      // --- 90-day alert: notify HR POC (only when NOT already in the 30-day window) ---
+      else if (isWithin90Days) {
+        const cacheKey90 = `contract-expiry:${contract.id}:90`;
+        const alreadyAlerted90 = await this.cacheManager.get(cacheKey90);
+        if (!alreadyAlerted90) {
+          // Look up active HR POC for this account
+          const hrPoc = await this.pocRepo.findOne({
+            where: { accountId: contract.accountId, isActive: true, deletedAt: IsNull() },
+            order: { createdAt: 'ASC' },
+          });
+
+          if (hrPoc) {
+            await this.emailQueue.add(
+              'send-contract-expiry-alert',
+              {
+                to: hrPoc.email,
+                contractId: contract.id,
+                contractNumber: contract.contractNumber,
+                accountId: contract.accountId,
+                daysUntilExpiry,
+                alertWindow: 90,
+                recipient: 'hr_poc',
+                recipientName: `${hrPoc.firstName} ${hrPoc.lastName}`,
+                subject: `Contract Renewal Notice — ${contract.contractNumber} (${daysUntilExpiry} days remaining)`,
+                htmlContent: `
+                  <p>Dear ${hrPoc.firstName},</p>
+                  <p>This is an advance notice that contract <strong>${contract.contractNumber}</strong>
+                  will expire in <strong>${daysUntilExpiry} day(s)</strong> on
+                  <strong>${new Date(contract.endDate).toLocaleDateString()}</strong>.</p>
+                  <p>Your PowerVision account manager will be in touch regarding renewal options.</p>
+                `,
+              },
+              {
+                jobId: `contract-expiry-90d-${contract.id}`,
+              },
+            );
+            await this.cacheManager.set(cacheKey90, true, 8 * 24 * 60 * 60 * 1000);
+            alertsSent++;
+          } else {
+            this.logger.warn(
+              `No active HR POC found for account ${contract.accountId} (contract ${contract.contractNumber})`,
+            );
+          }
+        }
+      }
+    }
+
+    this.logger.log(
+      `Contract expiry check: found ${expiringContracts.length} expiring contracts, sent ${alertsSent} alerts`,
     );
   }
 }

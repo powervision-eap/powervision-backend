@@ -5,6 +5,7 @@ import { QueueReportExportDto } from './dto';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
 
 @ApiTags('Reports')
 @ApiBearerAuth()
@@ -146,8 +147,8 @@ export class ReportsController {
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Queue a report export (PDF/CSV/XLSX)' })
-  async queueExport(@Body() dto: QueueReportExportDto) {
-    return this.reportsService.queueExport(dto.type, dto.format, dto.filters || {});
+  async queueExport(@Body() dto: QueueReportExportDto, @CurrentUser('sub') actorId: string) {
+    return this.reportsService.queueExport(dto.type, dto.format, dto.filters || {}, actorId);
   }
 
   @Get('user-summary')

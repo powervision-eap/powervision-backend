@@ -3,11 +3,14 @@ import {
   IsOptional,
   IsInt,
   Min,
+  Max,
   IsDateString,
   IsBoolean,
   IsUUID,
   IsNumber,
   IsIn,
+  ValidateIf,
+  IsNotEmpty,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CONTRACT_STATUS } from '../../../database/entities/contract.entity';
@@ -77,8 +80,8 @@ export class CreateContractDto {
   @IsOptional()
   clientType?: string;
 
-  @ApiPropertyOptional({ default: 'PHP' })
-  @IsString()
+  @ApiPropertyOptional({ default: 'PHP', enum: ['PHP', 'USD'] })
+  @IsIn(['PHP', 'USD'])
   @IsOptional()
   currency?: string;
 
@@ -96,4 +99,22 @@ export class CreateContractDto {
   @IsBoolean()
   @IsOptional()
   dataDestructionRequired?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Data retention period in months. Required when dataDestructionRequired is true.',
+  })
+  @ValidateIf((o: CreateContractDto) => o.dataDestructionRequired === true)
+  @IsNotEmpty({ message: 'retentionPeriodMonths is required when dataDestructionRequired is true' })
+  @IsInt()
+  @Min(1)
+  @Max(120)
+  retentionPeriodMonths?: number;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'Premium Access (Wellbeing Assessment Reports)',
+  })
+  @IsBoolean()
+  @IsOptional()
+  premiumAccess?: boolean;
 }

@@ -4,6 +4,8 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Repository } from 'typeorm';
 import { Queue } from 'bullmq';
 import { ImportJob, ImportJobError } from '@/database/entities';
+import { AuditService } from '@/modules/audit/audit.service';
+import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
 @Injectable()
 export class ImportService {
@@ -12,6 +14,7 @@ export class ImportService {
     private readonly importJobRepository: Repository<ImportJob>,
     @InjectQueue('import')
     private readonly importQueue: Queue,
+    private readonly auditService: AuditService,
   ) {}
 
   async createJob(
@@ -31,6 +34,14 @@ export class ImportService {
       createdBy: actorId,
     });
     const saved = await this.importJobRepository.save(job);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'import_job',
+      entityId: saved.id,
+      actorId,
+      newValue: { accountId, type, fileName, totalRows },
+    });
 
     // Queue for background processing
     await this.importQueue.add('process-import', {
@@ -81,6 +92,13 @@ export class ImportService {
       status: 'completed',
       completedAt: new Date(),
     });
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'import_job',
+      entityId: id,
+      actorId: SYSTEM_ACTOR_ID,
+      newValue: { status: 'completed' },
+    });
   }
 
   async fail(id: string, errors: ImportJobError[]): Promise<void> {
@@ -88,6 +106,13 @@ export class ImportService {
       status: 'failed',
       errors,
       completedAt: new Date(),
+    });
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'import_job',
+      entityId: id,
+      actorId: SYSTEM_ACTOR_ID,
+      newValue: { status: 'failed', errorCount: errors.length },
     });
   }
 }

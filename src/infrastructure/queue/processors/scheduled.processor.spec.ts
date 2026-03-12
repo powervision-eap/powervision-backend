@@ -15,6 +15,8 @@ import {
   User,
   Session,
   PushNotificationToken,
+  Contract,
+  AccountPoc,
 } from '@/database/entities';
 
 describe('ScheduledProcessor', () => {
@@ -26,6 +28,8 @@ describe('ScheduledProcessor', () => {
   let userRepo: jest.Mocked<Repository<User>>;
   let appointmentRepo: jest.Mocked<Repository<Session>>;
   let pushTokenRepo: jest.Mocked<Repository<PushNotificationToken>>;
+  let contractRepo: jest.Mocked<Repository<Contract>>;
+  let pocRepo: jest.Mocked<Repository<AccountPoc>>;
   let emailQueue: jest.Mocked<Queue>;
   let notificationQueue: jest.Mocked<Queue>;
   let cacheManager: jest.Mocked<Cache>;
@@ -74,6 +78,17 @@ describe('ScheduledProcessor', () => {
           useValue: { find: jest.fn() },
         },
         {
+          provide: getRepositoryToken(Contract),
+          useValue: {
+            createQueryBuilder: jest.fn(),
+            findOne: jest.fn(),
+          },
+        },
+        {
+          provide: getRepositoryToken(AccountPoc),
+          useValue: { findOne: jest.fn() },
+        },
+        {
           provide: getQueueToken('email'),
           useValue: { add: jest.fn() },
         },
@@ -96,6 +111,8 @@ describe('ScheduledProcessor', () => {
     userRepo = module.get(getRepositoryToken(User));
     appointmentRepo = module.get(getRepositoryToken(Session));
     pushTokenRepo = module.get(getRepositoryToken(PushNotificationToken));
+    contractRepo = module.get(getRepositoryToken(Contract));
+    pocRepo = module.get(getRepositoryToken(AccountPoc));
     emailQueue = module.get(getQueueToken('email'));
     notificationQueue = module.get(getQueueToken('notification'));
     cacheManager = module.get(CACHE_MANAGER);
@@ -138,7 +155,7 @@ describe('ScheduledProcessor', () => {
           action: 'LOGOUT',
           entityType: 'user_session',
           entityId: 'session-1',
-          actorId: '00000000-0000-0000-0000-000000000000',
+          actorId: '00000000-0000-0000-0000-000000000001',
         }),
       );
     });
@@ -511,6 +528,187 @@ describe('ScheduledProcessor', () => {
         },
         expect.objectContaining({ jobId: expect.any(String) }),
       );
+    });
+  });
+
+  describe('process - contract-expiry-check', () => {
+    it('should log and skip when no contracts are expiring', async () => {
+      const mockQueryBuilder = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+      };
+
+      contractRepo.createQueryBuilder = jest.fn().mockReturnValue(mockQueryBuilder);
+
+      const mockJob = { id: 'job-ce', data: { type: 'contract-expiry-check' } } as Job;
+      const logSpy = jest.spyOn(Logger.prototype, 'log');
+
+      await processor.process(mockJob);
+
+      expect(contractRepo.createQueryBuilder).toHaveBeenCalledWith('contract');
+      expect(emailQueue.add).not.toHaveBeenCalled();
+      expect(logSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Contract expiry check: found 0 expiring contracts'),
+      );
+    });
+
+    it('should send 30-day alert to account manager when manager email is available', async () => {
+      const now = new Date();
+      const in20days = new Date(now.getTime() + 20 * 24 * 60 * 60 * 1000);
+      const expiringContract = {
+        id: 'contract-uuid',
+        contractNumber: 'CNT-001',
+        accountId: 'account-uuid',
+        endDate: in20days,
+        account: { name: 'Acme Corp', manager: { email: 'manager@acme.com' } },
+      };
+
+      const mockQueryBuilder = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([expiringContract]),
+      };
+
+      contractRepo.createQueryBuilder = jest.fn().mockReturnValue(mockQueryBuilder);
+      cacheManager.get.mockResolvedValue(null);
+      cacheManager.set.mockResolvedValue(undefined as any);
+      // daysUntilExpiry ≈ 20 → isWithin30Days=true, so the else-if 90-day branch is skipped entirely.
+      // Stub explicitly to document intent: no HR POC lookup should occur for a 30-day contract.
+      pocRepo.findOne.mockResolvedValue(null);
+      emailQueue.add.mockResolvedValue(undefined as any);
+
+      const mockJob = { id: 'job-ce-30', data: { type: 'contract-expiry-check' } } as Job;
+
+      await processor.process(mockJob);
+
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'send-contract-expiry-alert',
+        expect.objectContaining({
+          to: 'manager@acme.com',
+          alertWindow: 30,
+          recipient: 'account_manager',
+        }),
+        expect.objectContaining({ jobId: 'contract-expiry-30d-contract-uuid' }),
+      );
+      // The 90-day branch must not fire for a contract already in the 30-day window
+      expect(pocRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('should send 90-day alert to HR POC using `to` field', async () => {
+      const now = new Date();
+      const in60days = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
+      const expiringContract = {
+        id: 'contract-uuid-2',
+        contractNumber: 'CNT-002',
+        accountId: 'account-uuid-2',
+        endDate: in60days,
+        account: { name: 'Beta Inc', manager: null },
+      };
+
+      const mockQueryBuilder = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([expiringContract]),
+      };
+
+      contractRepo.createQueryBuilder = jest.fn().mockReturnValue(mockQueryBuilder);
+      cacheManager.get.mockResolvedValue(null);
+      cacheManager.set.mockResolvedValue(undefined as any);
+      pocRepo.findOne.mockResolvedValue({
+        email: 'hrpoc@beta.com',
+        firstName: 'Jane',
+        lastName: 'Smith',
+      } as any);
+      emailQueue.add.mockResolvedValue(undefined as any);
+
+      const mockJob = { id: 'job-ce-90', data: { type: 'contract-expiry-check' } } as Job;
+
+      await processor.process(mockJob);
+
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'send-contract-expiry-alert',
+        expect.objectContaining({
+          to: 'hrpoc@beta.com',
+          alertWindow: 90,
+          recipient: 'hr_poc',
+        }),
+        expect.objectContaining({ jobId: 'contract-expiry-90d-contract-uuid-2' }),
+      );
+    });
+
+    it('should skip 30-day alert and warn when account has no manager email', async () => {
+      const now = new Date();
+      const in15days = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+      const expiringContract = {
+        id: 'contract-no-mgr',
+        contractNumber: 'CNT-003',
+        accountId: 'account-uuid-3',
+        endDate: in15days,
+        account: { name: 'Gamma Ltd', manager: null },
+      };
+
+      const mockQueryBuilder = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([expiringContract]),
+      };
+
+      contractRepo.createQueryBuilder = jest.fn().mockReturnValue(mockQueryBuilder);
+      cacheManager.get.mockResolvedValue(null);
+      pocRepo.findOne.mockResolvedValue(null);
+
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
+      const mockJob = { id: 'job-ce-nomgr', data: { type: 'contract-expiry-check' } } as Job;
+
+      await processor.process(mockJob);
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('No account manager email found for account account-uuid-3'),
+      );
+    });
+  });
+
+  describe('process - contract-expiry-check no HR POC', () => {
+    it('should log warning when no HR POC is found for a 90-day expiry contract', async () => {
+      const now = new Date();
+      const in60days = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
+      const expiringContract = {
+        id: 'contract-no-poc',
+        contractNumber: 'CNT-090',
+        accountId: 'account-no-poc',
+        endDate: in60days,
+        account: { name: 'NoPoc Corp', manager: null },
+      };
+
+      const mockQueryBuilder = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([expiringContract]),
+      };
+
+      contractRepo.createQueryBuilder = jest.fn().mockReturnValue(mockQueryBuilder);
+      cacheManager.get.mockResolvedValue(null);
+      // No HR POC found
+      pocRepo.findOne.mockResolvedValue(null);
+
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
+      const mockJob = {
+        id: 'job-ce-nopoc',
+        data: { type: 'contract-expiry-check' },
+      } as Job;
+
+      await processor.process(mockJob);
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('No active HR POC found for account account-no-poc'),
+      );
+      expect(emailQueue.add).not.toHaveBeenCalled();
     });
   });
 

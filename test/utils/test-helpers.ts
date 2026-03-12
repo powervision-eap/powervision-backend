@@ -41,6 +41,9 @@ export function createMockRepository() {
     create: jest.fn().mockImplementation((dto) => dto),
     save: jest.fn().mockImplementation((entity) => Promise.resolve({ id: 'mock-uuid', ...entity })),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
+    upsert: jest
+      .fn()
+      .mockResolvedValue({ identifiers: [{ id: 'mock-uuid' }], generatedMaps: [], raw: [] }),
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
     softDelete: jest.fn().mockResolvedValue({ affected: 1 }),
     count: jest.fn().mockResolvedValue(0),

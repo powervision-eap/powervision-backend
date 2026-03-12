@@ -17,7 +17,7 @@ describe('ProvidersController', () => {
     email: 'john.doe@example.com',
     phone: '555-0100',
     licenseNumber: 'PSY123456',
-    specializations: 'Clinical Psychology',
+    specializations: ['Clinical Psychology'],
     credentials: 'PhD, Licensed Psychologist',
     photoUrl: null,
     bio: 'Experienced clinical psychologist',
@@ -78,7 +78,7 @@ describe('ProvidersController', () => {
         email: 'john.doe@example.com',
         phone: '555-0100',
         licenseNumber: 'PSY123456',
-        specializations: 'Clinical Psychology',
+        specializations: ['Clinical Psychology'],
         isActive: true,
       };
 
@@ -165,7 +165,7 @@ describe('ProvidersController', () => {
   describe('update', () => {
     it('should update a provider', async () => {
       const dto: UpdateProviderDto = {
-        specializations: 'Clinical Psychology, Family Therapy',
+        specializations: ['Clinical Psychology', 'Family Therapy'],
       };
 
       const updatedProvider = { ...mockProvider, ...dto };

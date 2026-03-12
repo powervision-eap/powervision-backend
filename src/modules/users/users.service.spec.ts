@@ -1,6 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { UsersService } from './users.service';
@@ -520,6 +525,15 @@ describe('UsersService', () => {
       await service.update('pw-id', { password: 'NewPass@1!Aa' } as any, 'actor');
 
       expect(bcrypt.hash).toHaveBeenCalledWith('NewPass@1!Aa', 10);
+    });
+
+    it('should throw BadRequestException for a too-short password', async () => {
+      const existing = createUser({ id: 'pw-id' });
+      userRepo.findOne.mockResolvedValue(existing);
+
+      await expect(service.update('pw-id', { password: 'Sh@1' } as any, 'actor')).rejects.toThrow(
+        BadRequestException,
+      );
     });
 
     it('should throw ConflictException when updating to an email that already exists', async () => {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { SystemSetting } from '@/database/entities';
+import { AuditService } from '@/modules/audit/audit.service';
 import { UpdateSessionTimeoutDto } from './dto/session-timeout.dto';
 
 const KEYS = {
@@ -24,6 +25,7 @@ export class SettingsService {
   constructor(
     @InjectRepository(SystemSetting)
     private readonly repo: Repository<SystemSetting>,
+    private readonly auditService: AuditService,
   ) {}
 
   async getSessionTimeoutConfig(): Promise<SessionTimeoutConfig> {
@@ -65,11 +67,31 @@ export class SettingsService {
     actorId: string,
     description: string,
   ): Promise<void> {
+    // Pre-read for audit trail (old value / entity id) — write path is atomic via upsert below
     const existing = await this.repo.findOne({ where: { key } });
-    if (existing) {
-      await this.repo.update(existing.id, { value, updatedBy: actorId });
-    } else {
-      await this.repo.save(this.repo.create({ key, value, description, createdBy: actorId }));
-    }
+
+    // Atomic INSERT ... ON CONFLICT (key) DO UPDATE — prevents duplicate-key errors under
+    // concurrent admin requests (TOCTOU-safe; TypeORM 0.3 maps to PG ON CONFLICT DO UPDATE)
+    const result = await this.repo.upsert(
+      {
+        key,
+        value,
+        description,
+        updatedBy: actorId,
+        ...(existing ? {} : { createdBy: actorId }),
+      },
+      ['key'],
+    );
+
+    const entityId = existing?.id ?? (result.identifiers[0]?.id as string);
+
+    await this.auditService.log({
+      action: existing ? 'UPDATE' : 'CREATE',
+      entityType: 'system_setting',
+      entityId,
+      actorId,
+      oldValue: existing ? { key, value: existing.value } : undefined,
+      newValue: { key, value },
+    });
   }
 }

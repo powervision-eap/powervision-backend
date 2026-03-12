@@ -1108,4 +1108,69 @@ describe('ReportProcessor', () => {
       );
     });
   });
+
+  describe('process - utilization-detailed with null provider', () => {
+    it('should fall back to empty string when provider is null', async () => {
+      const sessions = [
+        {
+          id: 'session-no-prov',
+          caseId: 'case-np-1',
+          status: 'completed',
+          scheduledAt: new Date('2026-03-01'),
+          completedAt: new Date('2026-03-01'),
+          duration: 60,
+          provider: null, // null provider — should produce empty string
+        },
+      ] as unknown as Session[];
+
+      const jobData: ReportJobData = {
+        type: 'utilization-detailed',
+        format: 'csv',
+        filters: {},
+      };
+
+      const mockJob = {
+        id: 'job-ud-null-prov',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      sessionRepo.find.mockResolvedValue(sessions);
+      csvGenerator.generate.mockReturnValue(Buffer.from('csv'));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/ud-null.csv');
+
+      const result = await processor.process(mockJob);
+
+      expect(csvGenerator.generate).toHaveBeenCalledWith([
+        expect.objectContaining({ provider: '' }),
+      ]);
+      expect(result.fileUrl).toBe('https://blob.storage/ud-null.csv');
+    });
+  });
+
+  describe('process - account report with date filter', () => {
+    it('should apply createdAt date filter for account report', async () => {
+      const jobData: ReportJobData = {
+        type: 'account',
+        format: 'csv',
+        filters: { startDate: '2026-01-01', endDate: '2026-03-31' },
+      };
+
+      const mockJob = {
+        id: 'job-acct-date',
+        data: jobData,
+      } as unknown as Job<ReportJobData>;
+
+      caseRepo.find.mockResolvedValue([]);
+      csvGenerator.generate.mockReturnValue(Buffer.from('csv'));
+      blobService.uploadFile.mockResolvedValue('https://blob.storage/acct-date.csv');
+
+      await processor.process(mockJob);
+
+      expect(caseRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ createdAt: expect.any(Object) }),
+        }),
+      );
+    });
+  });
 });

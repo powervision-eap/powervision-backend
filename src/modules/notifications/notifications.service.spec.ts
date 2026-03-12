@@ -3,7 +3,12 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bullmq';
 import { NotificationsService } from './notifications.service';
 import { PushNotificationToken, Session } from '@/database/entities';
-import { createMockRepository, createMockQueue } from '../../../test/utils/test-helpers';
+import { AuditService } from '../audit/audit.service';
+import {
+  createMockRepository,
+  createMockQueue,
+  createMockAuditService,
+} from '../../../test/utils/test-helpers';
 import { createSession } from '../../../test/utils/fixtures';
 
 describe('NotificationsService', () => {
@@ -11,11 +16,13 @@ describe('NotificationsService', () => {
   let tokenRepository: ReturnType<typeof createMockRepository>;
   let sessionRepository: ReturnType<typeof createMockRepository>;
   let notificationQueue: ReturnType<typeof createMockQueue>;
+  let auditService: ReturnType<typeof createMockAuditService>;
 
   beforeEach(async () => {
     tokenRepository = createMockRepository();
     sessionRepository = createMockRepository();
     notificationQueue = createMockQueue();
+    auditService = createMockAuditService();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -31,6 +38,10 @@ describe('NotificationsService', () => {
         {
           provide: getQueueToken('notification'),
           useValue: notificationQueue,
+        },
+        {
+          provide: AuditService,
+          useValue: auditService,
         },
       ],
     }).compile();
@@ -80,6 +91,15 @@ describe('NotificationsService', () => {
         isActive: true,
         createdBy: employeeId,
       });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'push_notification_token',
+          entityId: savedToken.id,
+          actorId: employeeId,
+          newValue: { platform: registerTokenDto.platform },
+        }),
+      );
       expect(result).toEqual(savedToken);
     });
 
@@ -123,6 +143,16 @@ describe('NotificationsService', () => {
         { employeeId, token, isActive: true },
         { isActive: false },
       );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'push_notification_token',
+          // entityId is null — no UUID available from a criteria-based update
+          entityId: null,
+          actorId: employeeId,
+          newValue: { isActive: false },
+        }),
+      );
       expect(result).toEqual({ unregistered: true });
     });
 
@@ -130,6 +160,14 @@ describe('NotificationsService', () => {
       tokenRepository.update.mockResolvedValue({ affected: 0 });
 
       await expect(service.unregisterToken(employeeId, token)).resolves.not.toThrow();
+    });
+
+    it('should not audit when token was not found (affected = 0)', async () => {
+      tokenRepository.update.mockResolvedValue({ affected: 0 });
+
+      await service.unregisterToken(employeeId, token);
+
+      expect(auditService.log).not.toHaveBeenCalled();
     });
   });
 

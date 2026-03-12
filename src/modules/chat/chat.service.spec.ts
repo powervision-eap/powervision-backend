@@ -3,8 +3,9 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ChatService } from './chat.service';
 import { AzureSignalRService } from '@/integrations/azure-signalr/azure-signalr.service';
+import { AuditService } from '@/modules/audit/audit.service';
 import { ChatMessage, Case } from '@/database/entities';
-import { createMockRepository } from '../../../test/utils/test-helpers';
+import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createCase } from '../../../test/utils/fixtures';
 
 describe('ChatService', () => {
@@ -16,6 +17,7 @@ describe('ChatService', () => {
     addUserToGroup: jest.Mock;
     removeUserFromGroup: jest.Mock;
   };
+  let auditService: ReturnType<typeof createMockAuditService>;
 
   beforeEach(async () => {
     chatMessageRepository = createMockRepository();
@@ -25,6 +27,7 @@ describe('ChatService', () => {
       addUserToGroup: jest.fn(),
       removeUserFromGroup: jest.fn(),
     };
+    auditService = createMockAuditService();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -40,6 +43,10 @@ describe('ChatService', () => {
         {
           provide: AzureSignalRService,
           useValue: signalRService,
+        },
+        {
+          provide: AuditService,
+          useValue: auditService,
         },
       ],
     }).compile();
@@ -99,6 +106,14 @@ describe('ChatService', () => {
         fileUrl: null,
         createdBy: senderId,
       });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'chat_message',
+          entityId: savedMessage.id,
+          actorId: senderId,
+        }),
+      );
       expect(signalRService.sendToGroup).toHaveBeenCalledWith(`case:${sendMessageDto.caseId}`, {
         type: 'new_message',
         message: savedMessage,
@@ -327,6 +342,14 @@ describe('ChatService', () => {
       expect(queryBuilder.andWhere).toHaveBeenCalledWith('sender_type = :otherSenderType', {
         otherSenderType: 'provider',
       });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'chat_message',
+          entityId: caseId,
+          actorId: userId,
+        }),
+      );
       expect(signalRService.sendToGroup).toHaveBeenCalledWith(`case:${caseId}`, {
         type: 'messages_read',
         readBy: userId,

@@ -205,6 +205,23 @@ describe('AccountsService', () => {
       );
     });
 
+    it('should record headcount history when headcount is updated to 0', async () => {
+      const existing = createAccount({ id: 'hc-id', headcount: 50 });
+      accountRepo.findOne.mockResolvedValue(existing);
+      accountRepo.save.mockResolvedValue({ ...existing, headcount: 0 });
+
+      await service.update('hc-id', { headcount: 0 } as any, 'actor-uuid');
+
+      expect(headcountHistoryRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountId: 'hc-id',
+          headcount: 0,
+          source: 'manual',
+          createdBy: 'actor-uuid',
+        }),
+      );
+    });
+
     it('should not record headcount if unchanged', async () => {
       const existing = createAccount({ id: 'hc-id', headcount: 100 });
       accountRepo.findOne.mockResolvedValue(existing);
@@ -221,6 +238,39 @@ describe('AccountsService', () => {
       await expect(service.update('missing', { name: 'Test' } as any, 'actor')).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('should throw BadRequestException if companyCode is changed after creation', async () => {
+      const existing = createAccount({ id: 'acc-id', companyCode: 'ACME01' } as any);
+      accountRepo.findOne.mockResolvedValue(existing);
+
+      const rejection = service.update('acc-id', { companyCode: 'NEWCODE' } as any, 'actor-uuid');
+      await expect(rejection).rejects.toBeInstanceOf(BadRequestException);
+      await expect(rejection).rejects.toMatchObject({
+        message: expect.stringMatching(/cannot be changed/i),
+      });
+    });
+
+    it('should allow setting companyCode if it was null (first assignment)', async () => {
+      const existing = createAccount({ id: 'acc-id', companyCode: null } as any);
+      accountRepo.findOne.mockResolvedValue(existing);
+      accountRepo.save.mockResolvedValue({ ...existing, companyCode: 'ACME01' });
+
+      await expect(
+        service.update('acc-id', { companyCode: 'ACME01' } as any, 'actor-uuid'),
+      ).resolves.toBeDefined();
+      expect(accountRepo.save).toHaveBeenCalled();
+    });
+
+    it('should allow update when companyCode is unchanged', async () => {
+      const existing = createAccount({ id: 'acc-id', companyCode: 'ACME01', headcount: 50 } as any);
+      accountRepo.findOne.mockResolvedValue(existing);
+      accountRepo.save.mockResolvedValue({ ...existing, name: 'New Name' });
+
+      await expect(
+        service.update('acc-id', { companyCode: 'ACME01', name: 'New Name' } as any, 'actor-uuid'),
+      ).resolves.toBeDefined();
+      expect(accountRepo.save).toHaveBeenCalled();
     });
   });
 
@@ -617,6 +667,22 @@ describe('AccountsService', () => {
         service.updateContractStatus('acc-id', 'missing-contract', 'active', 'actor-uuid'),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it('should throw BadRequestException if contract has an unknown/unmapped status', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const contract = {
+        id: 'contract-id',
+        accountId: 'acc-id',
+        status: 'unknown_status', // not in the validTransitions map → ?? [] fallback
+        deletedAt: null,
+      };
+      contractRepo.findOne.mockResolvedValue(contract);
+
+      await expect(
+        service.updateContractStatus('acc-id', 'contract-id', 'active', 'actor-uuid'),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('updatePoc', () => {
@@ -702,6 +768,18 @@ describe('AccountsService', () => {
   });
 
   describe('submitHeadcount', () => {
+    it('should throw NotFoundException if account does not exist', async () => {
+      accountRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.submitHeadcount(
+          'missing',
+          { headcount: 100, effectiveDate: '2025-03-01' },
+          'actor',
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+
     it('should create headcount history and update account', async () => {
       const account = createAccount({ id: 'acc-id', headcount: 100 });
       accountRepo.findOne.mockResolvedValue(account);
@@ -894,6 +972,66 @@ describe('AccountsService', () => {
           actorId: 'actor-uuid',
         }),
       );
+    });
+
+    it('should update secondaryLogoUrl and log audit', async () => {
+      const account = createAccount({ id: 'acc-id', secondaryLogoUrl: null } as any);
+      accountRepo.findOne.mockResolvedValue(account);
+      accountRepo.save.mockResolvedValue({
+        ...account,
+        secondaryLogoUrl: 'https://example.com/secondary.png',
+      });
+
+      const result = await service.updateBranding(
+        'acc-id',
+        'secondaryLogoUrl',
+        'https://example.com/secondary.png',
+        'actor-uuid',
+      );
+
+      expect(result.secondaryLogoUrl).toBe('https://example.com/secondary.png');
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'account',
+          entityId: 'acc-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should update faviconUrl and log audit', async () => {
+      const account = createAccount({ id: 'acc-id', faviconUrl: null } as any);
+      accountRepo.findOne.mockResolvedValue(account);
+      accountRepo.save.mockResolvedValue({
+        ...account,
+        faviconUrl: 'https://example.com/favicon.ico',
+      });
+
+      const result = await service.updateBranding(
+        'acc-id',
+        'faviconUrl',
+        'https://example.com/favicon.ico',
+        'actor-uuid',
+      );
+
+      expect(result.faviconUrl).toBe('https://example.com/favicon.ico');
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'account',
+          entityId: 'acc-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if account does not exist', async () => {
+      accountRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateBranding('missing', 'brandColor', '#ffffff', 'actor-uuid'),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 });

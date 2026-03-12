@@ -27,8 +27,11 @@ export class Provider extends BaseEntity {
   @Column({ name: 'license_number', type: 'varchar', length: 100, nullable: true, unique: true })
   licenseNumber: string | null;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
-  specializations: string | null;
+  @Column({ type: 'jsonb', nullable: true })
+  specializations: string[] | null;
+
+  @Column({ name: 'specialization_notes', type: 'varchar', length: 500, nullable: true })
+  specializationNotes: string | null;
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   credentials: string | null;
@@ -63,6 +66,37 @@ export class Provider extends BaseEntity {
   @Column({ name: 'end_date', type: 'date', nullable: true })
   endDate: Date | null;
 
-  @Column({ name: 'provider_status', type: 'varchar', length: 20, default: 'active' })
+  @Column({ name: 'provider_status', type: 'varchar', length: 30, default: 'active' })
   providerStatus: string;
 }
+
+export const PROVIDER_STATUS = [
+  'active',
+  'inactive',
+  'onboarding',
+  'probationary',
+  'on_leave',
+  'suspended',
+  'do_not_assign',
+  'terminated',
+  'resigned',
+  'non_compliant',
+  'pending_renewal',
+] as const;
+export type ProviderStatusType = (typeof PROVIDER_STATUS)[number];
+
+export const PROVIDER_SPECIALIZATIONS = [
+  'anxiety',
+  'depression',
+  'stress_management',
+  'grief_counseling',
+  'substance_abuse',
+  'relationship_issues',
+  'workplace_conflict',
+  'trauma',
+  'anger_management',
+  'family_therapy',
+  'career_counseling',
+  'financial_wellness',
+  'crisis_intervention',
+] as const;

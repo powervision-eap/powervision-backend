@@ -60,6 +60,12 @@ export class Contract extends BaseEntity {
 
   @Column({ name: 'data_destruction_required', type: 'boolean', default: false })
   dataDestructionRequired: boolean;
+
+  @Column({ name: 'retention_period_months', type: 'int', nullable: true })
+  retentionPeriodMonths: number | null;
+
+  @Column({ name: 'premium_access', type: 'boolean', default: false })
+  premiumAccess: boolean;
 }
 
 export const CONTRACT_STATUS = ['draft', 'active', 'expired', 'terminated'] as const;

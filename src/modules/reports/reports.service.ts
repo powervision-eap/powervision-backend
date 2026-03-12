@@ -12,6 +12,8 @@ import {
   HotlineLog,
   CriticalCase,
 } from '@/database/entities';
+import { AuditService } from '@/modules/audit/audit.service';
+import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
 @Injectable()
 export class ReportsService {
@@ -32,6 +34,7 @@ export class ReportsService {
     private readonly criticalCaseRepository: Repository<CriticalCase>,
     @InjectQueue('report')
     private readonly reportQueue: Queue,
+    private readonly auditService: AuditService,
   ) {}
 
   async getUtilizationReport(startDate?: Date, endDate?: Date) {
@@ -367,12 +370,15 @@ export class ReportsService {
   }
 
   async getDashboardSummary() {
-    const [totalAccounts, totalEmployees, totalCases, totalSessions] = await Promise.all([
-      this.accountRepository.count({ where: { deletedAt: IsNull() } }),
-      this.employeeRepository.count({ where: { deletedAt: IsNull() } }),
-      this.caseRepository.count({ where: { deletedAt: IsNull() } }),
-      this.sessionRepository.count({ where: { deletedAt: IsNull() } }),
-    ]);
+    const [totalAccounts, totalEmployees, totalCases, totalSessions, contracts] = await Promise.all(
+      [
+        this.accountRepository.count({ where: { deletedAt: IsNull() } }),
+        this.employeeRepository.count({ where: { deletedAt: IsNull() } }),
+        this.caseRepository.count({ where: { deletedAt: IsNull() } }),
+        this.sessionRepository.count({ where: { deletedAt: IsNull() } }),
+        this.contractRepository.find({ where: { deletedAt: IsNull() } }),
+      ],
+    );
 
     const openCases = await this.caseRepository.count({
       where: { status: 'open', deletedAt: IsNull() },
@@ -386,6 +392,13 @@ export class ReportsService {
       where: { status: 'active', deletedAt: IsNull() },
     });
 
+    const totalSessionsAvailable = contracts.reduce((sum, c) => sum + (c.sessionLimit || 0), 0);
+    const totalSessionsUsed = contracts.reduce((sum, c) => sum + (c.sessionsUsed || 0), 0);
+    const utilizationRate =
+      totalSessionsAvailable > 0
+        ? parseFloat(((totalSessionsUsed / totalSessionsAvailable) * 100).toFixed(2))
+        : 0;
+
     return {
       totalAccounts,
       totalEmployees,
@@ -394,6 +407,7 @@ export class ReportsService {
       totalSessions,
       completedSessions,
       activeCriticalCases,
+      utilizationRate,
     };
   }
 
@@ -401,11 +415,21 @@ export class ReportsService {
     type: string,
     format: string,
     filters: Record<string, string>,
+    actorId = SYSTEM_ACTOR_ID,
   ): Promise<{ jobId: string }> {
     const job = await this.reportQueue.add('export-report', {
       type,
       format,
       filters,
+    });
+
+    await this.auditService.log({
+      action: 'EXPORT_REQUESTED',
+      entityType: 'report',
+      // BullMQ job IDs are numeric strings, not UUIDs — column is nullable.
+      entityId: null,
+      actorId,
+      newValue: { type, format, filters },
     });
 
     return { jobId: job.id! };

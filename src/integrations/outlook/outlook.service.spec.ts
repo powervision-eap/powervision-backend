@@ -39,9 +39,10 @@ describe('OutlookService', () => {
     mockConfigService = {
       get: jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: undefined,
-          MICROSOFT_GRAPH_CLIENT_SECRET: undefined,
-          MICROSOFT_GRAPH_TENANT_ID: undefined,
+          'azure.graph.clientId': undefined,
+          'azure.graph.clientSecret': undefined,
+          'azure.graph.tenantId': undefined,
+          'app.isProduction': false,
         };
         return config[key];
       }),
@@ -68,9 +69,9 @@ describe('OutlookService', () => {
     it('should configure Outlook when credentials are provided', async () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: 'client-secret-456',
-          MICROSOFT_GRAPH_TENANT_ID: 'tenant-id-789',
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': 'client-secret-456',
+          'azure.graph.tenantId': 'tenant-id-789',
         };
         return config[key];
       });
@@ -95,9 +96,9 @@ describe('OutlookService', () => {
     it('should warn when partial configuration is provided (only clientId)', async () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: undefined,
-          MICROSOFT_GRAPH_TENANT_ID: undefined,
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': undefined,
+          'azure.graph.tenantId': undefined,
         };
         return config[key];
       });
@@ -115,9 +116,9 @@ describe('OutlookService', () => {
     it('should warn when partial configuration is provided (clientId and clientSecret only)', async () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: 'client-secret-456',
-          MICROSOFT_GRAPH_TENANT_ID: undefined,
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': 'client-secret-456',
+          'azure.graph.tenantId': undefined,
         };
         return config[key];
       });
@@ -158,9 +159,9 @@ describe('OutlookService', () => {
     beforeEach(async () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: 'client-secret-456',
-          MICROSOFT_GRAPH_TENANT_ID: 'tenant-id-789',
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': 'client-secret-456',
+          'azure.graph.tenantId': 'tenant-id-789',
         };
         return config[key];
       });
@@ -244,9 +245,9 @@ describe('OutlookService', () => {
     beforeEach(async () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: 'client-secret-456',
-          MICROSOFT_GRAPH_TENANT_ID: 'tenant-id-789',
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': 'client-secret-456',
+          'azure.graph.tenantId': 'tenant-id-789',
         };
         return config[key];
       });
@@ -333,9 +334,9 @@ describe('OutlookService', () => {
     beforeEach(async () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: 'client-secret-456',
-          MICROSOFT_GRAPH_TENANT_ID: 'tenant-id-789',
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': 'client-secret-456',
+          'azure.graph.tenantId': 'tenant-id-789',
         };
         return config[key];
       });
@@ -385,9 +386,9 @@ describe('OutlookService', () => {
 
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: 'client-secret-456',
-          MICROSOFT_GRAPH_TENANT_ID: 'tenant-id-789',
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': 'client-secret-456',
+          'azure.graph.tenantId': 'tenant-id-789',
         };
         return config[key];
       });
@@ -423,9 +424,9 @@ describe('OutlookService', () => {
 
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: 'client-secret-456',
-          MICROSOFT_GRAPH_TENANT_ID: 'tenant-id-789',
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': 'client-secret-456',
+          'azure.graph.tenantId': 'tenant-id-789',
         };
         return config[key];
       });
@@ -456,9 +457,9 @@ describe('OutlookService', () => {
 
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
-          MICROSOFT_GRAPH_CLIENT_ID: 'client-id-123',
-          MICROSOFT_GRAPH_CLIENT_SECRET: 'client-secret-456',
-          MICROSOFT_GRAPH_TENANT_ID: 'tenant-id-789',
+          'azure.graph.clientId': 'client-id-123',
+          'azure.graph.clientSecret': 'client-secret-456',
+          'azure.graph.tenantId': 'tenant-id-789',
         };
         return config[key];
       });

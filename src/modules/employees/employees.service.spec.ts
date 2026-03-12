@@ -293,6 +293,22 @@ describe('EmployeesService', () => {
         service.update('missing', { firstName: 'Test' } as any, 'actor'),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it('should normalize email to lowercase on update', async () => {
+      const existing = createEmployee({ id: 'update-id', email: 'old@test.com' });
+      employeeRepo.findOne.mockResolvedValue(existing);
+      employeeRepo.save.mockResolvedValue({
+        ...existing,
+        email: 'new@test.com',
+        updatedBy: 'actor-uuid',
+      });
+
+      await service.update('update-id', { email: '  NEW@Test.COM  ' } as any, 'actor-uuid');
+
+      expect(employeeRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'new@test.com', updatedBy: 'actor-uuid' }),
+      );
+    });
   });
 
   describe('approve', () => {

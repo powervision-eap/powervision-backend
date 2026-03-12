@@ -67,5 +67,8 @@ export const AUDIT_ACTION = [
   'USER_REGISTERED',
   'PROFILE_PHOTO_UPLOADED',
   'PROFILE_PHOTO_DELETED',
+  'OTP_VERIFIED',
+  'EXPORT_REQUESTED',
+  'GENERATE_CODE',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTION)[number];

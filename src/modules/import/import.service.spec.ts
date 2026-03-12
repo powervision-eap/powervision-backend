@@ -4,16 +4,24 @@ import { getQueueToken } from '@nestjs/bullmq';
 import { NotFoundException } from '@nestjs/common';
 import { ImportService } from './import.service';
 import { ImportJob } from '@/database/entities';
-import { createMockRepository, createMockQueue } from '../../../test/utils/test-helpers';
+import { AuditService } from '../audit/audit.service';
+import {
+  createMockRepository,
+  createMockQueue,
+  createMockAuditService,
+} from '../../../test/utils/test-helpers';
+import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
 describe('ImportService', () => {
   let service: ImportService;
   let importJobRepository: ReturnType<typeof createMockRepository>;
   let importQueue: ReturnType<typeof createMockQueue>;
+  let auditService: ReturnType<typeof createMockAuditService>;
 
   beforeEach(async () => {
     importJobRepository = createMockRepository();
     importQueue = createMockQueue();
+    auditService = createMockAuditService();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -25,6 +33,10 @@ describe('ImportService', () => {
         {
           provide: getQueueToken('import'),
           useValue: importQueue,
+        },
+        {
+          provide: AuditService,
+          useValue: auditService,
         },
       ],
     }).compile();
@@ -81,6 +93,14 @@ describe('ImportService', () => {
         createdBy: actorId,
       });
       expect(importJobRepository.save).toHaveBeenCalledWith(mockJob);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'import_job',
+          entityId: mockJob.id,
+          actorId,
+        }),
+      );
       expect(importQueue.add).toHaveBeenCalledWith('process-import', {
         jobId: mockJob.id,
         accountId,
@@ -255,6 +275,15 @@ describe('ImportService', () => {
         status: 'completed',
         completedAt,
       });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'import_job',
+          entityId: jobId,
+          actorId: SYSTEM_ACTOR_ID,
+          newValue: { status: 'completed' },
+        }),
+      );
     });
 
     it('should set completedAt timestamp', async () => {
@@ -289,6 +318,15 @@ describe('ImportService', () => {
         errors,
         completedAt,
       });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'import_job',
+          entityId: jobId,
+          actorId: SYSTEM_ACTOR_ID,
+          newValue: { status: 'failed', errorCount: errors.length },
+        }),
+      );
     });
 
     it('should handle empty errors array', async () => {
