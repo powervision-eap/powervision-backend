@@ -137,89 +137,27 @@ const referenceItems: RefSeed[] = [
     sortOrder: 14,
   },
 
-  // ── provider_type ─────────────────────────────────────────────────────────
+  // ── provider_type — employment/engagement classification ─────────────────
   {
     category: 'provider_type',
-    value: 'psychologist',
-    label: 'Psychologist',
-    description:
-      'Mental health professional providing psychological assessment, counseling, and therapy.',
+    value: 'full_time',
+    label: 'Full-time',
+    description: 'Provider engaged on a full-time basis.',
     sortOrder: 1,
   },
   {
     category: 'provider_type',
-    value: 'psychometrician',
-    label: 'Psychometrician',
-    description: 'Specialist in psychological testing, measurement, and assessment.',
+    value: 'part_time',
+    label: 'Part-time',
+    description: 'Provider engaged on a part-time basis.',
     sortOrder: 2,
   },
   {
     category: 'provider_type',
-    value: 'guidance_counselor',
-    label: 'Guidance Counselor',
-    description: 'Professional providing guidance, career, and personal counseling services.',
+    value: 'consultant',
+    label: 'Consultant',
+    description: 'Provider engaged as an independent consultant.',
     sortOrder: 3,
-  },
-  {
-    category: 'provider_type',
-    value: 'psychiatrist',
-    label: 'Psychiatrist',
-    description:
-      'Medical doctor specialising in the diagnosis, treatment, and prevention of mental health disorders.',
-    sortOrder: 4,
-  },
-  {
-    category: 'provider_type',
-    value: 'social_worker',
-    label: 'Social Worker',
-    description:
-      'Professional providing psychosocial support, counseling, and community-based services.',
-    sortOrder: 5,
-  },
-  {
-    category: 'provider_type',
-    value: 'psychiatric_nurse',
-    label: 'Psychiatric Nurse',
-    description: 'Registered nurse with specialisation in mental health and psychiatric care.',
-    sortOrder: 6,
-  },
-  {
-    category: 'provider_type',
-    value: 'eap_counselor',
-    label: 'EAP Counselor',
-    description:
-      'Specialist trained to deliver employee assistance program counseling and referral services.',
-    sortOrder: 7,
-  },
-  {
-    category: 'provider_type',
-    value: 'life_coach',
-    label: 'Life Coach',
-    description: 'Certified coach supporting personal, career, and professional development goals.',
-    sortOrder: 8,
-  },
-  {
-    category: 'provider_type',
-    value: 'financial_consultant',
-    label: 'Financial Consultant',
-    description: 'Professional providing financial advisory, planning, and literacy services.',
-    sortOrder: 9,
-  },
-  {
-    category: 'provider_type',
-    value: 'legal_consultant',
-    label: 'Legal Consultant',
-    description:
-      'Legal professional providing advisory, documentation, and referral services to EAP clients.',
-    sortOrder: 10,
-  },
-  {
-    category: 'provider_type',
-    value: 'wellness_coach',
-    label: 'Wellness Coach',
-    description:
-      'Provider specialising in holistic wellness, stress management, and lifestyle improvement.',
-    sortOrder: 11,
   },
 ];
 
@@ -271,7 +209,7 @@ async function seedReferenceData() {
 
   console.log(`\nDone: ${inserted} created, ${updated} updated.`);
   console.log(`  license_type  × 14`);
-  console.log(`  provider_type × 11`);
+  console.log(`  provider_type × 3  (full_time, part_time, consultant)`);
 
   await dataSource.destroy();
   process.exit(0);
