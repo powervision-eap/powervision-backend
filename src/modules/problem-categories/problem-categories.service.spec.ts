@@ -39,7 +39,7 @@ describe('ProblemCategoriesService', () => {
   });
 
   describe('findAll', () => {
-    it('should return paginated problem categories ordered by sequence and name', async () => {
+    it('should return paginated issue categories ordered by sequence and name', async () => {
       const categories = [
         { id: 'cat-1', code: 'PERSONAL', name: 'Personal Issues', sequence: 0 },
         { id: 'cat-2', code: 'WORK', name: 'Work Issues', sequence: 1 },
@@ -95,7 +95,7 @@ describe('ProblemCategoriesService', () => {
   });
 
   describe('findById', () => {
-    it('should return problem category by ID', async () => {
+    it('should return issue category by ID', async () => {
       const category = { id: 'cat-uuid', code: 'PERSONAL', name: 'Personal Issues' };
       categoryRepository.findOne.mockResolvedValue(category as any);
 
@@ -113,13 +113,13 @@ describe('ProblemCategoriesService', () => {
 
       await expect(service.findById('invalid-uuid')).rejects.toThrow(NotFoundException);
       await expect(service.findById('invalid-uuid')).rejects.toThrow(
-        'Problem category invalid-uuid not found',
+        'Issue category invalid-uuid not found',
       );
     });
   });
 
   describe('create', () => {
-    it('should create a new problem category', async () => {
+    it('should create a new issue category', async () => {
       const dto = {
         name: 'Personal Issues',
         code: 'PERSONAL',
@@ -158,7 +158,7 @@ describe('ProblemCategoriesService', () => {
 
       await expect(service.create(dto, actorId)).rejects.toThrow(ConflictException);
       await expect(service.create(dto, actorId)).rejects.toThrow(
-        'Problem category code "PERSONAL" already exists',
+        'Issue category code "PERSONAL" already exists',
       );
       expect(categoryRepository.create).not.toHaveBeenCalled();
       expect(categoryRepository.save).not.toHaveBeenCalled();
@@ -166,7 +166,7 @@ describe('ProblemCategoriesService', () => {
   });
 
   describe('update', () => {
-    it('should update an existing problem category', async () => {
+    it('should update an existing issue category', async () => {
       const id = 'cat-uuid';
       const dto = { name: 'Updated Personal Issues', sequence: 1 };
       const actorId = 'actor-uuid';
@@ -259,7 +259,7 @@ describe('ProblemCategoriesService', () => {
   });
 
   describe('softDelete', () => {
-    it('should soft delete a problem category', async () => {
+    it('should soft delete a issue category', async () => {
       const id = 'cat-uuid';
       const actorId = 'actor-uuid';
       const category = { id, code: 'PERSONAL', name: 'Personal Issues' };

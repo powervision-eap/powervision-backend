@@ -47,7 +47,7 @@ describe('ProblemCategoriesController', () => {
   });
 
   describe('findAll', () => {
-    it('should return paginated problem categories', async () => {
+    it('should return paginated issue categories', async () => {
       const pagination = new PaginationDto();
       pagination.page = 1;
       pagination.limit = 20;
@@ -67,7 +67,7 @@ describe('ProblemCategoriesController', () => {
   });
 
   describe('findOne', () => {
-    it('should return problem category by ID', async () => {
+    it('should return issue category by ID', async () => {
       const id = 'cat-uuid';
       const result = { id, code: 'PERSONAL', name: 'Personal Issues', type: 'personal' };
       service.findById.mockResolvedValue(result as any);
@@ -78,7 +78,7 @@ describe('ProblemCategoriesController', () => {
   });
 
   describe('create', () => {
-    it('should create a problem category', async () => {
+    it('should create a issue category', async () => {
       const dto = {
         name: 'Personal Issues',
         code: 'PERSONAL',
@@ -96,7 +96,7 @@ describe('ProblemCategoriesController', () => {
   });
 
   describe('update', () => {
-    it('should update a problem category', async () => {
+    it('should update a issue category', async () => {
       const id = 'cat-uuid';
       const dto = { name: 'Updated Personal Issues', sequence: 1 };
       const actorId = 'actor-uuid';
@@ -109,7 +109,7 @@ describe('ProblemCategoriesController', () => {
   });
 
   describe('remove', () => {
-    it('should soft delete a problem category', async () => {
+    it('should soft delete a issue category', async () => {
       const id = 'cat-uuid';
       const actorId = 'actor-uuid';
       service.softDelete.mockResolvedValue(undefined);
@@ -121,7 +121,7 @@ describe('ProblemCategoriesController', () => {
   });
 
   describe('getSubcategories', () => {
-    it('should return subcategories for a problem category', async () => {
+    it('should return subcategories for a issue category', async () => {
       const id = 'cat-uuid';
       const result = [
         { id: 'sub-1', categoryId: id, code: 'ANXIETY', name: 'Anxiety' },
@@ -135,7 +135,7 @@ describe('ProblemCategoriesController', () => {
   });
 
   describe('createSubcategory', () => {
-    it('should create a subcategory for a problem category', async () => {
+    it('should create a subcategory for a issue category', async () => {
       const id = 'cat-uuid';
       const dto = { name: 'Anxiety', code: 'ANXIETY', isActive: true };
       const actorId = 'actor-uuid';

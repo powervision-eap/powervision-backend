@@ -40,7 +40,7 @@ export class ProblemCategoriesService {
       relations: ['categorySet'],
     });
     if (!category) {
-      throw new NotFoundException(`Problem category ${id} not found`);
+      throw new NotFoundException(`Issue category ${id} not found`);
     }
     return category;
   }
@@ -48,7 +48,7 @@ export class ProblemCategoriesService {
   async create(dto: CreateProblemCategoryDto, actorId: string): Promise<ProblemCategory> {
     const existing = await this.problemCategoryRepository.findOne({ where: { code: dto.code } });
     if (existing) {
-      throw new ConflictException(`Problem category code "${dto.code}" already exists`);
+      throw new ConflictException(`Issue category code "${dto.code}" already exists`);
     }
 
     const category = this.problemCategoryRepository.create({ ...dto, createdBy: actorId });
@@ -77,7 +77,7 @@ export class ProblemCategoriesService {
         where: { code: dto.code },
       });
       if (conflict) {
-        throw new ConflictException(`Problem category code "${dto.code}" already exists`);
+        throw new ConflictException(`Issue category code "${dto.code}" already exists`);
       }
     }
 

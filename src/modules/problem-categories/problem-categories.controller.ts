@@ -23,7 +23,7 @@ import { ParseUuidPipe } from '@/common/pipes';
 import { PaginationDto } from '@/common/dto';
 import { PermissionGuard } from '@/common/guards';
 
-@ApiTags('Problem Categories')
+@ApiTags('Issue Categories')
 @ApiBearerAuth()
 @Controller('problem-categories')
 @UseGuards(PermissionGuard)
@@ -38,7 +38,7 @@ export class ProblemCategoriesController {
     'EAPCounseling_Manager',
   )
   @RequirePermission('settings_management', 'read')
-  @ApiOperation({ summary: 'Get all problem categories' })
+  @ApiOperation({ summary: 'Get all issue categories' })
   findAll(@Query() pagination: PaginationDto) {
     return this.problemCategoriesService.findAll(pagination.page, pagination.limit);
   }
@@ -51,7 +51,7 @@ export class ProblemCategoriesController {
     'EAPCounseling_Manager',
   )
   @RequirePermission('settings_management', 'read')
-  @ApiOperation({ summary: 'Get problem category by ID' })
+  @ApiOperation({ summary: 'Get issue category by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
     return this.problemCategoriesService.findById(id);
   }
@@ -59,7 +59,7 @@ export class ProblemCategoriesController {
   @Post()
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'create')
-  @ApiOperation({ summary: 'Create problem category' })
+  @ApiOperation({ summary: 'Create issue category' })
   create(@Body() dto: CreateProblemCategoryDto, @CurrentUser('sub') actorId: string) {
     return this.problemCategoriesService.create(dto, actorId);
   }
@@ -67,7 +67,7 @@ export class ProblemCategoriesController {
   @Patch(':id')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'update')
-  @ApiOperation({ summary: 'Update problem category' })
+  @ApiOperation({ summary: 'Update issue category' })
   update(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: UpdateProblemCategoryDto,
@@ -80,7 +80,7 @@ export class ProblemCategoriesController {
   @HttpCode(204)
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'delete')
-  @ApiOperation({ summary: 'Archive problem category' })
+  @ApiOperation({ summary: 'Archive issue category' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.problemCategoriesService.softDelete(id, actorId);
   }
@@ -93,7 +93,7 @@ export class ProblemCategoriesController {
     'EAPCounseling_Manager',
   )
   @RequirePermission('settings_management', 'read')
-  @ApiOperation({ summary: 'Get subcategories for a problem category' })
+  @ApiOperation({ summary: 'Get subcategories for an issue category' })
   getSubcategories(@Param('id', ParseUuidPipe) id: string) {
     return this.problemCategoriesService.getSubcategories(id);
   }
@@ -101,7 +101,7 @@ export class ProblemCategoriesController {
   @Post(':id/subcategories')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'create')
-  @ApiOperation({ summary: 'Create subcategory for a problem category' })
+  @ApiOperation({ summary: 'Create subcategory for an issue category' })
   createSubcategory(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: CreateProblemSubcategoryDto,
