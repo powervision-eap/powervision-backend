@@ -27,6 +27,9 @@ export class RetryInterceptor implements NestInterceptor {
   private readonly maxRetries = 3;
 
   intercept(_context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    // Track actual retry count so the catchError log is accurate.
+    let actualRetries = 0;
+
     return next.handle().pipe(
       retryWhen((errors: Observable<Error>) =>
         errors.pipe(
@@ -34,12 +37,13 @@ export class RetryInterceptor implements NestInterceptor {
             // Check if error is retryable
             if (this.isRetryableError(error) && retryCount < this.maxRetries) {
               const delayMs = Math.pow(2, retryCount) * 1000; // Exponential backoff
+              actualRetries = retryCount + 1;
               this.logger.warn(
                 `Retry attempt ${retryCount + 1}/${this.maxRetries} after ${delayMs}ms delay. Error: ${error.message}`,
               );
               return retryCount + 1;
             }
-            // Max retries reached or non-retryable error
+            // Max retries reached or non-retryable error — propagate immediately
             throw error;
           }, 0),
           mergeMap((retryCount: number) => {
@@ -49,7 +53,11 @@ export class RetryInterceptor implements NestInterceptor {
         ),
       ),
       catchError((error: Error) => {
-        this.logger.error(`Request failed after ${this.maxRetries} retries: ${error.message}`);
+        if (actualRetries > 0) {
+          this.logger.error(`Request failed after ${actualRetries} retries: ${error.message}`);
+        }
+        // Non-retryable errors (4xx etc.) are passed through silently here —
+        // GlobalExceptionFilter is responsible for logging those.
         return throwError(() => error);
       }),
     );
