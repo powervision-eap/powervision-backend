@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProblemCategoriesController } from './problem-categories.controller';
 import { ProblemCategoriesService } from './problem-categories.service';
 import { PermissionGuard } from '@/common/guards';
-import { PaginationDto } from '@/common/dto';
+import { AdminPaginationDto } from '@/common/dto';
 
 describe('ProblemCategoriesController', () => {
   let controller: ProblemCategoriesController;
@@ -48,7 +48,7 @@ describe('ProblemCategoriesController', () => {
 
   describe('findAll', () => {
     it('should return paginated issue categories', async () => {
-      const pagination = new PaginationDto();
+      const pagination = new AdminPaginationDto();
       pagination.page = 1;
       pagination.limit = 20;
 

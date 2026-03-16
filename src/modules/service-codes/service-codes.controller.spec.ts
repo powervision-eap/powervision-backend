@@ -2,7 +2,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ServiceCodesController } from './service-codes.controller';
 import { ServiceCodesService } from './service-codes.service';
 import { PermissionGuard } from '@/common/guards';
-import { PaginationDto } from '@/common/dto';
+import { AdminPaginationDto } from '@/common/dto';
+
+class ServiceCodesQueryDtoStub extends AdminPaginationDto {
+  search?: string;
+  categories?: string;
+}
 
 describe('ServiceCodesController', () => {
   let controller: ServiceCodesController;
@@ -39,10 +44,10 @@ describe('ServiceCodesController', () => {
   });
 
   describe('findAll', () => {
-    it('should return paginated service codes', async () => {
-      const pagination = new PaginationDto();
-      pagination.page = 1;
-      pagination.limit = 20;
+    it('should return paginated service codes without filters', async () => {
+      const query = new ServiceCodesQueryDtoStub();
+      query.page = 1;
+      query.limit = 20;
 
       const result = {
         data: [
@@ -53,8 +58,25 @@ describe('ServiceCodesController', () => {
       };
       service.findAll.mockResolvedValue(result as any);
 
-      expect(await controller.findAll(pagination)).toEqual(result);
-      expect(service.findAll).toHaveBeenCalledWith(pagination.page, pagination.limit);
+      expect(await controller.findAll(query as any)).toEqual(result);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, undefined, undefined);
+    });
+
+    it('should pass search and parsed categories to the service', async () => {
+      const query = new ServiceCodesQueryDtoStub();
+      query.page = 1;
+      query.limit = 20;
+      query.search = 'counsel';
+      query.categories = 'individual,organizational';
+
+      service.findAll.mockResolvedValue({ data: [], meta: {} } as any);
+
+      await controller.findAll(query as any);
+
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, 'counsel', [
+        'individual',
+        'organizational',
+      ]);
     });
   });
 
