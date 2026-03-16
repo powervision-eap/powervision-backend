@@ -146,7 +146,12 @@ describe('AuthController', () => {
       service.login.mockResolvedValue(tokens as any);
 
       expect(await controller.login(dto, mockIp, undefined, mockUserAgent)).toEqual(tokens);
-      expect(service.validateUser).toHaveBeenCalledWith(dto.email, dto.password);
+      expect(service.validateUser).toHaveBeenCalledWith(
+        dto.email,
+        dto.password,
+        mockIp,
+        mockUserAgent,
+      );
       expect(service.login).toHaveBeenCalledWith(user, mockIp, mockUserAgent);
     });
 
@@ -155,7 +160,7 @@ describe('AuthController', () => {
       service.validateUser.mockResolvedValue(null);
 
       await expect(controller.login(dto, mockIp, undefined, mockUserAgent)).rejects.toThrow(
-        'Invalid credentials',
+        'The email or password you entered is incorrect. Please check your details and try again.',
       );
     });
   });

@@ -151,7 +151,13 @@ export class ScheduledProcessor extends WorkerHost {
   }
 
   /**
-   * Delete expired OTPs, reset tokens, revoked sessions
+   * Delete expired OTPs, reset tokens, and revoked sessions.
+   *
+   * Intentional hard deletes — these entities are ephemeral credentials
+   * that do NOT extend BaseEntity (no deletedAt / soft-delete column).
+   * Their lifecycle events are already audit-logged at creation and
+   * verification time. Retaining expired rows provides no business value
+   * and would bloat the tables.
    */
   private async handleTokenCleanup(): Promise<void> {
     const now = new Date();
@@ -406,8 +412,8 @@ export class ScheduledProcessor extends WorkerHost {
         }
       }
 
-      // --- 90-day alert: notify HR POC (only when NOT already in the 30-day window) ---
-      else if (isWithin90Days) {
+      // --- 90-day alert: notify HR POC ---
+      if (isWithin90Days) {
         const cacheKey90 = `contract-expiry:${contract.id}:90`;
         const alreadyAlerted90 = await this.cacheManager.get(cacheKey90);
         if (!alreadyAlerted90) {

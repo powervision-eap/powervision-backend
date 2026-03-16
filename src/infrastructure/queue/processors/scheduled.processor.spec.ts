@@ -575,8 +575,9 @@ describe('ScheduledProcessor', () => {
       contractRepo.createQueryBuilder = jest.fn().mockReturnValue(mockQueryBuilder);
       cacheManager.get.mockResolvedValue(null);
       cacheManager.set.mockResolvedValue(undefined as any);
-      // daysUntilExpiry ≈ 20 → isWithin30Days=true, so the else-if 90-day branch is skipped entirely.
-      // Stub explicitly to document intent: no HR POC lookup should occur for a 30-day contract.
+      // daysUntilExpiry ≈ 20 → isWithin30Days=true AND isWithin90Days=true.
+      // Both branches now fire independently: 30-day manager alert + 90-day HR POC lookup.
+      // No HR POC exists for this account, so only the manager email is queued.
       pocRepo.findOne.mockResolvedValue(null);
       emailQueue.add.mockResolvedValue(undefined as any);
 
@@ -593,8 +594,11 @@ describe('ScheduledProcessor', () => {
         }),
         expect.objectContaining({ jobId: 'contract-expiry-30d-contract-uuid' }),
       );
-      // The 90-day branch must not fire for a contract already in the 30-day window
-      expect(pocRepo.findOne).not.toHaveBeenCalled();
+      // 90-day branch also fires independently (contract is within 90 days too);
+      // pocRepo.findOne is called but returns null so no HR POC email is sent.
+      expect(pocRepo.findOne).toHaveBeenCalled();
+      // Only 1 email queued (manager); HR POC email skipped because no HR POC found.
+      expect(emailQueue.add).toHaveBeenCalledTimes(1);
     });
 
     it('should send 90-day alert to HR POC using `to` field', async () => {

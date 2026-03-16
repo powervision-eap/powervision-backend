@@ -25,7 +25,7 @@ import {
   UpdateProgramScopeDto,
   UpdateBrandColorDto,
 } from './dto';
-import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
+import { Roles, CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
 import { PaginationDto } from '@/common/dto';
 import { PermissionGuard } from '@/common/guards';
@@ -51,6 +51,7 @@ export class AccountsController {
   }
 
   @Get()
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -58,6 +59,7 @@ export class AccountsController {
     'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all accounts' })
@@ -66,6 +68,7 @@ export class AccountsController {
   }
 
   @Get(':id')
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -73,6 +76,7 @@ export class AccountsController {
     'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account by ID' })
@@ -81,6 +85,7 @@ export class AccountsController {
   }
 
   @Get(':id/contracts')
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -88,6 +93,7 @@ export class AccountsController {
     'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
   )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get account contracts' })
@@ -114,6 +120,26 @@ export class AccountsController {
     return this.accountsService.createContract(dto, actorId);
   }
 
+  @Get(':id/contracts/:contractId')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('eap_contract', 'read')
+  @ApiOperation({ summary: 'Get contract by ID' })
+  getContractById(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+  ) {
+    return this.accountsService.getContractById(accountId, contractId);
+  }
+
   @Patch(':id/contracts/:contractId')
   @Roles(
     'Super_Admin',
@@ -133,6 +159,7 @@ export class AccountsController {
   }
 
   @Get(':id/headcount-history')
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -140,11 +167,49 @@ export class AccountsController {
     'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
   )
   @RequirePermission('account_management', 'read')
-  @ApiOperation({ summary: 'Get account headcount history' })
+  @ApiOperation({ summary: 'Get all headcount history for account (all contracts)' })
   getHeadcountHistory(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getHeadcountHistory(id);
+  }
+
+  @Get(':id/contracts/:contractId/headcount-history')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('eap_contract', 'read')
+  @ApiOperation({ summary: 'Get headcount history for a specific contract' })
+  getContractHeadcountHistory(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+  ) {
+    return this.accountsService.getHeadcountHistory(accountId, contractId);
+  }
+
+  @Get(':id/active-contract')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('eap_contract', 'read')
+  @ApiOperation({ summary: 'Get active contract for account' })
+  getActiveContract(@Param('id', ParseUuidPipe) id: string) {
+    return this.accountsService.getActiveContract(id);
   }
 
   @Patch(':id')
@@ -176,6 +241,7 @@ export class AccountsController {
   // --- POC Management ---
 
   @Get(':id/pocs')
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -183,6 +249,7 @@ export class AccountsController {
     'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account POCs' })
@@ -198,7 +265,11 @@ export class AccountsController {
     'AccountManagement_Admin',
   )
   @RequirePermission('account_management', 'create')
-  @ApiOperation({ summary: 'Create account POC' })
+  @ApiOperation({
+    summary: 'Create account POC',
+    description:
+      'Creates a new Point of Contact for the account. The `code` field is auto-generated in the format POC-<COMPANYCODE>-<SEQ> and should not be supplied in the request body.',
+  })
   createPoc(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: CreateAccountPocDto,
@@ -210,6 +281,7 @@ export class AccountsController {
   // --- Program Scope Management ---
 
   @Get(':id/contracts/:contractId/scopes')
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -217,6 +289,7 @@ export class AccountsController {
     'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
   )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get contract program scopes' })
@@ -299,21 +372,23 @@ export class AccountsController {
     return this.accountsService.deletePoc(accountId, pocId, actorId);
   }
 
-  @Post(':id/headcount')
+  @Post(':id/contracts/:contractId/headcount')
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Staff',
   )
-  @RequirePermission('account_management', 'update')
-  @ApiOperation({ summary: 'Submit monthly headcount' })
+  @RequirePermission('eap_contract', 'update')
+  @ApiOperation({ summary: 'Submit headcount update for a contract' })
   submitHeadcount(
     @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
     @Body() dto: SubmitHeadcountDto,
     @CurrentUser('sub') actorId: string,
   ) {
-    return this.accountsService.submitHeadcount(accountId, dto, actorId);
+    return this.accountsService.submitHeadcount(accountId, contractId, dto, actorId);
   }
 
   @Patch(':id/contracts/:contractId/scopes/:scopeId')
@@ -355,7 +430,13 @@ export class AccountsController {
   }
 
   @Patch(':id/branding/color')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Staff',
+  )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account brand color' })
   updateBrandColor(

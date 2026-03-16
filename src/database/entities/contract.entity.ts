@@ -66,7 +66,61 @@ export class Contract extends BaseEntity {
 
   @Column({ name: 'premium_access', type: 'boolean', default: false })
   premiumAccess: boolean;
+
+  @Column({ name: 'contracted_headcount', type: 'int', default: 0 })
+  contractedHeadcount: number;
+
+  /** Optional one-time mobilization fee charged at contract start. null = not applicable. */
+  @Column({ name: 'mobilization_fee', type: 'decimal', precision: 12, scale: 2, nullable: true })
+  mobilizationFee: number | null;
+
+  @Column({ name: 'mobilization_fee_notes', type: 'text', nullable: true })
+  mobilizationFeeNotes: string | null;
+
+  /**
+   * Allowed sessions per service type for this contract.
+   * Shape: { serviceCodeId: string; sessionLimit: number }[]
+   */
+  @Column({ name: 'service_type_allocations', type: 'jsonb', nullable: true })
+  serviceTypeAllocations:
+    | {
+        serviceCodeId: string;
+        billingType: 'plan' | 'ppu';
+        modality: 'face_to_face' | 'online' | 'both';
+        faceToFacePrice: number | null; // price per session — face-to-face
+        onlinePrice: number | null; // price per session — online
+        sessionLimit: number | null; // null = unlimited
+      }[]
+    | null;
+
+  // G2-B
+  @Column({ name: 'billing_frequency', type: 'varchar', length: 30, nullable: true })
+  billingFrequency: string | null;
+
+  @Column({ name: 'billing_timing', type: 'varchar', length: 30, nullable: true })
+  billingTiming: string | null;
+
+  // G2-C
+  @Column({ name: 'post_employment_sessions_allowed', type: 'int', nullable: true })
+  postEmploymentSessionsAllowed: number | null;
+
+  // G2-D
+  @Column({ name: 'cases_completion_window_months', type: 'int', nullable: true })
+  casesCompletionWindowMonths: number | null;
+
+  // G2-E
+  @Column({ name: 'is_extension', type: 'boolean', default: false })
+  isExtension: boolean;
 }
 
 export const CONTRACT_STATUS = ['draft', 'active', 'expired', 'terminated'] as const;
 export type ContractStatus = (typeof CONTRACT_STATUS)[number];
+
+export const BILLING_FREQUENCY = [
+  'monthly',
+  'quarterly',
+  'semi_annual',
+  'annual',
+  'one_time',
+] as const;
+export const BILLING_TIMING = ['advance', 'arrears'] as const;

@@ -87,6 +87,13 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto, actorId: string | null): Promise<User> {
+    // isProvider and isHrPoc are mutually exclusive — a user can only be one type
+    if (dto.isProvider && dto.isHrPoc) {
+      throw new BadRequestException(
+        'A user cannot be both a Provider and an HR POC simultaneously',
+      );
+    }
+
     const normalizedEmail = dto.email?.toLowerCase().trim();
     const existing = await this.userRepository
       .createQueryBuilder('user')
@@ -166,9 +173,12 @@ export class UsersService {
       totalPages: number;
       hasNext: boolean;
       hasPrev: boolean;
+      activeCount: number;
+      counselorsCount: number;
+      adminsCount: number;
     };
   }> {
-    const { page = 1, limit = 20, search, status, role } = query;
+    const { page = 1, limit = 20, search, status, role, isProvider, isHrPoc } = query;
     const skip = (page - 1) * limit;
 
     const qb = this.userRepository
@@ -198,8 +208,41 @@ export class UsersService {
       qb.andWhere('(roleEntity.name = :role OR user.role = :role)', { role });
     }
 
+    if (isProvider !== undefined) {
+      qb.andWhere('user.isProvider = :isProvider', { isProvider });
+    }
+
+    if (isHrPoc !== undefined) {
+      qb.andWhere('user.isHrPoc = :isHrPoc', { isHrPoc });
+    }
+
+    qb.orderBy('user.createdAt', 'DESC');
     const [data, total] = await qb.skip(skip).take(limit).getManyAndCount();
     const totalPages = Math.ceil(total / limit);
+
+    // Aggregate counts scoped to all non-deleted users (not affected by current filters)
+    const COUNSELOR_ROLES = ['EAPCounseling_Counselor', 'EAPCounseling_Manager'];
+    const [activeCount, counselorsCount, adminsCount] = await Promise.all([
+      this.userRepository
+        .createQueryBuilder('u')
+        .where('u.deletedAt IS NULL')
+        .andWhere('u.isActive = :a', { a: true })
+        .andWhere('(u.lockedUntil IS NULL OR u.lockedUntil < CURRENT_TIMESTAMP)')
+        .getCount(),
+      this.userRepository
+        .createQueryBuilder('u')
+        .leftJoin('u.roleEntity', 're')
+        .where('u.deletedAt IS NULL')
+        .andWhere('(re.name IN (:...cr) OR u.role IN (:...cr))', { cr: COUNSELOR_ROLES })
+        .getCount(),
+      this.userRepository
+        .createQueryBuilder('u')
+        .leftJoin('u.roleEntity', 're')
+        .where('u.deletedAt IS NULL')
+        .andWhere('re.adminAccess = :admin', { admin: true })
+        .getCount(),
+    ]);
+
     return {
       data,
       meta: {
@@ -209,6 +252,9 @@ export class UsersService {
         totalPages,
         hasNext: page < totalPages,
         hasPrev: page > 1,
+        activeCount,
+        counselorsCount,
+        adminsCount,
       },
     };
   }
@@ -247,6 +293,13 @@ export class UsersService {
 
   async update(id: string, dto: UpdateUserDto | Partial<User>, actorId: string): Promise<User> {
     const user = await this.findById(id);
+
+    // isProvider and isHrPoc are mutually exclusive — enforce on update too
+    if (dto.isProvider && dto.isHrPoc) {
+      throw new BadRequestException(
+        'A user cannot be both a Provider and an HR POC simultaneously',
+      );
+    }
 
     // Check email uniqueness on update
     if ('email' in dto && dto.email && dto.email.toLowerCase().trim() !== user.email) {
@@ -381,8 +434,87 @@ export class UsersService {
       try {
         await this.azureEmailService.sendEmail({
           to: user.email,
-          subject: 'PowerVision Account Locked',
-          body: `Your account has been locked due to 5 consecutive failed login attempts.\n\nYour account will automatically unlock after 15 minutes, or you can contact your administrator to unlock it immediately.\n\nIf this was not you, please contact support.`,
+          subject: 'Your PowerVision Account Has Been Locked',
+          body: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Account Locked</title>
+  <style>
+    body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #F5F5F5; }
+    .email-wrapper { width: 100%; background-color: #F5F5F5; padding: 40px 0; }
+    .email-content { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .header { background-color: #1B7B3D; padding: 32px 40px; text-align: center; }
+    .logo-text { color: #ffffff; font-size: 28px; font-weight: 700; margin: 0; letter-spacing: -0.5px; }
+    .body-content { padding: 40px; color: #262626; }
+    .greeting { font-size: 20px; font-weight: 600; margin: 0 0 16px 0; color: #262626; }
+    .message { font-size: 15px; line-height: 24px; margin: 0 0 16px 0; color: #525252; }
+    .unlock-notice { background-color: #FFF7ED; border-left: 4px solid #F59E0B; padding: 16px; margin: 24px 0; border-radius: 4px; }
+    .unlock-notice p { margin: 0; font-size: 14px; color: #92400E; }
+    .security-notice { font-size: 13px; color: #525252; line-height: 20px; margin: 24px 0 0 0; padding-top: 24px; border-top: 1px solid #E5E7EB; }
+    .footer { background-color: #FAFAFA; padding: 24px 40px; text-align: center; border-top: 1px solid #E5E7EB; }
+    .footer p { margin: 0; font-size: 12px; color: #525252; line-height: 18px; }
+    @media only screen and (max-width: 600px) {
+      .email-content { margin: 0 16px; }
+      .header, .body-content, .footer { padding: 24px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <table class="email-wrapper" cellpadding="0" cellspacing="0" border="0" width="100%">
+    <tr>
+      <td align="center">
+        <table class="email-content" cellpadding="0" cellspacing="0" border="0" width="600">
+          <!-- External Email Warning Banner -->
+          <tr>
+            <td style="background-color: #FEF3CD; padding: 12px 40px; text-align: center; border-bottom: 2px solid #FFC107;">
+              <p style="margin: 0; font-size: 12px; color: #856404; font-weight: 600;">
+                ⚠️ EXTERNAL EMAIL: Do not click any links or open any attachments unless you trust the sender and know the content is safe.
+              </p>
+            </td>
+          </tr>
+          <!-- Header -->
+          <tr>
+            <td class="header">
+              <h1 class="logo-text">PowerVision EAP</h1>
+            </td>
+          </tr>
+          <!-- Body Content -->
+          <tr>
+            <td class="body-content">
+              <h2 class="greeting">Account Temporarily Locked</h2>
+              <p class="message">
+                Your PowerVision account has been temporarily locked due to <strong>5 consecutive failed login attempts</strong>.
+              </p>
+              <div class="unlock-notice">
+                <p><strong>⏱ Your account will automatically unlock in 15 minutes.</strong> If you need immediate access, please contact your system administrator.</p>
+              </div>
+              <p class="message">
+                You can also reset your password to regain immediate access to your account.
+              </p>
+              <p class="security-notice">
+                <strong>🔒 Security Notice</strong><br>
+                If this was not you, your account credentials may have been compromised. Please contact support immediately at <a href="mailto:support@powervisioneap.com" style="color: #1B7B3D;">support@powervisioneap.com</a> to secure your account.
+              </p>
+            </td>
+          </tr>
+          <!-- Footer -->
+          <tr>
+            <td class="footer">
+              <p>
+                © 2025 PowerVision Employee Assistance Program<br>
+                This is an automated message, please do not reply to this email.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
+          isHtml: true,
         });
       } catch {
         // Non-fatal

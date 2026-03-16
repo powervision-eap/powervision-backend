@@ -17,6 +17,7 @@ describe('EmployeesController', () => {
     update: jest.Mock;
     approve: jest.Mock;
     softDelete: jest.Mock;
+    getCountsByAccount: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -29,6 +30,7 @@ describe('EmployeesController', () => {
       update: jest.fn(),
       approve: jest.fn(),
       softDelete: jest.fn(),
+      getCountsByAccount: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -139,6 +141,17 @@ describe('EmployeesController', () => {
 
       expect(await controller.approve(id, actorId)).toEqual(result);
       expect(service.approve).toHaveBeenCalledWith(id, actorId);
+    });
+  });
+
+  describe('getCountsByAccount', () => {
+    it('should call service.getCountsByAccount with accountId and return result', async () => {
+      const accountId = 'account-uuid';
+      const result = { active: 10, separated: 3, inactive: 1, pending: 2, total: 16 };
+      service.getCountsByAccount.mockResolvedValue(result);
+
+      expect(await controller.getCountsByAccount(accountId)).toEqual(result);
+      expect(service.getCountsByAccount).toHaveBeenCalledWith(accountId);
     });
   });
 

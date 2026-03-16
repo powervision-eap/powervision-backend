@@ -64,10 +64,16 @@ export class CreateProgramScopeDto {
   @IsOptional()
   subModality?: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Number of sessions included for employees' })
   @IsInt()
   @Min(0)
-  sessionsIncluded: number;
+  sessionsIncludedEmployee: number;
+
+  @ApiPropertyOptional({ description: 'Number of sessions included for dependents', default: 0 })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  sessionsIncludedDependent?: number;
 
   @ApiPropertyOptional({ default: false })
   @IsBoolean()

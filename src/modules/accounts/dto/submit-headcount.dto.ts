@@ -15,4 +15,10 @@ export class SubmitHeadcountDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @ApiPropertyOptional({ description: 'Number of employees who separated since last submission' })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  separatedEmployees?: number;
 }

@@ -6,11 +6,36 @@ import {
   IsArray,
   IsDateString,
   IsIn,
+  IsInt,
+  Min,
+  MaxLength,
+  ValidateNested,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsAllowedEmailSubaddress } from '@/common/validators';
 import { PROVIDER_STATUS } from '@/database/entities/provider.entity';
+
+export class LicenseEntryDto {
+  @ApiPropertyOptional() @IsString() @IsOptional() licenseNumber?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() licenseType?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() licenseExpiration?: string;
+}
+
+export class EducationDto {
+  @ApiPropertyOptional() @IsString() @IsOptional() degree?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() institution?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() fieldOfStudy?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() yearGraduated?: string;
+}
+
+export class CertificationDto {
+  @ApiPropertyOptional() @IsString() @IsOptional() certificationName?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() issuingOrganization?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() certificationNumber?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() issueDate?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() expiryDate?: string;
+}
 
 export class CreateProviderDto {
   @ApiPropertyOptional()
@@ -32,15 +57,48 @@ export class CreateProviderDto {
   @IsAllowedEmailSubaddress()
   email: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: 'Personal / mobile phone number in E.164 format, e.g. +639171234567',
+  })
   @IsString()
   @IsOptional()
   phone?: string;
+
+  @ApiPropertyOptional({
+    description: 'Work / office phone number in E.164 format, e.g. +6328881234',
+  })
+  @IsString()
+  @IsOptional()
+  workPhone?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   licenseNumber?: string;
+
+  @ApiPropertyOptional({ description: 'Reference data value for license type (e.g. lpc, lcsw)' })
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  licenseTypeValue?: string;
+
+  @ApiPropertyOptional({
+    type: [LicenseEntryDto],
+    description: 'All license entries (primary + additional)',
+  })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LicenseEntryDto)
+  @IsOptional()
+  licenses?: LicenseEntryDto[];
+
+  @ApiPropertyOptional({
+    description: 'Reference data value for provider type (e.g. full_time, part_time)',
+  })
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  providerTypeValue?: string;
 
   @ApiPropertyOptional({ type: [String], description: 'List of counseling specializations' })
   @IsArray()
@@ -95,4 +153,29 @@ export class CreateProviderDto {
   @IsIn([...PROVIDER_STATUS])
   @IsOptional()
   providerStatus?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  bio?: string;
+
+  @ApiPropertyOptional({ default: 20 })
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  maxCaseload?: number;
+
+  @ApiPropertyOptional({ type: [EducationDto], description: 'Education background entries' })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => EducationDto)
+  @IsOptional()
+  educations?: EducationDto[];
+
+  @ApiPropertyOptional({ type: [CertificationDto], description: 'Professional certifications' })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CertificationDto)
+  @IsOptional()
+  certifications?: CertificationDto[];
 }

@@ -12,12 +12,14 @@ export class SurveysController {
   constructor(private readonly surveysService: SurveysService) {}
 
   @Post()
+  @Roles('Regular_User')
   @ApiOperation({ summary: 'Submit a post-session satisfaction survey' })
   async submit(@CurrentUser('sub') employeeId: string, @Body() dto: SubmitSurveyDto) {
     return this.surveysService.submit(employeeId, dto);
   }
 
   @Get('pending')
+  @Roles('Regular_User')
   @ApiOperation({ summary: 'Get completed sessions without a survey' })
   async getPending(@CurrentUser('sub') employeeId: string) {
     return this.surveysService.getPendingSurveys(employeeId);

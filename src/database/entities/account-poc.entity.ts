@@ -49,4 +49,7 @@ export class AccountPoc extends BaseEntity {
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   department: string | null;
+
+  @Column({ name: 'is_primary', type: 'boolean', default: false })
+  isPrimary: boolean;
 }

@@ -9,10 +9,10 @@ import {
   Query,
   ParseIntPipe,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { EmployeesService } from './employees.service';
-import { CreateEmployeeDto, UpdateEmployeeDto } from './dto';
-import { Roles, RequirePermission } from '@/common/decorators';
+import { CreateEmployeeDto, UpdateEmployeeDto, EmployeeCountsByStatusDto } from './dto';
+import { Roles, RequirePermission, NoCache } from '@/common/decorators';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
@@ -39,6 +39,7 @@ export class EmployeesController {
   }
 
   @Get()
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -56,6 +57,7 @@ export class EmployeesController {
   }
 
   @Get('pending')
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -73,6 +75,7 @@ export class EmployeesController {
   }
 
   @Get('account/:accountId')
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -90,7 +93,25 @@ export class EmployeesController {
     return this.employeesService.findByAccountId(accountId, page, limit);
   }
 
+  @Get('account/:accountId/counts')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'read')
+  @ApiOperation({ summary: 'Get employee status counts for an account' })
+  @ApiResponse({ status: 200, type: EmployeeCountsByStatusDto })
+  async getCountsByAccount(
+    @Param('accountId', ParseUuidPipe) accountId: string,
+  ): Promise<EmployeeCountsByStatusDto> {
+    return this.employeesService.getCountsByAccount(accountId);
+  }
+
   @Get(':id')
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',

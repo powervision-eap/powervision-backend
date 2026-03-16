@@ -119,7 +119,10 @@ describe('SurveysController', () => {
       const result = await controller.getResults(undefined, undefined);
 
       expect(result).toEqual(mockSurveyResults);
-      expect(service.getResults).toHaveBeenCalledWith({});
+      expect(service.getResults).toHaveBeenCalledWith({
+        accountId: undefined,
+        providerId: undefined,
+      });
     });
 
     it('should return survey results filtered by account', async () => {
@@ -128,7 +131,10 @@ describe('SurveysController', () => {
       const result = await controller.getResults('account-uuid', undefined);
 
       expect(result).toEqual(mockSurveyResults);
-      expect(service.getResults).toHaveBeenCalledWith({ accountId: 'account-uuid' });
+      expect(service.getResults).toHaveBeenCalledWith({
+        accountId: 'account-uuid',
+        providerId: undefined,
+      });
     });
 
     it('should return survey results filtered by provider', async () => {
@@ -137,7 +143,10 @@ describe('SurveysController', () => {
       const result = await controller.getResults(undefined, 'provider-uuid');
 
       expect(result).toEqual(mockSurveyResults);
-      expect(service.getResults).toHaveBeenCalledWith({ providerId: 'provider-uuid' });
+      expect(service.getResults).toHaveBeenCalledWith({
+        accountId: undefined,
+        providerId: 'provider-uuid',
+      });
     });
 
     it('should return survey results filtered by both account and provider', async () => {

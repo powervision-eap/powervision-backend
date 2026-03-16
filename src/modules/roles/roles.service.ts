@@ -172,10 +172,30 @@ export class RolesService {
       await manager.delete(RolePermission, { roleId });
 
       const permissions = dto.permissions.map((p) => {
-        const flags = legacyLevelToFlags(p.accessLevel);
+        // Use independent flags when any are explicitly provided (UAT #9).
+        // Fall back to legacyLevelToFlags only when no flag field is present
+        // (backward compat for callers that still send accessLevel only).
+        const flagsExplicit =
+          p.canNavigate !== undefined ||
+          p.canRead !== undefined ||
+          p.canCreate !== undefined ||
+          p.canUpdate !== undefined ||
+          p.canDelete !== undefined;
+
+        const flags = flagsExplicit
+          ? {
+              canNavigate: p.canNavigate ?? false,
+              canRead: p.canRead ?? false,
+              canCreate: p.canCreate ?? false,
+              canUpdate: p.canUpdate ?? false,
+              canDelete: p.canDelete ?? false,
+            }
+          : legacyLevelToFlags(p.accessLevel ?? 'none');
+
         return manager.create(RolePermission, {
           roleId,
           module: p.module,
+          isRestricted: p.isRestricted ?? false,
           ...flags,
         });
       });

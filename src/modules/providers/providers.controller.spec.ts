@@ -46,6 +46,7 @@ describe('ProvidersController', () => {
     const mockService = {
       create: jest.fn(),
       findAll: jest.fn(),
+      suggest: jest.fn(),
       findActive: jest.fn(),
       findByUserId: jest.fn(),
       findById: jest.fn(),
@@ -98,7 +99,7 @@ describe('ProvidersController', () => {
       const result = await controller.findAll();
 
       expect(result).toEqual(mockPaginatedResponse);
-      expect(service.findAll).toHaveBeenCalledWith(1, 20);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, undefined, undefined);
     });
 
     it('should return paginated providers with custom page and limit', async () => {
@@ -107,7 +108,54 @@ describe('ProvidersController', () => {
       const result = await controller.findAll(2, 10);
 
       expect(result).toEqual(mockPaginatedResponse);
-      expect(service.findAll).toHaveBeenCalledWith(2, 10);
+      expect(service.findAll).toHaveBeenCalledWith(2, 10, undefined, undefined);
+    });
+  });
+
+  describe('suggest', () => {
+    it('should return provider suggestions with default limit', async () => {
+      const suggestions = [
+        {
+          id: 'p1',
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john@example.com',
+          licenseNumber: 'PSY123456',
+          specializations: [],
+        },
+      ];
+      service.suggest.mockResolvedValue(suggestions);
+
+      const result = await controller.suggest('jo');
+
+      expect(result).toEqual(suggestions);
+      // default limit is 8; Math.min(8, 20) === 8
+      expect(service.suggest).toHaveBeenCalledWith('jo', 8);
+    });
+
+    it('should cap limit at 20', async () => {
+      service.suggest.mockResolvedValue([]);
+
+      await controller.suggest('jo', 50);
+
+      expect(service.suggest).toHaveBeenCalledWith('jo', 20);
+    });
+
+    it('should pass a custom limit within bounds unchanged', async () => {
+      service.suggest.mockResolvedValue([]);
+
+      await controller.suggest('jo', 5);
+
+      expect(service.suggest).toHaveBeenCalledWith('jo', 5);
+    });
+
+    it('should delegate an empty q to the service (service returns [])', async () => {
+      service.suggest.mockResolvedValue([]);
+
+      const result = await controller.suggest('', 8);
+
+      expect(result).toEqual([]);
+      expect(service.suggest).toHaveBeenCalledWith('', 8);
     });
   });
 

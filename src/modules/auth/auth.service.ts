@@ -54,21 +54,71 @@ export class AuthService {
     private readonly cacheManager: Cache,
   ) {}
 
-  async validateUser(email: string, password: string): Promise<Omit<User, 'passwordHash'> | null> {
+  async validateUser(
+    email: string,
+    password: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<Omit<User, 'passwordHash'> | null> {
     const user = await this.usersService.findByEmail(email);
 
     if (!user) {
       return null;
     }
 
-    // Check if account is locked
+    // Check if account is deactivated
+    if (!user.isActive) {
+      await this.auditService.log({
+        action: 'LOGIN_FAILED',
+        entityType: 'user',
+        entityId: user.id,
+        actorId: user.id,
+        ipAddress,
+        userAgent,
+        newValue: { reason: 'account_deactivated' },
+      });
+      return null;
+    }
+
+    // Check if account is currently locked
     if (user.lockedUntil && user.lockedUntil > new Date()) {
-      throw new UnauthorizedException('Account is locked. Try again later.');
+      await this.auditService.log({
+        action: 'LOGIN_FAILED',
+        entityType: 'user',
+        entityId: user.id,
+        actorId: user.id,
+        ipAddress,
+        userAgent,
+        newValue: { reason: 'account_locked', lockedUntil: user.lockedUntil },
+      });
+      throw new UnauthorizedException(
+        'Your account has been temporarily locked due to multiple failed login attempts. Please try again in 15 minutes or reset your password.',
+      );
+    }
+
+    // Reset failed attempts if lockout period has expired
+    if (user.lockedUntil && user.lockedUntil <= new Date()) {
+      await this.usersService.update(
+        user.id,
+        { failedLoginAttempts: 0, lockedUntil: null },
+        user.id,
+      );
+      user.failedLoginAttempts = 0;
+      user.lockedUntil = null;
     }
 
     const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
 
     if (!isPasswordValid) {
+      await this.auditService.log({
+        action: 'LOGIN_FAILED',
+        entityType: 'user',
+        entityId: user.id,
+        actorId: user.id,
+        ipAddress,
+        userAgent,
+        newValue: { reason: 'invalid_password', failedAttempts: user.failedLoginAttempts + 1 },
+      });
       await this.usersService.incrementFailedLogin(user.id);
       return null;
     }
@@ -80,6 +130,16 @@ export class AuthService {
 
     const { passwordHash: _hash, ...result } = user;
     return result;
+  }
+
+  async validateResetToken(token: string): Promise<{ valid: boolean }> {
+    const tokenPrefix = token.substring(0, 16);
+    const resetToken = await this.resetTokenRepository.findOne({
+      where: { tokenPrefix, isUsed: false, expiresAt: MoreThan(new Date()) },
+    });
+    if (!resetToken) return { valid: false };
+    const isValid = await bcrypt.compare(token, resetToken.tokenHash);
+    return { valid: isValid };
   }
 
   async register(dto: RegisterDto, ipAddress?: string, userAgent?: string) {

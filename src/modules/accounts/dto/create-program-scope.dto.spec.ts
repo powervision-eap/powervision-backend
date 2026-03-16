@@ -6,7 +6,7 @@ function makeDto(overrides: Record<string, unknown> = {}): CreateProgramScopeDto
   return plainToInstance(CreateProgramScopeDto, {
     serviceCodeId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
     mode: 'face_to_face',
-    sessionsIncluded: 6,
+    sessionsIncludedEmployee: 6,
     ...overrides,
   });
 }
@@ -42,6 +42,13 @@ describe('CreateProgramScopeDto', () => {
 
     it('should accept "chat"', async () => {
       const dto = makeDto({ mode: 'chat' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'mode');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept "email"', async () => {
+      const dto = makeDto({ mode: 'email', subModality: 'standard' });
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'mode');
       expect(fieldErrors).toHaveLength(0);
@@ -102,18 +109,41 @@ describe('CreateProgramScopeDto', () => {
     });
   });
 
-  describe('sessionsIncluded', () => {
-    it('should reject negative sessionsIncluded', async () => {
-      const dto = makeDto({ sessionsIncluded: -1 });
+  describe('sessionsIncludedEmployee', () => {
+    it('should reject negative sessionsIncludedEmployee', async () => {
+      const dto = makeDto({ sessionsIncludedEmployee: -1 });
       const errors = await validate(dto);
-      const fieldErrors = errors.filter((e) => e.property === 'sessionsIncluded');
+      const fieldErrors = errors.filter((e) => e.property === 'sessionsIncludedEmployee');
       expect(fieldErrors.length).toBeGreaterThan(0);
     });
 
-    it('should accept 0 sessionsIncluded', async () => {
-      const dto = makeDto({ sessionsIncluded: 0 });
+    it('should accept 0 sessionsIncludedEmployee', async () => {
+      const dto = makeDto({ sessionsIncludedEmployee: 0 });
       const errors = await validate(dto);
-      const fieldErrors = errors.filter((e) => e.property === 'sessionsIncluded');
+      const fieldErrors = errors.filter((e) => e.property === 'sessionsIncludedEmployee');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  describe('sessionsIncludedDependent', () => {
+    it('should be optional (omitted)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'sessionsIncludedDependent');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject negative sessionsIncludedDependent', async () => {
+      const dto = makeDto({ sessionsIncludedDependent: -1 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'sessionsIncludedDependent');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should accept 0 sessionsIncludedDependent', async () => {
+      const dto = makeDto({ sessionsIncludedDependent: 0 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'sessionsIncludedDependent');
       expect(fieldErrors).toHaveLength(0);
     });
   });

@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { AccountsService } from './accounts.service';
 import { Account, Contract, HeadcountHistory, AccountPoc, ProgramScope } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
@@ -15,6 +15,8 @@ describe('AccountsService', () => {
   let pocRepo: ReturnType<typeof createMockRepository>;
   let programScopeRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
+  // Transactional entity manager mock — used by update() which wraps saves in a transaction
+  let mockManager: { save: jest.Mock; find: jest.Mock };
 
   beforeEach(async () => {
     accountRepo = createMockRepository();
@@ -23,6 +25,17 @@ describe('AccountsService', () => {
     pocRepo = createMockRepository();
     programScopeRepo = createMockRepository();
     auditService = createMockAuditService();
+
+    // Wire the transactional manager so update() calls execute synchronously in tests.
+    // Cast required because createMockRepository() type doesn't declare `manager`.
+    mockManager = { save: jest.fn(), find: jest.fn() };
+    (accountRepo as any).manager = {
+      transaction: jest
+        .fn()
+        .mockImplementation((cb: (manager: typeof mockManager) => Promise<unknown>) =>
+          cb(mockManager),
+        ),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -50,7 +63,6 @@ describe('AccountsService', () => {
         code: 'TEST001',
         companyCode: 'COMP001',
         industry: 'Technology',
-        headcount: 100,
       };
       const saved = { id: 'new-account-id', ...dto };
 
@@ -77,30 +89,8 @@ describe('AccountsService', () => {
       expect(result.id).toBe('new-account-id');
     });
 
-    it('should record initial headcount if headcount > 0', async () => {
-      const dto = {
-        name: 'Test',
-        code: 'T01',
-        companyCode: 'C01',
-        industry: 'Tech',
-        headcount: 50,
-      };
-      accountRepo.save.mockResolvedValue({ id: 'acc-id', ...dto });
-
-      await service.create(dto as any, 'actor-uuid');
-
-      expect(headcountHistoryRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          accountId: 'acc-id',
-          headcount: 50,
-          source: 'manual',
-          createdBy: 'actor-uuid',
-        }),
-      );
-    });
-
-    it('should not record headcount if headcount is 0', async () => {
-      const dto = { name: 'Test', code: 'T01', companyCode: 'C01', industry: 'Tech', headcount: 0 };
+    it('should not record headcount history on account creation', async () => {
+      const dto = { name: 'Test', code: 'T01', companyCode: 'C01', industry: 'Tech' };
       accountRepo.save.mockResolvedValue({ id: 'acc-id', ...dto });
 
       await service.create(dto as any, 'actor-uuid');
@@ -167,9 +157,9 @@ describe('AccountsService', () => {
 
   describe('update', () => {
     it('should update account and log audit', async () => {
-      const existing = createAccount({ id: 'update-id', headcount: 100 });
+      const existing = createAccount({ id: 'update-id', name: 'Original Name' });
       accountRepo.findOne.mockResolvedValue(existing);
-      accountRepo.save.mockResolvedValue({ ...existing, name: 'Updated Name' });
+      mockManager.save.mockResolvedValue({ ...existing, name: 'Updated Name' });
 
       const result = await service.update(
         'update-id',
@@ -186,48 +176,19 @@ describe('AccountsService', () => {
           actorId: 'actor-uuid',
         }),
       );
+
+      const auditCall = auditService.log.mock.calls[0][0];
+      expect(auditCall.oldValue).not.toBe(auditCall.newValue);
+      expect(auditCall.oldValue.name).toBe('Original Name');
+      expect(auditCall.newValue.name).toBe('Updated Name');
     });
 
-    it('should record headcount change if headcount is updated', async () => {
-      const existing = createAccount({ id: 'hc-id', headcount: 100 });
+    it('should not touch headcount history on account update', async () => {
+      const existing = createAccount({ id: 'acc-id' });
       accountRepo.findOne.mockResolvedValue(existing);
-      accountRepo.save.mockResolvedValue({ ...existing, headcount: 150 });
+      mockManager.save.mockResolvedValue({ ...existing, name: 'New Name' });
 
-      await service.update('hc-id', { headcount: 150 } as any, 'actor-uuid');
-
-      expect(headcountHistoryRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          accountId: 'hc-id',
-          headcount: 150,
-          source: 'manual',
-          createdBy: 'actor-uuid',
-        }),
-      );
-    });
-
-    it('should record headcount history when headcount is updated to 0', async () => {
-      const existing = createAccount({ id: 'hc-id', headcount: 50 });
-      accountRepo.findOne.mockResolvedValue(existing);
-      accountRepo.save.mockResolvedValue({ ...existing, headcount: 0 });
-
-      await service.update('hc-id', { headcount: 0 } as any, 'actor-uuid');
-
-      expect(headcountHistoryRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          accountId: 'hc-id',
-          headcount: 0,
-          source: 'manual',
-          createdBy: 'actor-uuid',
-        }),
-      );
-    });
-
-    it('should not record headcount if unchanged', async () => {
-      const existing = createAccount({ id: 'hc-id', headcount: 100 });
-      accountRepo.findOne.mockResolvedValue(existing);
-      accountRepo.save.mockResolvedValue({ ...existing, name: 'New Name' });
-
-      await service.update('hc-id', { name: 'New Name' } as any, 'actor-uuid');
+      await service.update('acc-id', { name: 'New Name' } as any, 'actor-uuid');
 
       expect(headcountHistoryRepo.save).not.toHaveBeenCalled();
     });
@@ -254,23 +215,59 @@ describe('AccountsService', () => {
     it('should allow setting companyCode if it was null (first assignment)', async () => {
       const existing = createAccount({ id: 'acc-id', companyCode: null } as any);
       accountRepo.findOne.mockResolvedValue(existing);
-      accountRepo.save.mockResolvedValue({ ...existing, companyCode: 'ACME01' });
+      mockManager.save.mockResolvedValue({ ...existing, companyCode: 'ACME01' });
 
       await expect(
         service.update('acc-id', { companyCode: 'ACME01' } as any, 'actor-uuid'),
       ).resolves.toBeDefined();
-      expect(accountRepo.save).toHaveBeenCalled();
+      expect(mockManager.save).toHaveBeenCalled();
     });
 
     it('should allow update when companyCode is unchanged', async () => {
-      const existing = createAccount({ id: 'acc-id', companyCode: 'ACME01', headcount: 50 } as any);
+      const existing = createAccount({ id: 'acc-id', companyCode: 'ACME01' } as any);
       accountRepo.findOne.mockResolvedValue(existing);
-      accountRepo.save.mockResolvedValue({ ...existing, name: 'New Name' });
+      mockManager.save.mockResolvedValue({ ...existing, name: 'New Name' });
 
       await expect(
         service.update('acc-id', { companyCode: 'ACME01', name: 'New Name' } as any, 'actor-uuid'),
       ).resolves.toBeDefined();
-      expect(accountRepo.save).toHaveBeenCalled();
+      expect(mockManager.save).toHaveBeenCalled();
+    });
+
+    it('should cascade deactivation to active POCs when account is deactivated', async () => {
+      const existing = createAccount({ id: 'acc-id', isActive: true });
+      accountRepo.findOne.mockResolvedValue(existing);
+
+      const activePocs = [
+        { id: 'poc-1', accountId: 'acc-id', isActive: true, deletedAt: null },
+        { id: 'poc-2', accountId: 'acc-id', isActive: true, deletedAt: null },
+      ];
+      // First manager.save call = account; subsequent calls = each POC
+      mockManager.save
+        .mockResolvedValueOnce({ ...existing, isActive: false })
+        .mockImplementation((_, entity: any) => Promise.resolve({ ...entity }));
+      mockManager.find.mockResolvedValue(activePocs);
+
+      await service.update('acc-id', { isActive: false } as any, 'actor-uuid');
+
+      expect(mockManager.find).toHaveBeenCalledWith(
+        AccountPoc,
+        expect.objectContaining({
+          where: expect.objectContaining({ accountId: 'acc-id', isActive: true }),
+        }),
+      );
+      // 1 account audit + 2 POC audits
+      expect(auditService.log).toHaveBeenCalledTimes(3);
+    });
+
+    it('should not cascade deactivation when account isActive is not changed to false', async () => {
+      const existing = createAccount({ id: 'acc-id', isActive: true });
+      accountRepo.findOne.mockResolvedValue(existing);
+      mockManager.save.mockResolvedValue({ ...existing, name: 'New Name' });
+
+      await service.update('acc-id', { name: 'New Name' } as any, 'actor-uuid');
+
+      expect(mockManager.find).not.toHaveBeenCalled();
     });
   });
 
@@ -374,15 +371,21 @@ describe('AccountsService', () => {
 
   describe('createPoc', () => {
     it('should create POC and log audit', async () => {
-      const account = createAccount({ id: 'acc-id' });
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
       accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.count.mockResolvedValue(0);
       const dto = {
         firstName: 'John',
         lastName: 'Doe',
         email: 'john@test.com',
         phone: '+639170000001',
       };
-      pocRepo.save.mockResolvedValue({ id: 'poc-id', accountId: 'acc-id', ...dto });
+      pocRepo.save.mockResolvedValue({
+        id: 'poc-id',
+        accountId: 'acc-id',
+        code: 'POC-ACME01-001',
+        ...dto,
+      });
 
       const result = await service.createPoc('acc-id', dto as any, 'actor-uuid');
 
@@ -390,6 +393,7 @@ describe('AccountsService', () => {
         expect.objectContaining({
           accountId: 'acc-id',
           firstName: 'John',
+          code: 'POC-ACME01-001',
           createdBy: 'actor-uuid',
         }),
       );
@@ -405,12 +409,96 @@ describe('AccountsService', () => {
       expect(result.id).toBe('poc-id');
     });
 
+    it('should generate sequential POC codes (second POC gets -002)', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.count.mockResolvedValue(1); // already 1 existing POC
+      const dto = {
+        firstName: 'Jane',
+        lastName: 'Doe',
+        email: 'jane@test.com',
+        phone: '+639170000002',
+        designation: 'Manager',
+      };
+      pocRepo.save.mockResolvedValue({
+        id: 'poc-id-2',
+        accountId: 'acc-id',
+        code: 'POC-ACME01-002',
+        ...dto,
+      });
+
+      const result = await service.createPoc('acc-id', dto as any, 'actor-uuid');
+
+      expect(pocRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'POC-ACME01-002' }),
+      );
+      expect(result.code).toBe('POC-ACME01-002');
+    });
+
+    it('should use GEN prefix when companyCode is null', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: null });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.count.mockResolvedValue(0);
+      const dto = {
+        firstName: 'Test',
+        lastName: 'User',
+        email: 'test@test.com',
+        phone: '+639170000003',
+        designation: 'Staff',
+      };
+      pocRepo.save.mockResolvedValue({
+        id: 'poc-id-3',
+        accountId: 'acc-id',
+        code: 'POC-GEN-001',
+        ...dto,
+      });
+
+      await service.createPoc('acc-id', dto as any, 'actor-uuid');
+
+      expect(pocRepo.create).toHaveBeenCalledWith(expect.objectContaining({ code: 'POC-GEN-001' }));
+    });
+
     it('should throw NotFoundException if account does not exist', async () => {
       accountRepo.findOne.mockResolvedValue(null);
 
       await expect(
         service.createPoc('missing', { firstName: 'Test' } as any, 'actor'),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw ConflictException on unique constraint violation (POC code collision)', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.count.mockResolvedValue(0);
+      const dto = {
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john@test.com',
+        phone: '+639170000001',
+      };
+      pocRepo.save.mockRejectedValue({ code: '23505' });
+
+      await expect(service.createPoc('acc-id', dto as any, 'actor-uuid')).rejects.toThrow(
+        ConflictException,
+      );
+    });
+
+    it('should re-throw unexpected errors from pocRepository.save', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.count.mockResolvedValue(0);
+      const dto = {
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john@test.com',
+        phone: '+639170000001',
+      };
+      const unexpectedError = new Error('DB connection lost');
+      pocRepo.save.mockRejectedValue(unexpectedError);
+
+      await expect(service.createPoc('acc-id', dto as any, 'actor-uuid')).rejects.toThrow(
+        'DB connection lost',
+      );
     });
   });
 
@@ -574,6 +662,10 @@ describe('AccountsService', () => {
           actorId: 'actor-uuid',
         }),
       );
+      const auditCall = auditService.log.mock.calls[0][0];
+      expect(auditCall.oldValue).not.toBe(auditCall.newValue);
+      expect(auditCall.oldValue.endDate).toBeUndefined();
+      expect(auditCall.newValue.endDate).toBe('2025-12-31');
     });
 
     it('should throw NotFoundException if contract does not exist', async () => {
@@ -597,8 +689,7 @@ describe('AccountsService', () => {
         updatedBy: null,
         deletedAt: null,
       };
-      // First findOne: get contract by id+accountId, second: check for existing active
-      contractRepo.findOne.mockResolvedValueOnce(contract).mockResolvedValueOnce(null); // no existing active
+      contractRepo.findOne.mockResolvedValueOnce(contract);
       contractRepo.save.mockResolvedValue({ ...contract, status: 'active' });
 
       const result = await service.updateContractStatus(
@@ -618,6 +709,10 @@ describe('AccountsService', () => {
           actorId: 'actor-uuid',
         }),
       );
+      const auditCall = auditService.log.mock.calls[0][0];
+      expect(auditCall.oldValue).not.toBe(auditCall.newValue);
+      expect(auditCall.oldValue.status).toBe('draft');
+      expect(auditCall.newValue.status).toBe('active');
     });
 
     it('should throw BadRequestException for invalid transition (active → draft)', async () => {
@@ -636,26 +731,29 @@ describe('AccountsService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should throw BadRequestException if another active contract exists', async () => {
+    it('should allow activating a second contract when another is already active', async () => {
       const account = createAccount({ id: 'acc-id' });
       accountRepo.findOne.mockResolvedValue(account);
       const contract = {
         id: 'contract-id',
         accountId: 'acc-id',
         status: 'draft',
+        updatedBy: null,
         deletedAt: null,
       };
-      const existingActive = {
-        id: 'other-contract-id',
-        accountId: 'acc-id',
-        status: 'active',
-        deletedAt: null,
-      };
-      contractRepo.findOne.mockResolvedValueOnce(contract).mockResolvedValueOnce(existingActive);
+      contractRepo.findOne.mockResolvedValueOnce(contract);
+      contractRepo.save.mockResolvedValue({ ...contract, status: 'active' });
 
-      await expect(
-        service.updateContractStatus('acc-id', 'contract-id', 'active', 'actor-uuid'),
-      ).rejects.toThrow(BadRequestException);
+      const result = await service.updateContractStatus(
+        'acc-id',
+        'contract-id',
+        'active',
+        'actor-uuid',
+      );
+
+      expect(result.status).toBe('active');
+      expect(contractRepo.save).toHaveBeenCalled();
+      expect(contractRepo.findOne).toHaveBeenCalledTimes(1); // guard is gone — only the target lookup fires
     });
 
     it('should throw NotFoundException if contract not found', async () => {
@@ -717,6 +815,10 @@ describe('AccountsService', () => {
           actorId: 'actor-uuid',
         }),
       );
+      const auditCall = auditService.log.mock.calls[0][0];
+      expect(auditCall.oldValue).not.toBe(auditCall.newValue);
+      expect(auditCall.oldValue.firstName).toBe('John');
+      expect(auditCall.newValue.firstName).toBe('Jane');
     });
 
     it('should throw NotFoundException if POC not found', async () => {
@@ -774,28 +876,54 @@ describe('AccountsService', () => {
       await expect(
         service.submitHeadcount(
           'missing',
+          'contract-id',
           { headcount: 100, effectiveDate: '2025-03-01' },
           'actor',
         ),
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('should create headcount history and update account', async () => {
-      const account = createAccount({ id: 'acc-id', headcount: 100 });
+    it('should throw NotFoundException if contract does not exist', async () => {
+      const account = createAccount({ id: 'acc-id' });
       accountRepo.findOne.mockResolvedValue(account);
+      contractRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.submitHeadcount(
+          'acc-id',
+          'missing-contract',
+          { headcount: 100, effectiveDate: '2025-03-01' },
+          'actor',
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should create headcount history and update contract', async () => {
+      const account = createAccount({ id: 'acc-id' });
+      accountRepo.findOne.mockResolvedValue(account);
+      const contract = {
+        id: 'contract-id',
+        accountId: 'acc-id',
+        contractedHeadcount: 100,
+        updatedBy: null,
+        deletedAt: null,
+      };
+      contractRepo.findOne.mockResolvedValue(contract);
       const headcountRecord = {
         id: 'hc-hist-id',
         accountId: 'acc-id',
+        contractId: 'contract-id',
         headcount: 150,
         effectiveDate: new Date('2025-03-01'),
         source: 'manual',
       };
       headcountHistoryRepo.create.mockReturnValue(headcountRecord);
       headcountHistoryRepo.save.mockResolvedValue(headcountRecord);
-      accountRepo.save.mockResolvedValue({ ...account, headcount: 150 });
+      contractRepo.save.mockResolvedValue({ ...contract, contractedHeadcount: 150 });
 
       const result = await service.submitHeadcount(
         'acc-id',
+        'contract-id',
         { headcount: 150, effectiveDate: '2025-03-01' },
         'actor-uuid',
       );
@@ -803,13 +931,16 @@ describe('AccountsService', () => {
       expect(headcountHistoryRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({
           accountId: 'acc-id',
+          contractId: 'contract-id',
           headcount: 150,
           source: 'manual',
           createdBy: 'actor-uuid',
         }),
       );
       expect(headcountHistoryRepo.save).toHaveBeenCalled();
-      expect(accountRepo.save).toHaveBeenCalledWith(expect.objectContaining({ headcount: 150 }));
+      expect(contractRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ contractedHeadcount: 150 }),
+      );
       expect(auditService.log).toHaveBeenCalledWith(
         expect.objectContaining({
           action: 'CREATE',
@@ -818,6 +949,20 @@ describe('AccountsService', () => {
           actorId: 'actor-uuid',
         }),
       );
+      // Verify contract mutation is also audit-logged
+      expect(auditService.log).toHaveBeenCalledTimes(2);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'contract',
+          entityId: 'contract-id',
+          actorId: 'actor-uuid',
+        }),
+      );
+      const contractAuditCall = auditService.log.mock.calls[1][0];
+      expect(contractAuditCall.oldValue).not.toBe(contractAuditCall.newValue);
+      expect(contractAuditCall.oldValue.contractedHeadcount).toBe(100);
+      expect(contractAuditCall.newValue.contractedHeadcount).toBe(150);
       expect(result.id).toBe('hc-hist-id');
     });
   });
@@ -832,21 +977,22 @@ describe('AccountsService', () => {
         id: 'scope-id',
         contractId: 'con-id',
         serviceCodeId: 'sc-id',
-        sessionsIncluded: 6,
+        sessionsIncludedEmployee: 6,
+        sessionsIncludedDependent: 0,
         deletedAt: null,
       };
       programScopeRepo.findOne.mockResolvedValue(scope);
-      programScopeRepo.save.mockResolvedValue({ ...scope, sessionsIncluded: 10 });
+      programScopeRepo.save.mockResolvedValue({ ...scope, sessionsIncludedEmployee: 10 });
 
       const result = await service.updateScope(
         'acc-id',
         'con-id',
         'scope-id',
-        { sessionsIncluded: 10 } as any,
+        { sessionsIncludedEmployee: 10 } as any,
         'actor-uuid',
       );
 
-      expect(result.sessionsIncluded).toBe(10);
+      expect(result.sessionsIncludedEmployee).toBe(10);
       expect(programScopeRepo.save).toHaveBeenCalled();
       expect(auditService.log).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -856,6 +1002,10 @@ describe('AccountsService', () => {
           actorId: 'actor-uuid',
         }),
       );
+      const auditCall = auditService.log.mock.calls[0][0];
+      expect(auditCall.oldValue).not.toBe(auditCall.newValue);
+      expect(auditCall.oldValue.sessionsIncludedEmployee).toBe(6);
+      expect(auditCall.newValue.sessionsIncludedEmployee).toBe(10);
     });
 
     it('should throw NotFoundException if contract does not belong to account', async () => {
@@ -949,6 +1099,10 @@ describe('AccountsService', () => {
           actorId: 'actor-uuid',
         }),
       );
+      const auditCall = auditService.log.mock.calls[0][0];
+      expect(auditCall.oldValue).not.toBe(auditCall.newValue);
+      expect(auditCall.oldValue.brandColor).toBe('#000000');
+      expect(auditCall.newValue.brandColor).toBe('#12722E');
     });
 
     it('should update logoUrl and log audit', async () => {

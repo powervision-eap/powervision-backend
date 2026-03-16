@@ -80,7 +80,8 @@ describe('BookingController', () => {
           description: 'Individual counseling',
           category: 'therapy',
           mode: 'face_to_face',
-          sessionsIncluded: 6,
+          sessionsIncludedEmployee: 6,
+          sessionsIncludedDependent: 0,
         },
       ];
       service.getServices.mockResolvedValue(services);

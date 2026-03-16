@@ -1,5 +1,6 @@
-import { IsString, IsOptional, IsBoolean, MaxLength, IsEmail } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, MaxLength, IsEmail, IsIn } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { SERVICE_RECIPIENT } from '../../../database/entities/service-code.entity';
 
 export class CreateServiceCodeDto {
   @ApiProperty({ maxLength: 20 })
@@ -37,4 +38,9 @@ export class CreateServiceCodeDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ enum: SERVICE_RECIPIENT })
+  @IsIn([...SERVICE_RECIPIENT])
+  @IsOptional()
+  serviceRecipient?: string;
 }

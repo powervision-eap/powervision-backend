@@ -76,4 +76,10 @@ export class User extends BaseEntity {
 
   @Column({ name: 'avatar_url', type: 'varchar', length: 500, nullable: true })
   avatarUrl: string | null;
+
+  @Column({ name: 'is_provider', type: 'boolean', default: false })
+  isProvider: boolean;
+
+  @Column({ name: 'is_hr_poc', type: 'boolean', default: false })
+  isHrPoc: boolean;
 }

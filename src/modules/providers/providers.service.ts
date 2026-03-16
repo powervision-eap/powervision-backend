@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, Raw, ILike, FindOptionsWhere } from 'typeorm';
 import { Provider, ProviderAvailability } from '@/database/entities';
 import { CreateProviderDto, UpdateProviderDto } from './dto';
 import { AuditService } from '../audit/audit.service';
@@ -36,15 +36,79 @@ export class ProvidersService {
     return saved;
   }
 
-  async findAll(page = 1, limit = 20): Promise<PaginatedResponseDto<Provider>> {
+  async findAll(
+    page = 1,
+    limit = 20,
+    specialization?: string,
+    search?: string,
+  ): Promise<PaginatedResponseDto<Provider>> {
+    // Build base AND conditions shared by every OR branch
+    const base: FindOptionsWhere<Provider> = { deletedAt: IsNull() };
+
+    if (specialization) {
+      const s = specialization.trim();
+      // Guard is on meaningful (trimmed) content length; whitespace-only strings
+      // trim to '' and are silently ignored by the `if (s)` check below.
+      if (s.length > 100) {
+        throw new BadRequestException('specialization query param must be ≤ 100 characters');
+      }
+      if (s) {
+        base.specializations = Raw((alias) => `${alias} @> :specs::jsonb`, {
+          specs: JSON.stringify([s]),
+        });
+      }
+    }
+
+    // Full-text search across firstName, lastName, email, licenseNumber — each field is an
+    // OR branch while still ANDing with the base conditions (deletedAt + optional specialization).
+    let where: FindOptionsWhere<Provider>[];
+    if (search?.trim()) {
+      const term = search.trim();
+      if (term.length > 100) {
+        throw new BadRequestException('search query param must be ≤ 100 characters');
+      }
+      const pattern = `%${term}%`;
+      where = [
+        { ...base, firstName: ILike(pattern) },
+        { ...base, lastName: ILike(pattern) },
+        { ...base, email: ILike(pattern) },
+        { ...base, licenseNumber: ILike(pattern) },
+      ];
+    } else {
+      where = [base];
+    }
+
     const [data, total] = await this.providerRepository.findAndCount({
-      where: { deletedAt: IsNull() },
+      where,
       skip: (page - 1) * limit,
       take: limit,
       order: { lastName: 'ASC', firstName: 'ASC' },
     });
 
     return new PaginatedResponseDto(data, total, page, limit);
+  }
+
+  /**
+   * Lightweight autocomplete — returns up to `limit` active providers whose
+   * firstName, lastName, email, or licenseNumber matches `q`.
+   * Only the fields needed for the suggestion chip are selected.
+   */
+  async suggest(q: string, limit = 8): Promise<Partial<Provider>[]> {
+    const term = q.trim();
+    if (!term || term.length < 2 || term.length > 100) return [];
+
+    const pattern = `%${term}%`;
+    return this.providerRepository.find({
+      where: [
+        { deletedAt: IsNull(), isActive: true, firstName: ILike(pattern) },
+        { deletedAt: IsNull(), isActive: true, lastName: ILike(pattern) },
+        { deletedAt: IsNull(), isActive: true, email: ILike(pattern) },
+        { deletedAt: IsNull(), isActive: true, licenseNumber: ILike(pattern) },
+      ],
+      select: ['id', 'firstName', 'lastName', 'email', 'licenseNumber', 'specializations'],
+      take: limit,
+      order: { lastName: 'ASC', firstName: 'ASC' },
+    });
   }
 
   async findById(id: string): Promise<Provider> {
@@ -78,6 +142,7 @@ export class ProvidersService {
 
   async update(id: string, dto: UpdateProviderDto, actorId: string): Promise<Provider> {
     const provider = await this.findById(id);
+    const oldValue = structuredClone(provider);
 
     const updateData = { ...dto };
     if (updateData.email) updateData.email = updateData.email.toLowerCase().trim();
@@ -89,7 +154,7 @@ export class ProvidersService {
       entityType: 'provider',
       entityId: id,
       actorId,
-      oldValue: provider,
+      oldValue,
       newValue: updated,
     });
 

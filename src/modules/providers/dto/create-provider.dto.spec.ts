@@ -106,4 +106,154 @@ describe('CreateProviderDto', () => {
       expect(fieldErrors.length).toBeGreaterThan(0);
     });
   });
+
+  describe('licenseTypeValue', () => {
+    it('should accept a valid string under the limit', async () => {
+      const dto = makeDto({ licenseTypeValue: 'lpc' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'licenseTypeValue');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept a value of exactly 100 characters', async () => {
+      const dto = makeDto({ licenseTypeValue: 'a'.repeat(100) });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'licenseTypeValue');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject values longer than 100 characters', async () => {
+      const dto = makeDto({ licenseTypeValue: 'a'.repeat(101) });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'licenseTypeValue');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should be optional', async () => {
+      const dto = makeDto(); // no licenseTypeValue
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'licenseTypeValue');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  describe('providerTypeValue', () => {
+    it('should accept a valid string under the limit', async () => {
+      const dto = makeDto({ providerTypeValue: 'full_time' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'providerTypeValue');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept a value of exactly 100 characters', async () => {
+      const dto = makeDto({ providerTypeValue: 'b'.repeat(100) });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'providerTypeValue');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject values longer than 100 characters', async () => {
+      const dto = makeDto({ providerTypeValue: 'b'.repeat(101) });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'providerTypeValue');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should be optional', async () => {
+      const dto = makeDto(); // no providerTypeValue
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'providerTypeValue');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  describe('workPhone', () => {
+    it('should accept a valid phone string', async () => {
+      const dto = makeDto({ workPhone: '+6328881234' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'workPhone');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should be optional', async () => {
+      const dto = makeDto(); // no workPhone
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'workPhone');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject non-string values', async () => {
+      const dto = makeDto({ workPhone: 6328881234 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'workPhone');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('bio', () => {
+    it('should accept a string', async () => {
+      const dto = makeDto({ bio: 'Licensed clinical psychologist with 10 years of experience.' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'bio');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should be optional', async () => {
+      const dto = makeDto(); // no bio
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'bio');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject non-string values', async () => {
+      const dto = makeDto({ bio: 42 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'bio');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('maxCaseload', () => {
+    it('should accept a positive integer', async () => {
+      const dto = makeDto({ maxCaseload: 25 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept 1 (minimum boundary)', async () => {
+      const dto = makeDto({ maxCaseload: 1 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject 0 (below minimum)', async () => {
+      const dto = makeDto({ maxCaseload: 0 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should reject negative values', async () => {
+      const dto = makeDto({ maxCaseload: -5 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should reject non-integer values', async () => {
+      const dto = makeDto({ maxCaseload: 25.5 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should be optional', async () => {
+      const dto = makeDto(); // no maxCaseload
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
 });

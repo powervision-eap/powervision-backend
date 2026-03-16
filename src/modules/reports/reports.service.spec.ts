@@ -337,9 +337,21 @@ describe('ReportsService', () => {
         industry: 'Technology',
       });
 
+      const mockEmpQb = {
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue([
+          { status: 'active', count: '80' },
+          { status: 'separated', count: '20' },
+        ]),
+      };
       accountRepository.findOne.mockResolvedValue(mockAccount);
       caseRepository.count.mockResolvedValue(25);
-      employeeRepository.count.mockResolvedValue(100);
+
+      employeeRepository.createQueryBuilder.mockReturnValue(mockEmpQb as any);
       contractRepository.find.mockResolvedValue([
         createContract({
           id: 'contract-1',
@@ -358,23 +370,24 @@ describe('ReportsService', () => {
       expect(caseRepository.count).toHaveBeenCalledWith({
         where: { accountId, deletedAt: expect.anything() },
       });
-      expect(employeeRepository.count).toHaveBeenCalledWith({
-        where: { accountId, deletedAt: expect.anything() },
-      });
+      expect(employeeRepository.createQueryBuilder).toHaveBeenCalledWith('e');
       expect(result).toEqual({
         account: {
           id: mockAccount.id,
           name: mockAccount.name,
-          headcount: undefined,
+          contractedHeadcount: expect.any(Number),
         },
         totalCases: 25,
         totalEmployees: 100,
+        activeEmployees: 80,
+        separatedEmployees: 20,
         totalContracts: 1,
         activeContracts: 1,
         contracts: [
           {
             id: 'contract-1',
             contractNumber: 'CON-001',
+            contractedHeadcount: expect.any(Number),
             sessionLimit: 50,
             sessionsUsed: 20,
             utilizationRate: '40.00',
@@ -387,9 +400,17 @@ describe('ReportsService', () => {
       const accountId = 'account-uuid';
       const mockAccount = createAccount({ id: accountId, name: 'Test' });
 
+      const mockEmpQb = {
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue([]),
+      };
       accountRepository.findOne.mockResolvedValue(mockAccount);
       caseRepository.count.mockResolvedValue(5);
-      employeeRepository.count.mockResolvedValue(10);
+      employeeRepository.createQueryBuilder.mockReturnValue(mockEmpQb as any);
       contractRepository.find.mockResolvedValue([
         createContract({
           id: 'c-1',
@@ -409,9 +430,17 @@ describe('ReportsService', () => {
       const accountId = 'account-uuid';
       const mockAccount = createAccount({ id: accountId, name: 'Test' });
 
+      const mockEmpQb = {
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue([]),
+      };
       accountRepository.findOne.mockResolvedValue(mockAccount);
       caseRepository.count.mockResolvedValue(5);
-      employeeRepository.count.mockResolvedValue(10);
+      employeeRepository.createQueryBuilder.mockReturnValue(mockEmpQb as any);
       contractRepository.find.mockResolvedValue([
         createContract({
           id: 'c-1',
@@ -445,8 +474,8 @@ describe('ReportsService', () => {
 
       const contractDate = new Date('2026-12-31');
       const mockEmployeeCounts = [
-        { accountId: 'account-1', count: '50' },
-        { accountId: 'account-2', count: '30' },
+        { accountId: 'account-1', count: '50', activeCount: '35', separatedCount: '8' },
+        { accountId: 'account-2', count: '30', activeCount: '20', separatedCount: '5' },
       ];
       const mockCaseCounts = [
         { accountId: 'account-1', count: '10' },
@@ -509,11 +538,14 @@ describe('ReportsService', () => {
       expect(result[0]).toEqual({
         id: 'account-1',
         name: 'Company A',
-        headcount: undefined,
+        contractedHeadcount: expect.any(Number),
         employeeCount: 50,
+        activeEmployeeCount: 35,
+        separatedEmployeeCount: 8,
         caseCount: 10,
         activeContract: {
           contractNumber: 'CON-001',
+          contractedHeadcount: expect.any(Number),
           endDate: contractDate,
           sessionLimit: 100,
           sessionsUsed: 40,
@@ -522,11 +554,14 @@ describe('ReportsService', () => {
       expect(result[1]).toEqual({
         id: 'account-2',
         name: 'Company B',
-        headcount: undefined,
+        contractedHeadcount: expect.any(Number),
         employeeCount: 30,
+        activeEmployeeCount: 20,
+        separatedEmployeeCount: 5,
         caseCount: 5,
         activeContract: {
           contractNumber: 'CON-002',
+          contractedHeadcount: expect.any(Number),
           endDate: contractDate,
           sessionLimit: 50,
           sessionsUsed: 10,
@@ -537,7 +572,9 @@ describe('ReportsService', () => {
     it('should handle accounts without active contracts', async () => {
       const mockAccounts = [createAccount({ id: 'account-1', name: 'Company C' })];
 
-      const mockEmployeeCounts = [{ accountId: 'account-1', count: '10' }];
+      const mockEmployeeCounts = [
+        { accountId: 'account-1', count: '10', activeCount: '7', separatedCount: '2' },
+      ];
       const mockCaseCounts = [{ accountId: 'account-1', count: '5' }];
 
       const mockQueryBuilder = (data: any[]) => ({
@@ -1003,19 +1040,30 @@ describe('ReportsService', () => {
         createAccount({
           id: 'acc-1',
           name: 'Alpha Corp',
-          headcount: 50,
           isActive: true,
           companyCode: 'ALPHA',
         } as any),
         createAccount({
           id: 'acc-2',
           name: 'Beta Inc',
-          headcount: 30,
           isActive: false,
           companyCode: 'BETA',
         } as any),
       ];
       accountRepository.find.mockResolvedValue(mockAccounts);
+
+      // Mock the contract query builder for headcount lookup
+      const mockQb = {
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue([
+          { accountId: 'acc-1', contractedHeadcount: 50 },
+          { accountId: 'acc-2', contractedHeadcount: 30 },
+        ]),
+      };
+      contractRepository.createQueryBuilder.mockReturnValue(mockQb as any);
 
       const result = await service.getAccountSummaryReport();
 

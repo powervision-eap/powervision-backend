@@ -1,30 +1,36 @@
 import {
   IsString,
+  IsNotEmpty,
   IsOptional,
-  IsInt,
-  Min,
   IsDateString,
   IsBoolean,
   IsUUID,
   IsIn,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { VAT_STATUS } from '@/database/entities/account.entity';
+import {
+  ACCOUNT_TYPE,
+  AccountType,
+  INDUSTRY,
+  Industry,
+  VAT_STATUS,
+  VatStatus,
+} from '@/database/entities/account.entity';
 
 export class CreateAccountDto {
   @ApiProperty()
   @IsString()
   name: string;
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({ enum: INDUSTRY })
+  @IsIn([...INDUSTRY])
   @IsOptional()
-  industry?: string;
+  industry?: Industry;
 
-  @ApiPropertyOptional()
+  @ApiProperty()
   @IsString()
-  @IsOptional()
-  address?: string;
+  @IsNotEmpty()
+  address: string;
 
   @ApiPropertyOptional()
   @IsString()
@@ -61,11 +67,6 @@ export class CreateAccountDto {
   @IsOptional()
   website?: string;
 
-  @ApiProperty()
-  @IsInt()
-  @Min(0)
-  headcount: number;
-
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
@@ -91,15 +92,14 @@ export class CreateAccountDto {
   @IsOptional()
   brandColor?: string;
 
-  @ApiPropertyOptional({ enum: VAT_STATUS })
+  @ApiProperty({ enum: VAT_STATUS })
   @IsIn(VAT_STATUS)
-  @IsOptional()
-  vatStatus?: string;
+  vatStatus: VatStatus;
 
-  @ApiPropertyOptional()
+  @ApiProperty()
   @IsString()
-  @IsOptional()
-  tin?: string;
+  @IsNotEmpty()
+  tin: string;
 
   @ApiPropertyOptional({ default: true })
   @IsBoolean()
@@ -116,10 +116,10 @@ export class CreateAccountDto {
   @IsOptional()
   terminationDate?: string;
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({ enum: ACCOUNT_TYPE })
+  @IsIn([...ACCOUNT_TYPE])
   @IsOptional()
-  accountType?: string;
+  accountType?: AccountType;
 
   @ApiPropertyOptional()
   @IsString()
@@ -180,4 +180,14 @@ export class CreateAccountDto {
   @IsUUID()
   @IsOptional()
   categorySetId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  birExemptionCertRef?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  brandName?: string;
 }

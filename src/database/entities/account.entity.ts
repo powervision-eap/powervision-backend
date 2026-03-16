@@ -5,6 +5,22 @@ import { User } from './user.entity';
 export const VAT_STATUS = ['vat_registered', 'non_vat', 'vat_exempt', 'zero_rated'] as const;
 export type VatStatus = (typeof VAT_STATUS)[number];
 
+export const ACCOUNT_TYPE = ['government_agency', 'ngo', 'private_company'] as const;
+export type AccountType = (typeof ACCOUNT_TYPE)[number];
+
+export const INDUSTRY = [
+  'technology',
+  'healthcare',
+  'finance',
+  'manufacturing',
+  'retail',
+  'education',
+  'government',
+  'nonprofit',
+  'other',
+] as const;
+export type Industry = (typeof INDUSTRY)[number];
+
 @Index(['isActive'])
 @Index(['managerId'])
 @Index(['parentAccountId'])
@@ -14,7 +30,7 @@ export class Account extends BaseEntity {
   name: string;
 
   @Column({ type: 'varchar', length: 100, nullable: true })
-  industry: string | null;
+  industry: Industry | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   address: string | null;
@@ -52,17 +68,20 @@ export class Account extends BaseEntity {
   @Column({ name: 'brand_color', type: 'varchar', length: 7, nullable: true })
   brandColor: string | null;
 
+  @Column({ name: 'brand_name', type: 'varchar', length: 255, nullable: true })
+  brandName: string | null;
+
   @Column({ name: 'vat_status', type: 'varchar', length: 20, nullable: true })
-  vatStatus: string | null;
+  vatStatus: VatStatus | null;
 
   @Column({ type: 'varchar', length: 20, nullable: true })
   tin: string | null;
 
+  @Column({ name: 'bir_exemption_cert_ref', type: 'varchar', length: 100, nullable: true })
+  birExemptionCertRef: string | null;
+
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
-
-  @Column({ type: 'int', default: 0 })
-  headcount: number;
 
   @Column({ name: 'inception_date', type: 'date', nullable: true })
   inceptionDate: Date | null;
@@ -71,7 +90,7 @@ export class Account extends BaseEntity {
   terminationDate: Date | null;
 
   @Column({ name: 'account_type', type: 'varchar', length: 50, nullable: true })
-  accountType: string | null;
+  accountType: AccountType | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   alias: string | null;

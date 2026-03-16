@@ -1195,6 +1195,14 @@ async function seed() {
     <tr>
       <td align="center">
         <table class="email-content" cellpadding="0" cellspacing="0" border="0" width="600">
+          <!-- External Email Warning Banner -->
+          <tr>
+            <td style="background-color: #FEF3CD; padding: 12px 40px; text-align: center; border-bottom: 2px solid #FFC107;">
+              <p style="margin: 0; font-size: 12px; color: #856404; font-weight: 600;">
+                ⚠️ EXTERNAL EMAIL: Do not click any links or open any attachments unless you trust the sender and know the content is safe.
+              </p>
+            </td>
+          </tr>
           <!-- Header -->
           <tr>
             <td class="header">
@@ -1260,19 +1268,108 @@ async function seed() {
       code: 'ACCOUNT_LOCKED',
       name: 'Account Locked',
       subject: 'Your PowerVision Account Has Been Locked',
-      bodyHtml:
-        '<p>Your account has been locked after multiple failed login attempts. Please contact support or wait 15 minutes to try again.</p>',
+      bodyHtml: `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Account Locked</title>
+  <style>
+    body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #F5F5F5; }
+    .email-wrapper { width: 100%; background-color: #F5F5F5; padding: 40px 0; }
+    .email-content { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .header { background-color: #1B7B3D; padding: 32px 40px; text-align: center; }
+    .logo-text { color: #ffffff; font-size: 28px; font-weight: 700; margin: 0; letter-spacing: -0.5px; }
+    .body-content { padding: 40px; color: #262626; }
+    .greeting { font-size: 20px; font-weight: 600; margin: 0 0 16px 0; color: #262626; }
+    .message { font-size: 15px; line-height: 24px; margin: 0 0 16px 0; color: #525252; }
+    .unlock-notice { background-color: #FFF7ED; border-left: 4px solid #F59E0B; padding: 16px; margin: 24px 0; border-radius: 4px; }
+    .unlock-notice p { margin: 0; font-size: 14px; color: #92400E; }
+    .security-notice { font-size: 13px; color: #525252; line-height: 20px; margin: 24px 0 0 0; padding-top: 24px; border-top: 1px solid #E5E7EB; }
+    .footer { background-color: #FAFAFA; padding: 24px 40px; text-align: center; border-top: 1px solid #E5E7EB; }
+    .footer p { margin: 0; font-size: 12px; color: #525252; line-height: 18px; }
+    @media only screen and (max-width: 600px) {
+      .email-content { margin: 0 16px; }
+      .header, .body-content, .footer { padding: 24px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <table class="email-wrapper" cellpadding="0" cellspacing="0" border="0" width="100%">
+    <tr>
+      <td align="center">
+        <table class="email-content" cellpadding="0" cellspacing="0" border="0" width="600">
+          <!-- External Email Warning Banner -->
+          <tr>
+            <td style="background-color: #FEF3CD; padding: 12px 40px; text-align: center; border-bottom: 2px solid #FFC107;">
+              <p style="margin: 0; font-size: 12px; color: #856404; font-weight: 600;">
+                ⚠️ EXTERNAL EMAIL: Do not click any links or open any attachments unless you trust the sender and know the content is safe.
+              </p>
+            </td>
+          </tr>
+          <!-- Header -->
+          <tr>
+            <td class="header">
+              <h1 class="logo-text">PowerVision EAP</h1>
+            </td>
+          </tr>
+
+          <!-- Body Content -->
+          <tr>
+            <td class="body-content">
+              <h2 class="greeting">Account Temporarily Locked</h2>
+              <p class="message">
+                Your PowerVision account has been temporarily locked due to <strong>5 consecutive failed login attempts</strong>.
+              </p>
+
+              <div class="unlock-notice">
+                <p><strong>⏱ Your account will automatically unlock in 15 minutes.</strong> If you need immediate access, please contact your system administrator.</p>
+              </div>
+
+              <p class="message">
+                You can also reset your password to regain immediate access to your account.
+              </p>
+
+              <p class="security-notice">
+                <strong>🔒 Security Notice</strong><br>
+                If this was not you, your account credentials may have been compromised. Please contact support immediately at <a href="mailto:support@powervisioneap.com" style="color: #1B7B3D;">support@powervisioneap.com</a> to secure your account.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td class="footer">
+              <p>
+                © 2025 PowerVision Employee Assistance Program<br>
+                This is an automated message, please do not reply to this email.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+      `,
       bodyText:
-        'Your account has been locked after multiple failed login attempts. Please contact support or wait 15 minutes to try again.',
+        'Your PowerVision account has been temporarily locked due to 5 consecutive failed login attempts. Your account will automatically unlock in 15 minutes. If this was not you, please contact support immediately.',
       variables: [],
       isActive: true,
     },
   ];
 
+  // Templates that should be updated on every seed run (body improvements)
+  const ALWAYS_UPDATE_TEMPLATES = ['ACCOUNT_LOCKED', 'PASSWORD_RESET'];
+
   for (const data of emailTemplates) {
     const existing = await emailTemplateRepo.findOne({ where: { code: data.code } });
     if (!existing) {
       await emailTemplateRepo.save(emailTemplateRepo.create(data));
+    } else if (ALWAYS_UPDATE_TEMPLATES.includes(data.code)) {
+      await emailTemplateRepo.save({ ...existing, ...data });
     }
   }
   console.log(`Seeded ${emailTemplates.length} email templates`);

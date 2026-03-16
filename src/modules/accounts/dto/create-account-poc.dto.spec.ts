@@ -4,7 +4,6 @@ import { CreateAccountPocDto } from './create-account-poc.dto';
 
 function makeDto(overrides: Record<string, unknown> = {}): CreateAccountPocDto {
   return plainToInstance(CreateAccountPocDto, {
-    code: 'POC-001',
     firstName: 'Jane',
     lastName: 'Smith',
     email: 'jane.smith@company.com',
@@ -74,13 +73,6 @@ describe('CreateAccountPocDto', () => {
     expect(emailErrors.length).toBeGreaterThan(0);
   });
 
-  it('should fail when code exceeds 20 characters', async () => {
-    const dto = makeDto({ code: 'A'.repeat(21) });
-    const errors = await validate(dto);
-    const codeErrors = errors.filter((e) => e.property === 'code');
-    expect(codeErrors.length).toBeGreaterThan(0);
-  });
-
   it('should pass with optional fields populated', async () => {
     const dto = makeDto({
       jobTitle: 'Senior HR Manager',
@@ -92,5 +84,58 @@ describe('CreateAccountPocDto', () => {
     });
     const errors = await validate(dto);
     expect(errors).toHaveLength(0);
+  });
+
+  describe('isPrimary', () => {
+    it('should pass when isPrimary is true', async () => {
+      const dto = makeDto({ isPrimary: true });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'isPrimary');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should pass when isPrimary is false', async () => {
+      const dto = makeDto({ isPrimary: false });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'isPrimary');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should pass when isPrimary is omitted (optional)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'isPrimary');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  describe('authorizations', () => {
+    it('should pass with valid authorization list', async () => {
+      const dto = makeDto({ authorizations: ['booking', 'reports', 'billing'] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'authorizations');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should pass with empty authorizations array', async () => {
+      const dto = makeDto({ authorizations: [] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'authorizations');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should pass when authorizations is omitted (optional)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'authorizations');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should pass with single authorization', async () => {
+      const dto = makeDto({ authorizations: ['employee_management'] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'authorizations');
+      expect(fieldErrors).toHaveLength(0);
+    });
   });
 });

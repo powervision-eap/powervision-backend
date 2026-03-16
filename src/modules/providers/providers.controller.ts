@@ -10,12 +10,13 @@ import {
   ParseIntPipe,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ProvidersService } from './providers.service';
 import { CreateProviderDto, UpdateProviderDto } from './dto';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
+import { NoCache } from '@/common/decorators/no-cache.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 import { PermissionGuard } from '@/common/guards/permission.guard';
@@ -43,6 +44,7 @@ export class ProvidersController {
   }
 
   @Get()
+  @NoCache()
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
@@ -52,12 +54,49 @@ export class ProvidersController {
   )
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get all providers (paginated)' })
+  @ApiQuery({
+    name: 'specialization',
+    required: false,
+    description: 'Filter by specialization value key',
+    example: 'grief_counseling',
+  })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    description: 'Full-text search across firstName, lastName, email, licenseNumber',
+  })
   @ApiPaginated(Provider)
   async findAll(
     @Query('page', new ParseIntPipe({ optional: true })) page = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit = 20,
+    @Query('specialization') specialization?: string,
+    @Query('search') search?: string,
   ): Promise<PaginatedResponseDto<Provider>> {
-    return this.providersService.findAll(page, limit);
+    return this.providersService.findAll(page, limit, specialization, search);
+  }
+
+  /**
+   * Autocomplete suggestions — lightweight, active-only, max 8 results.
+   * MUST be declared before :id to avoid NestJS treating "suggest" as a UUID.
+   */
+  @Get('suggest')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+  )
+  @RequirePermission('provider_portal', 'read')
+  @ApiOperation({ summary: 'Autocomplete provider suggestions (max 8)' })
+  @ApiQuery({ name: 'q', required: true, description: 'Search term (min 2 chars)' })
+  @ApiQuery({ name: 'limit', required: false, description: 'Max results (default 8, max 20)' })
+  async suggest(
+    @Query('q') q = '',
+    @Query('limit', new ParseIntPipe({ optional: true })) limit = 8,
+  ) {
+    return this.providersService.suggest(q, Math.min(limit, 20));
   }
 
   @Get('active')

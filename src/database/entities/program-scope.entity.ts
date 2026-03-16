@@ -29,8 +29,11 @@ export class ProgramScope extends BaseEntity {
   @Column({ name: 'sub_modality', type: 'varchar', length: 50, nullable: true })
   subModality: string | null;
 
-  @Column({ name: 'sessions_included', type: 'int', default: 0 })
-  sessionsIncluded: number;
+  @Column({ name: 'sessions_included_employee', type: 'int', default: 0 })
+  sessionsIncludedEmployee: number;
+
+  @Column({ name: 'sessions_included_dependent', type: 'int', default: 0 })
+  sessionsIncludedDependent: number;
 
   @Column({ name: 'ppu_available', type: 'boolean', default: false })
   ppuAvailable: boolean;
@@ -45,7 +48,7 @@ export class ProgramScope extends BaseEntity {
   isActive: boolean;
 }
 
-export const PROGRAM_SCOPE_MODE = ['face_to_face', 'virtual', 'phone', 'chat'] as const;
+export const PROGRAM_SCOPE_MODE = ['face_to_face', 'virtual', 'phone', 'chat', 'email'] as const;
 export type ProgramScopeMode = (typeof PROGRAM_SCOPE_MODE)[number];
 
 export const PROGRAM_SCOPE_SUB_MODALITY: Record<string, string[]> = {
@@ -53,4 +56,5 @@ export const PROGRAM_SCOPE_SUB_MODALITY: Record<string, string[]> = {
   virtual: ['zoom', 'teams', 'google_meet'],
   phone: ['landline', 'mobile', 'viber', 'whatsapp'],
   chat: ['in_app', 'viber', 'messenger', 'whatsapp'],
+  email: ['standard'],
 };

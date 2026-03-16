@@ -47,7 +47,8 @@ describe('ContentService', () => {
     id: 'scope-uuid',
     contractId: 'contract-uuid',
     serviceType: 'counseling',
-    sessionsIncluded: 5,
+    sessionsIncludedEmployee: 5,
+    sessionsIncludedDependent: 0,
     mode: 'virtual',
     isActive: true,
     deletedAt: null,
@@ -354,7 +355,8 @@ describe('ContentService', () => {
         programScopes: [
           {
             mode: mockProgramScope.mode,
-            sessionsIncluded: mockProgramScope.sessionsIncluded,
+            sessionsIncludedEmployee: mockProgramScope.sessionsIncludedEmployee,
+            sessionsIncludedDependent: mockProgramScope.sessionsIncludedDependent,
             serviceType: mockProgramScope.serviceType,
           },
         ],
@@ -431,17 +433,20 @@ describe('ContentService', () => {
       expect(result.programScopes).toHaveLength(3);
       expect(result.programScopes[0]).toEqual({
         mode: scopes[0].mode,
-        sessionsIncluded: scopes[0].sessionsIncluded,
+        sessionsIncludedEmployee: scopes[0].sessionsIncludedEmployee,
+        sessionsIncludedDependent: scopes[0].sessionsIncludedDependent,
         serviceType: 'counseling',
       });
       expect(result.programScopes[1]).toEqual({
         mode: scopes[1].mode,
-        sessionsIncluded: scopes[1].sessionsIncluded,
+        sessionsIncludedEmployee: scopes[1].sessionsIncludedEmployee,
+        sessionsIncludedDependent: scopes[1].sessionsIncludedDependent,
         serviceType: 'legal',
       });
       expect(result.programScopes[2]).toEqual({
         mode: scopes[2].mode,
-        sessionsIncluded: scopes[2].sessionsIncluded,
+        sessionsIncludedEmployee: scopes[2].sessionsIncludedEmployee,
+        sessionsIncludedDependent: scopes[2].sessionsIncludedDependent,
         serviceType: 'financial',
       });
     });
@@ -457,7 +462,8 @@ describe('ContentService', () => {
       expect(result.programScopes).toEqual([
         {
           mode: activeScope.mode,
-          sessionsIncluded: activeScope.sessionsIncluded,
+          sessionsIncludedEmployee: activeScope.sessionsIncludedEmployee,
+          sessionsIncludedDependent: activeScope.sessionsIncludedDependent,
           serviceType: activeScope.serviceType,
         },
       ]);
@@ -519,7 +525,8 @@ describe('ContentService', () => {
       expect(result.programScopes).toHaveLength(2);
       expect(result.programScopes[0]).toEqual({
         mode: scopes[0].mode,
-        sessionsIncluded: scopes[0].sessionsIncluded,
+        sessionsIncludedEmployee: scopes[0].sessionsIncludedEmployee,
+        sessionsIncludedDependent: scopes[0].sessionsIncludedDependent,
         serviceType: scopes[0].serviceType,
       });
     });

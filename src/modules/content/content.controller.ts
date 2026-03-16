@@ -56,6 +56,7 @@ export class ContentController {
   }
 
   @Get('eap-scope/:accountId')
+  @Roles() // any authenticated user — no role restriction
   @ApiOperation({ summary: 'Get EAP scope info for an account' })
   async getEapScope(@Param('accountId', ParseUuidPipe) accountId: string) {
     return this.contentService.getEapScope(accountId);

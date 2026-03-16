@@ -30,7 +30,7 @@ import {
   ResendOtpDto,
   UpdateSelfDto,
 } from './dto';
-import { Public, CurrentUser, NoCache } from '@/common/decorators';
+import { Public, CurrentUser, NoCache, Roles } from '@/common/decorators';
 import { resolveIp } from '@/common/utils';
 import { User } from '@/database/entities';
 
@@ -75,9 +75,16 @@ export class AuthController {
     @Headers('x-forwarded-for') xff?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
-    const user = (await this.authService.validateUser(dto.email, dto.password)) as User | null;
+    const user = (await this.authService.validateUser(
+      dto.email,
+      dto.password,
+      resolveIp(xff, ip),
+      userAgent,
+    )) as User | null;
     if (!user) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException(
+        'The email or password you entered is incorrect. Please check your details and try again.',
+      );
     }
     return this.authService.login(user, resolveIp(xff, ip), userAgent);
   }
@@ -126,8 +133,18 @@ export class AuthController {
     );
   }
 
+  @Public()
+  @Post('validate-reset-token')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({ summary: 'Validate a password reset token without consuming it' })
+  validateResetToken(@Body('token') token: string) {
+    if (!token) throw new BadRequestException('Token is required');
+    return this.authService.validateResetToken(token);
+  }
+
   @Post('change-password')
   @ApiBearerAuth()
+  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Change password (authenticated)' })
   changePassword(
     @Body() dto: ChangePasswordDto,
@@ -186,6 +203,7 @@ export class AuthController {
 
   @Post('logout')
   @ApiBearerAuth()
+  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Logout and revoke sessions' })
   logout(
     @CurrentUser('sub') userId: string,
@@ -199,6 +217,7 @@ export class AuthController {
   @Get('profile')
   @ApiBearerAuth()
   @NoCache() // user-specific endpoint — shared URL-based cache key would leak User A's profile to User B
+  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Get current user profile' })
   getProfile(@CurrentUser('sub') userId: string) {
     return this.authService.getProfile(userId);
@@ -207,6 +226,7 @@ export class AuthController {
   @Get('login-history')
   @ApiBearerAuth()
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Get login history for current user' })
   getLoginHistory(
     @CurrentUser('sub') userId: string,
@@ -219,6 +239,7 @@ export class AuthController {
   @Patch('profile')
   @ApiBearerAuth()
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Update own profile (self-service)' })
   updateProfile(
     @Body() dto: UpdateSelfDto,
@@ -233,6 +254,7 @@ export class AuthController {
   @Post('profile/photo')
   @ApiBearerAuth()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Upload profile photo (multipart/form-data, field: "file")' })
   async uploadProfilePhoto(
     @CurrentUser('sub') userId: string,
@@ -259,6 +281,7 @@ export class AuthController {
   @Delete('profile/photo')
   @ApiBearerAuth()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Delete profile photo' })
   deleteProfilePhoto(
     @CurrentUser('sub') userId: string,

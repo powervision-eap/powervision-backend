@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import { Employee } from '@/database/entities';
-import { CreateEmployeeDto, UpdateEmployeeDto } from './dto';
+import { CreateEmployeeDto, UpdateEmployeeDto, EmployeeCountsByStatusDto } from './dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
 
@@ -127,6 +127,32 @@ export class EmployeesService {
     });
 
     return updated;
+  }
+
+  async getCountsByAccount(accountId: string): Promise<EmployeeCountsByStatusDto> {
+    const rows = await this.employeeRepository
+      .createQueryBuilder('e')
+      .select('e.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .where('e.account_id = :accountId', { accountId })
+      .andWhere('e.deleted_at IS NULL')
+      .groupBy('e.status')
+      .getRawMany<{ status: string; count: string }>();
+
+    const countMap = new Map(rows.map((r) => [r.status, parseInt(r.count, 10)]));
+
+    const active = countMap.get('active') ?? 0;
+    const separated = countMap.get('separated') ?? 0;
+    const inactive = countMap.get('inactive') ?? 0;
+    const pending = countMap.get('pending') ?? 0;
+
+    return {
+      active,
+      separated,
+      inactive,
+      pending,
+      total: active + separated + inactive + pending,
+    };
   }
 
   async softDelete(id: string, actorId: string): Promise<void> {

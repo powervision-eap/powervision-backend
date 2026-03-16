@@ -83,4 +83,30 @@ describe('CreateServiceCodeDto', () => {
     const errors = await validate(dto);
     expect(errors).toHaveLength(0);
   });
+
+  describe('serviceRecipient', () => {
+    it('should pass when omitted (optional)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'serviceRecipient');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it.each(['employee', 'dependent', 'both'])(
+      'should accept valid serviceRecipient "%s"',
+      async (value) => {
+        const dto = makeDto({ serviceRecipient: value });
+        const errors = await validate(dto);
+        const fieldErrors = errors.filter((e) => e.property === 'serviceRecipient');
+        expect(fieldErrors).toHaveLength(0);
+      },
+    );
+
+    it('should reject invalid serviceRecipient', async () => {
+      const dto = makeDto({ serviceRecipient: 'family' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'serviceRecipient');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+  });
 });

@@ -9,6 +9,7 @@ function makeDto(overrides: Record<string, unknown> = {}): CreateContractDto {
     startDate: '2026-01-01',
     endDate: '2026-12-31',
     sessionLimit: 500,
+    contractedHeadcount: 100,
     ...overrides,
   });
 }
@@ -138,6 +139,173 @@ describe('CreateContractDto', () => {
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'currency');
       expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  describe('billingFrequency', () => {
+    it('should pass when omitted (optional)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'billingFrequency');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it.each(['monthly', 'quarterly', 'semi_annual', 'annual', 'one_time'])(
+      'should accept valid billingFrequency "%s"',
+      async (value) => {
+        const dto = makeDto({ billingFrequency: value });
+        const errors = await validate(dto);
+        const fieldErrors = errors.filter((e) => e.property === 'billingFrequency');
+        expect(fieldErrors).toHaveLength(0);
+      },
+    );
+
+    it('should reject invalid billingFrequency', async () => {
+      const dto = makeDto({ billingFrequency: 'weekly' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'billingFrequency');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('billingTiming', () => {
+    it('should pass when omitted (optional)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'billingTiming');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it.each(['advance', 'arrears'])('should accept valid billingTiming "%s"', async (value) => {
+      const dto = makeDto({ billingTiming: value });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'billingTiming');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject invalid billingTiming', async () => {
+      const dto = makeDto({ billingTiming: 'deferred' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'billingTiming');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('postEmploymentSessionsAllowed', () => {
+    it('should pass when omitted (optional)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'postEmploymentSessionsAllowed');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept null', async () => {
+      const dto = makeDto({ postEmploymentSessionsAllowed: null });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'postEmploymentSessionsAllowed');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept 0', async () => {
+      const dto = makeDto({ postEmploymentSessionsAllowed: 0 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'postEmploymentSessionsAllowed');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept a positive integer', async () => {
+      const dto = makeDto({ postEmploymentSessionsAllowed: 5 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'postEmploymentSessionsAllowed');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject negative value', async () => {
+      const dto = makeDto({ postEmploymentSessionsAllowed: -1 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'postEmploymentSessionsAllowed');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should reject non-integer value', async () => {
+      const dto = makeDto({ postEmploymentSessionsAllowed: 3.5 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'postEmploymentSessionsAllowed');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('casesCompletionWindowMonths', () => {
+    it('should pass when omitted (optional)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'casesCompletionWindowMonths');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept null', async () => {
+      const dto = makeDto({ casesCompletionWindowMonths: null });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'casesCompletionWindowMonths');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept a valid positive integer (≥1)', async () => {
+      const dto = makeDto({ casesCompletionWindowMonths: 6 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'casesCompletionWindowMonths');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject 0 (minimum is 1)', async () => {
+      const dto = makeDto({ casesCompletionWindowMonths: 0 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'casesCompletionWindowMonths');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should reject negative value', async () => {
+      const dto = makeDto({ casesCompletionWindowMonths: -3 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'casesCompletionWindowMonths');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should reject non-integer value', async () => {
+      const dto = makeDto({ casesCompletionWindowMonths: 2.5 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'casesCompletionWindowMonths');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('isExtension', () => {
+    it('should pass when omitted (optional, defaults to false at entity level)', async () => {
+      const dto = makeDto();
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'isExtension');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept true', async () => {
+      const dto = makeDto({ isExtension: true });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'isExtension');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept false', async () => {
+      const dto = makeDto({ isExtension: false });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'isExtension');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject non-boolean isExtension', async () => {
+      const dto = makeDto({ isExtension: 'yes' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'isExtension');
+      expect(fieldErrors.length).toBeGreaterThan(0);
     });
   });
 });

@@ -20,6 +20,7 @@ export class ReportsController {
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get dashboard summary (overall stats)' })
@@ -34,6 +35,7 @@ export class ReportsController {
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('utilization_reports', 'read')
   @ApiOperation({ summary: 'Get utilization report (sessions completed vs contract limits)' })
@@ -55,6 +57,7 @@ export class ReportsController {
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('utilization_reports', 'read')
   @ApiOperation({ summary: 'Get detailed utilization report with demographics and trends' })
@@ -80,6 +83,7 @@ export class ReportsController {
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({
@@ -96,6 +100,7 @@ export class ReportsController {
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get account report (cases, sessions, employees)' })
@@ -111,6 +116,7 @@ export class ReportsController {
     'EAPIntakeSupport_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get HR POC read-only dashboard for a company' })
@@ -125,6 +131,7 @@ export class ReportsController {
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get engagement report (cases, sessions, cancellation/no-show rates)' })
@@ -144,6 +151,7 @@ export class ReportsController {
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Queue a report export (PDF/CSV/XLSX)' })
@@ -157,6 +165,7 @@ export class ReportsController {
     'InformationSystems_Admin',
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get user/employee summary report' })
@@ -170,6 +179,7 @@ export class ReportsController {
     'InformationSystems_Admin',
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
+    'Accounting_Manager',
   )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get account summary report' })

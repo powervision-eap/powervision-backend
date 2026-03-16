@@ -11,14 +11,76 @@ import {
   IsIn,
   ValidateIf,
   IsNotEmpty,
+  IsArray,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CONTRACT_STATUS } from '../../../database/entities/contract.entity';
+import {
+  CONTRACT_STATUS,
+  BILLING_FREQUENCY,
+  BILLING_TIMING,
+} from '../../../database/entities/contract.entity';
+
+export class ServiceTypeAllocationDto {
+  @ApiProperty({ description: 'UUID of the service code' })
+  @IsUUID()
+  serviceCodeId: string;
+
+  @ApiProperty({
+    enum: ['plan', 'ppu'],
+    description:
+      '"plan" = included in contract plan; "ppu" = pay-per-use (sessionLimit acts as a cap)',
+  })
+  @IsIn(['plan', 'ppu'])
+  billingType: 'plan' | 'ppu';
+
+  @ApiProperty({
+    enum: ['face_to_face', 'online', 'both'],
+    description: 'Delivery modality for this service type',
+  })
+  @IsIn(['face_to_face', 'online', 'both'])
+  modality: 'face_to_face' | 'online' | 'both';
+
+  @ApiPropertyOptional({
+    description: 'Price per face-to-face session (contract currency).',
+    nullable: true,
+  })
+  @ValidateIf(
+    (o: ServiceTypeAllocationDto) => o.faceToFacePrice !== null && o.faceToFacePrice !== undefined,
+  )
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  faceToFacePrice?: number | null;
+
+  @ApiPropertyOptional({
+    description: 'Price per online session (contract currency).',
+    nullable: true,
+  })
+  @ValidateIf(
+    (o: ServiceTypeAllocationDto) => o.onlinePrice !== null && o.onlinePrice !== undefined,
+  )
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  onlinePrice?: number | null;
+
+  @ApiProperty({
+    description: 'Session count for this type. null = unlimited. For PPU this is the max cap.',
+    nullable: true,
+  })
+  @ValidateIf((o: ServiceTypeAllocationDto) => o.sessionLimit !== null)
+  @IsInt()
+  @Min(0)
+  sessionLimit: number | null;
+}
 
 export class CreateContractDto {
-  @ApiProperty()
+  @ApiPropertyOptional({ description: 'Set automatically from URL param by the controller' })
   @IsUUID()
-  accountId: string;
+  @IsOptional()
+  accountId?: string;
 
   @ApiProperty()
   @IsString()
@@ -112,9 +174,85 @@ export class CreateContractDto {
 
   @ApiPropertyOptional({
     default: false,
-    description: 'Premium Access (Wellbeing Assessment Reports)',
+    description: 'Premium Access (Wellbeing Screening Reports)',
   })
   @IsBoolean()
   @IsOptional()
   premiumAccess?: boolean;
+
+  @ApiProperty({ description: 'Number of employees covered under this contract' })
+  @IsInt()
+  @Min(0)
+  contractedHeadcount: number;
+
+  @ApiPropertyOptional({
+    description: 'Optional one-time mobilization fee at contract start (contract currency).',
+    nullable: true,
+  })
+  @ValidateIf(
+    (o: CreateContractDto) => o.mobilizationFee !== null && o.mobilizationFee !== undefined,
+  )
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  mobilizationFee?: number | null;
+
+  @ApiPropertyOptional({ description: 'Notes about the mobilization fee.', nullable: true })
+  @IsString()
+  @IsOptional()
+  mobilizationFeeNotes?: string | null;
+
+  @ApiPropertyOptional({
+    type: [ServiceTypeAllocationDto],
+    description: 'Allowed sessions per service type — [{ serviceCodeId, sessionLimit }]',
+  })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ServiceTypeAllocationDto)
+  @IsOptional()
+  serviceTypeAllocations?: ServiceTypeAllocationDto[];
+
+  @ApiPropertyOptional({ enum: BILLING_FREQUENCY })
+  @IsIn([...BILLING_FREQUENCY])
+  @IsOptional()
+  billingFrequency?: string;
+
+  @ApiPropertyOptional({ enum: BILLING_TIMING })
+  @IsIn([...BILLING_TIMING])
+  @IsOptional()
+  billingTiming?: string;
+
+  @ApiPropertyOptional({
+    description: 'Max sessions allowed during post-employment period',
+    nullable: true,
+  })
+  @ValidateIf(
+    (o: CreateContractDto) =>
+      o.postEmploymentSessionsAllowed !== null && o.postEmploymentSessionsAllowed !== undefined,
+  )
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  postEmploymentSessionsAllowed?: number | null;
+
+  @ApiPropertyOptional({
+    description: 'Months after contract end to complete open cases',
+    nullable: true,
+  })
+  @ValidateIf(
+    (o: CreateContractDto) =>
+      o.casesCompletionWindowMonths !== null && o.casesCompletionWindowMonths !== undefined,
+  )
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  casesCompletionWindowMonths?: number | null;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'Whether this contract is an extension of a prior contract',
+  })
+  @IsBoolean()
+  @IsOptional()
+  isExtension?: boolean;
 }

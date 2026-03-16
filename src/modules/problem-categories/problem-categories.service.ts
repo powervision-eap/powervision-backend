@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import { ProblemCategory, ProblemSubcategory } from '@/database/entities';
@@ -71,6 +76,18 @@ export class ProblemCategoriesService {
     actorId: string,
   ): Promise<ProblemCategory> {
     const category = await this.findById(id);
+
+    // G4-B: Cannot activate a category that has no active subcategories
+    if (dto.isActive === true && !category.isActive) {
+      const activeSubCount = await this.problemSubcategoryRepository.count({
+        where: { categoryId: id, isActive: true, deletedAt: IsNull() },
+      });
+      if (activeSubCount === 0) {
+        throw new BadRequestException(
+          'Cannot activate category without at least one active subcategory',
+        );
+      }
+    }
 
     if (dto.code && dto.code !== category.code) {
       const conflict = await this.problemCategoryRepository.findOne({

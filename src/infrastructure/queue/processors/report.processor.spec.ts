@@ -9,7 +9,7 @@ import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { CsvReportGenerator } from '@/modules/reports/generators/csv-report.generator';
 import { ExcelReportGenerator } from '@/modules/reports/generators/excel-report.generator';
 import { PdfReportGenerator } from '@/modules/reports/generators/pdf-report.generator';
-import { Case, Session, Account, Employee, HotlineLog } from '@/database/entities';
+import { Case, Session, Account, Employee, HotlineLog, Contract } from '@/database/entities';
 
 describe('ReportProcessor', () => {
   let processor: ReportProcessor;
@@ -23,6 +23,7 @@ describe('ReportProcessor', () => {
   let accountRepo: jest.Mocked<Repository<Account>>;
   let employeeRepo: jest.Mocked<Repository<Employee>>;
   let hotlineLogRepo: jest.Mocked<Repository<HotlineLog>>;
+  let contractRepo: jest.Mocked<Repository<Contract>>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -68,6 +69,20 @@ describe('ReportProcessor', () => {
           provide: getRepositoryToken(HotlineLog),
           useValue: { find: jest.fn() },
         },
+        {
+          provide: getRepositoryToken(Contract),
+          useValue: {
+            find: jest.fn(),
+            createQueryBuilder: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnThis(),
+              addSelect: jest.fn().mockReturnThis(),
+              where: jest.fn().mockReturnThis(),
+              andWhere: jest.fn().mockReturnThis(),
+              orderBy: jest.fn().mockReturnThis(),
+              getRawMany: jest.fn().mockResolvedValue([]),
+            }),
+          },
+        },
       ],
     }).compile();
 
@@ -82,6 +97,7 @@ describe('ReportProcessor', () => {
     accountRepo = module.get(getRepositoryToken(Account));
     employeeRepo = module.get(getRepositoryToken(Employee));
     hotlineLogRepo = module.get(getRepositoryToken(HotlineLog));
+    contractRepo = module.get(getRepositoryToken(Contract));
 
     jest.spyOn(Logger.prototype, 'log').mockImplementation();
     jest.spyOn(Logger.prototype, 'error').mockImplementation();
@@ -208,12 +224,11 @@ describe('ReportProcessor', () => {
   });
 
   describe('process - accounts report', () => {
-    it('should generate accounts report', async () => {
+    it('should generate accounts report with contracted headcount from active contract', async () => {
       const accounts = [
         {
           id: 'acc-1',
           name: 'Acme Corp',
-          headcount: 100,
           isActive: true,
           createdAt: new Date('2026-01-01'),
         },
@@ -231,6 +246,15 @@ describe('ReportProcessor', () => {
       } as unknown as Job<ReportJobData>;
 
       accountRepo.find.mockResolvedValue(accounts);
+      // Mock the contract query builder chain
+      const mockQb = {
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue([{ accountId: 'acc-1', contractedHeadcount: 100 }]),
+      };
+      contractRepo.createQueryBuilder.mockReturnValue(mockQb as any);
       csvGenerator.generate.mockReturnValue(Buffer.from('csv data'));
       blobService.uploadFile.mockResolvedValue('https://blob.storage/accounts.csv');
 
@@ -241,7 +265,7 @@ describe('ReportProcessor', () => {
         {
           id: 'acc-1',
           name: 'Acme Corp',
-          headcount: 100,
+          contractedHeadcount: 100,
           isActive: true,
           createdAt: expect.any(Date),
         },

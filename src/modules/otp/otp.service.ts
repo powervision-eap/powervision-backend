@@ -78,18 +78,19 @@ export class OtpService {
   }
 
   async verify(userId: string, code: string, type: OtpType): Promise<boolean> {
+    // Find the most recent unused OTP regardless of expiry so we can give a specific error
     const otp = await this.otpRepository.findOne({
-      where: {
-        userId,
-        type,
-        isUsed: false,
-        expiresAt: MoreThan(new Date()),
-      },
+      where: { userId, type, isUsed: false },
       order: { createdAt: 'DESC' },
     });
 
     if (!otp) {
       throw new BadRequestException('No valid OTP found. Please request a new one.');
+    }
+
+    // Check expiry separately for a specific error message
+    if (otp.expiresAt < new Date()) {
+      throw new BadRequestException('This code has expired. Please request a new one.');
     }
 
     if (otp.attempts >= 3) {
@@ -115,6 +116,14 @@ export class OtpService {
     return true;
   }
 
+  /**
+   * Permanently delete expired OTPs.
+   *
+   * Intentional hard delete — the Otp entity is an ephemeral credential
+   * that does NOT extend BaseEntity (no deletedAt column). Expired codes
+   * have zero business value and retaining them would bloat the table.
+   * OTP creation/verification is already audit-logged via AuditService.
+   */
   async cleanupExpired(): Promise<number> {
     const result = await this.otpRepository.delete({
       expiresAt: LessThan(new Date()),

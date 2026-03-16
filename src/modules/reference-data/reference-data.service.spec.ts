@@ -1,0 +1,493 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { DataSource, IsNull, Repository } from 'typeorm';
+import { ReferenceDataService } from './reference-data.service';
+import { ReferenceItem } from '@/database/entities';
+import { AuditService } from '../audit/audit.service';
+import { PaginatedResponseDto } from '@/common/dto';
+import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
+
+describe('ReferenceDataService', () => {
+  let service: ReferenceDataService;
+  let repository: jest.Mocked<Repository<ReferenceItem>>;
+  let auditService: jest.Mocked<Partial<AuditService>>;
+  let dataSource: { transaction: jest.Mock };
+
+  const mockTransactionManager = { update: jest.fn() };
+
+  beforeEach(async () => {
+    const mockRepository = createMockRepository();
+    const mockAudit = createMockAuditService();
+    mockTransactionManager.update.mockReset();
+    mockTransactionManager.update.mockResolvedValue({ affected: 1 });
+
+    dataSource = {
+      transaction: jest.fn((cb: (manager: typeof mockTransactionManager) => Promise<void>) =>
+        cb(mockTransactionManager),
+      ),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ReferenceDataService,
+        { provide: getRepositoryToken(ReferenceItem), useValue: mockRepository },
+        { provide: AuditService, useValue: mockAudit },
+        { provide: DataSource, useValue: dataSource },
+      ],
+    }).compile();
+
+    service = module.get<ReferenceDataService>(ReferenceDataService);
+    repository = module.get(getRepositoryToken(ReferenceItem));
+    auditService = module.get(AuditService);
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  // --------------------------------------------------------------------------
+  // findByCategory
+  // --------------------------------------------------------------------------
+
+  describe('findByCategory', () => {
+    it('should return items from DB and cache them', async () => {
+      const items = [
+        { id: 'ri-1', category: 'license_type', value: 'lpc', label: 'LPC' },
+        { id: 'ri-2', category: 'license_type', value: 'lcsw', label: 'LCSW' },
+      ];
+      repository.find.mockResolvedValue(items as any);
+
+      const result = await service.findByCategory('license_type');
+
+      expect(result).toEqual(items);
+      expect(repository.find).toHaveBeenCalledTimes(1);
+      expect(repository.find).toHaveBeenCalledWith({
+        where: { category: 'license_type', isActive: true, deletedAt: IsNull() },
+        order: { sortOrder: 'ASC', label: 'ASC' },
+      });
+    });
+
+    it('should return cached items on second call', async () => {
+      const items = [{ id: 'ri-1', category: 'license_type', value: 'lpc', label: 'LPC' }];
+      repository.find.mockResolvedValue(items as any);
+
+      await service.findByCategory('license_type');
+      const cachedResult = await service.findByCategory('license_type');
+
+      // DB should only be hit once despite two invocations
+      expect(repository.find).toHaveBeenCalledTimes(1);
+      expect(cachedResult).toEqual(items);
+    });
+
+    it('should query with correct filters and sort', async () => {
+      repository.find.mockResolvedValue([]);
+
+      await service.findByCategory('specialization');
+
+      expect(repository.find).toHaveBeenCalledWith({
+        where: { category: 'specialization', isActive: true, deletedAt: IsNull() },
+        order: { sortOrder: 'ASC', label: 'ASC' },
+      });
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // findAll
+  // --------------------------------------------------------------------------
+
+  describe('findAll', () => {
+    it('should return paginated results ordered by category+sortOrder', async () => {
+      const items = [
+        { id: 'ri-1', category: 'license_type', value: 'lpc', label: 'LPC' },
+        { id: 'ri-2', category: 'specialization', value: 'anxiety', label: 'Anxiety' },
+      ];
+      const total = 2;
+      repository.findAndCount.mockResolvedValue([items as any, total]);
+
+      const result = await service.findAll(1, 20);
+
+      expect(result).toBeInstanceOf(PaginatedResponseDto);
+      expect(result.data).toEqual(items);
+      expect(result.meta.total).toBe(total);
+      expect(result.meta.page).toBe(1);
+      expect(result.meta.limit).toBe(20);
+      expect(repository.findAndCount).toHaveBeenCalledWith({
+        where: { deletedAt: IsNull() },
+        skip: 0,
+        take: 20,
+        order: { category: 'ASC', sortOrder: 'ASC' },
+      });
+    });
+
+    it('should calculate skip for page 2', async () => {
+      repository.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(2, 10);
+
+      expect(repository.findAndCount).toHaveBeenCalledWith({
+        where: { deletedAt: IsNull() },
+        skip: 10,
+        take: 10,
+        order: { category: 'ASC', sortOrder: 'ASC' },
+      });
+    });
+
+    it('should use defaults when called without args', async () => {
+      repository.findAndCount.mockResolvedValue([[], 0]);
+
+      const result = await service.findAll();
+
+      expect(repository.findAndCount).toHaveBeenCalledWith({
+        where: { deletedAt: IsNull() },
+        skip: 0,
+        take: 20,
+        order: { category: 'ASC', sortOrder: 'ASC' },
+      });
+      expect(result.meta.page).toBe(1);
+      expect(result.meta.limit).toBe(20);
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // findById
+  // --------------------------------------------------------------------------
+
+  describe('findById', () => {
+    it('should return item by ID', async () => {
+      const item = { id: 'ri-uuid', category: 'license_type', value: 'lpc', label: 'LPC' };
+      repository.findOne.mockResolvedValue(item as any);
+
+      const result = await service.findById('ri-uuid');
+
+      expect(result).toEqual(item);
+      expect(repository.findOne).toHaveBeenCalledWith({
+        where: { id: 'ri-uuid', deletedAt: IsNull() },
+      });
+    });
+
+    it('should throw NotFoundException if not found', async () => {
+      repository.findOne.mockResolvedValue(null);
+
+      await expect(service.findById('bad-id')).rejects.toThrow(NotFoundException);
+      await expect(service.findById('bad-id')).rejects.toThrow('Reference item bad-id not found');
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // create
+  // --------------------------------------------------------------------------
+
+  describe('create', () => {
+    const baseDto = {
+      category: 'license_type',
+      value: 'lpc',
+      label: 'Licensed Professional Counselor',
+    };
+    const actorId = 'actor-uuid';
+
+    it('should create a reference item', async () => {
+      const saved = {
+        id: 'ri-uuid',
+        ...baseDto,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 0,
+        createdBy: actorId,
+      };
+
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockReturnValue(saved as any);
+      repository.save.mockResolvedValue(saved as any);
+
+      const result = await service.create(baseDto, actorId);
+
+      expect(result).toEqual(saved);
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ ...baseDto, createdBy: actorId }),
+      );
+      expect(repository.save).toHaveBeenCalledWith(saved);
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'CREATE',
+        entityType: 'reference_item',
+        entityId: saved.id,
+        actorId,
+        newValue: saved,
+      });
+    });
+
+    it('should set default isActive=true, isSystem=false, sortOrder=0', async () => {
+      const saved = {
+        id: 'ri-uuid',
+        ...baseDto,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 0,
+        createdBy: actorId,
+      };
+
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockReturnValue(saved as any);
+      repository.save.mockResolvedValue(saved as any);
+
+      await service.create(baseDto, actorId);
+
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          isActive: true,
+          isSystem: false,
+          sortOrder: 0,
+          createdBy: actorId,
+        }),
+      );
+    });
+
+    it('should throw ConflictException when duplicate (category, value)', async () => {
+      const existing = { id: 'existing-uuid', ...baseDto };
+      repository.findOne.mockResolvedValue(existing as any);
+
+      await expect(service.create(baseDto, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.create).not.toHaveBeenCalled();
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should bust cache after creation', async () => {
+      // Populate the cache first
+      const cached = [{ id: 'ri-old', category: 'license_type', value: 'old', label: 'Old' }];
+      repository.find.mockResolvedValue(cached as any);
+      await service.findByCategory('license_type');
+      expect(repository.find).toHaveBeenCalledTimes(1);
+
+      // Create a new item — should clear the cache
+      const saved = {
+        id: 'ri-new',
+        ...baseDto,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 0,
+        createdBy: actorId,
+      };
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockReturnValue(saved as any);
+      repository.save.mockResolvedValue(saved as any);
+      await service.create(baseDto, actorId);
+
+      // Next findByCategory should hit DB again (cache was busted)
+      const fresh = [...cached, saved];
+      repository.find.mockResolvedValue(fresh as any);
+      await service.findByCategory('license_type');
+      expect(repository.find).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // update
+  // --------------------------------------------------------------------------
+
+  describe('update', () => {
+    const id = 'ri-uuid';
+    const actorId = 'actor-uuid';
+    const existing = {
+      id,
+      category: 'license_type',
+      value: 'lpc',
+      label: 'LPC',
+      isSystem: false,
+      isActive: true,
+    };
+
+    it('should update item and log old+new values', async () => {
+      const dto = { label: 'Updated LPC' };
+      const updated = { ...existing, ...dto, updatedBy: actorId };
+      const oldSnapshot = { ...existing };
+
+      repository.findOne.mockResolvedValue(existing as any);
+      repository.save.mockResolvedValue(updated as any);
+
+      const result = await service.update(id, dto, actorId);
+
+      expect(result).toEqual(updated);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'reference_item',
+          entityId: id,
+          actorId,
+          oldValue: oldSnapshot,
+          newValue: updated,
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if item not found', async () => {
+      repository.findOne.mockResolvedValue(null);
+
+      await expect(service.update('bad-id', { label: 'X' }, actorId)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException if isSystem is in dto', async () => {
+      repository.findOne.mockResolvedValue(existing as any);
+
+      await expect(service.update(id, { isSystem: true } as any, actorId)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.update(id, { isSystem: true } as any, actorId)).rejects.toThrow(
+        'isSystem cannot be changed after creation',
+      );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should bust cache after update', async () => {
+      // Populate the cache first
+      repository.find.mockResolvedValue([existing as any]);
+      await service.findByCategory('license_type');
+      expect(repository.find).toHaveBeenCalledTimes(1);
+
+      // Update — should clear the cache
+      const updated = { ...existing, label: 'Updated', updatedBy: actorId };
+      repository.findOne.mockResolvedValue(existing as any);
+      repository.save.mockResolvedValue(updated as any);
+      await service.update(id, { label: 'Updated' }, actorId);
+
+      // Next findByCategory should hit DB again
+      repository.find.mockResolvedValue([updated as any]);
+      await service.findByCategory('license_type');
+      expect(repository.find).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // softDelete
+  // --------------------------------------------------------------------------
+
+  describe('softDelete', () => {
+    const id = 'ri-uuid';
+    const actorId = 'actor-uuid';
+
+    it('should soft delete a non-system item', async () => {
+      const item = { id, category: 'license_type', value: 'lpc', label: 'LPC', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+
+      await service.softDelete(id, actorId);
+
+      expect(repository.softDelete).toHaveBeenCalledWith(id);
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'DELETE',
+        entityType: 'reference_item',
+        entityId: id,
+        actorId,
+        oldValue: item,
+      });
+    });
+
+    it('should throw NotFoundException if not found', async () => {
+      repository.findOne.mockResolvedValue(null);
+
+      await expect(service.softDelete('bad-id', actorId)).rejects.toThrow(NotFoundException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException for system items', async () => {
+      const systemItem = {
+        id,
+        category: 'license_type',
+        value: 'lpc',
+        label: 'LPC',
+        isSystem: true,
+      };
+      repository.findOne.mockResolvedValue(systemItem as any);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(BadRequestException);
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(
+        'System reference items cannot be deleted',
+      );
+      expect(repository.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('should bust cache after delete', async () => {
+      const item = { id, category: 'license_type', value: 'lpc', label: 'LPC', isSystem: false };
+
+      // Populate the cache
+      repository.find.mockResolvedValue([item as any]);
+      await service.findByCategory('license_type');
+      expect(repository.find).toHaveBeenCalledTimes(1);
+
+      // Delete — should clear the cache
+      repository.findOne.mockResolvedValue(item as any);
+      await service.softDelete(id, actorId);
+
+      // Next findByCategory should hit DB again
+      repository.find.mockResolvedValue([]);
+      await service.findByCategory('license_type');
+      expect(repository.find).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // reorder
+  // --------------------------------------------------------------------------
+
+  describe('reorder', () => {
+    const actorId = 'actor-uuid';
+    const items = [
+      { id: 'ri-1', sortOrder: 0 },
+      { id: 'ri-2', sortOrder: 1 },
+      { id: 'ri-3', sortOrder: 2 },
+    ];
+
+    it('should update sortOrder in a transaction', async () => {
+      await service.reorder(items, actorId);
+
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(mockTransactionManager.update).toHaveBeenCalledTimes(items.length);
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(ReferenceItem, 'ri-1', {
+        sortOrder: 0,
+        updatedBy: actorId,
+      });
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(ReferenceItem, 'ri-2', {
+        sortOrder: 1,
+        updatedBy: actorId,
+      });
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(ReferenceItem, 'ri-3', {
+        sortOrder: 2,
+        updatedBy: actorId,
+      });
+    });
+
+    it('should log bulk reorder audit', async () => {
+      await service.reorder(items, actorId);
+
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'UPDATE',
+        entityType: 'reference_item',
+        entityId: 'bulk-reorder',
+        actorId,
+        newValue: {
+          action: 'reorder',
+          itemCount: items.length,
+          ids: items.map((i) => i.id),
+        },
+      });
+    });
+
+    it('should bust cache after reorder', async () => {
+      const cached = [{ id: 'ri-1', category: 'license_type', value: 'lpc', label: 'LPC' }];
+
+      // Populate the cache
+      repository.find.mockResolvedValue(cached as any);
+      await service.findByCategory('license_type');
+      expect(repository.find).toHaveBeenCalledTimes(1);
+
+      // Reorder — should clear the cache
+      await service.reorder(items, actorId);
+
+      // Next findByCategory should hit DB again
+      repository.find.mockResolvedValue(cached as any);
+      await service.findByCategory('license_type');
+      expect(repository.find).toHaveBeenCalledTimes(2);
+    });
+  });
+});

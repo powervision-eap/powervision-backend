@@ -8,7 +8,7 @@ import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { CsvReportGenerator } from '@/modules/reports/generators/csv-report.generator';
 import { ExcelReportGenerator } from '@/modules/reports/generators/excel-report.generator';
 import { PdfReportGenerator } from '@/modules/reports/generators/pdf-report.generator';
-import { Case, Session, Account, Employee, HotlineLog } from '@/database/entities';
+import { Case, Session, Account, Employee, HotlineLog, Contract } from '@/database/entities';
 
 export interface ReportJobData {
   type: string; // utilization | accounts | engagement | cases | employees
@@ -42,6 +42,8 @@ export class ReportProcessor extends WorkerHost {
     private readonly employeeRepo: Repository<Employee>,
     @InjectRepository(HotlineLog)
     private readonly hotlineLogRepo: Repository<HotlineLog>,
+    @InjectRepository(Contract)
+    private readonly contractRepo: Repository<Contract>,
   ) {
     super();
   }
@@ -117,10 +119,25 @@ export class ReportProcessor extends WorkerHost {
           where: { deletedAt: IsNull() },
           order: { name: 'ASC' },
         });
+        const accountIds = accounts.map((a) => a.id);
+        const activeContracts =
+          accountIds.length > 0
+            ? await this.contractRepo
+                .createQueryBuilder('c')
+                .select('c.account_id', 'accountId')
+                .addSelect('c.contracted_headcount', 'contractedHeadcount')
+                .where('c.status = :status', { status: 'active' })
+                .andWhere('c.deleted_at IS NULL')
+                .andWhere('c.account_id IN (:...accountIds)', { accountIds })
+                .getRawMany<{ accountId: string; contractedHeadcount: number }>()
+            : [];
+        const headcountMap = new Map(
+          activeContracts.map((c) => [c.accountId, Number(c.contractedHeadcount)]),
+        );
         return accounts.map((a) => ({
           id: a.id,
           name: a.name,
-          headcount: a.headcount,
+          contractedHeadcount: headcountMap.get(a.id) ?? 0,
           isActive: a.isActive,
           createdAt: a.createdAt,
         }));

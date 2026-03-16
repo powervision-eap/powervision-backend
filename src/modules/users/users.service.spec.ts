@@ -296,7 +296,17 @@ describe('UsersService', () => {
       expect(mockQb.take).toHaveBeenCalledWith(20);
       expect(result).toEqual({
         data: users,
-        meta: { total: 2, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false },
+        meta: {
+          total: 2,
+          page: 1,
+          limit: 20,
+          totalPages: 1,
+          hasNext: false,
+          hasPrev: false,
+          activeCount: 0,
+          counselorsCount: 0,
+          adminsCount: 0,
+        },
       });
     });
 
@@ -312,7 +322,17 @@ describe('UsersService', () => {
       );
       expect(result).toEqual({
         data: users,
-        meta: { total: 1, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false },
+        meta: {
+          total: 1,
+          page: 1,
+          limit: 20,
+          totalPages: 1,
+          hasNext: false,
+          hasPrev: false,
+          activeCount: 0,
+          counselorsCount: 0,
+          adminsCount: 0,
+        },
       });
     });
 
@@ -325,7 +345,17 @@ describe('UsersService', () => {
       expect(mockQb.take).toHaveBeenCalledWith(10);
       expect(result).toEqual({
         data: [],
-        meta: { total: 50, page: 2, limit: 10, totalPages: 5, hasNext: true, hasPrev: true },
+        meta: {
+          total: 50,
+          page: 2,
+          limit: 10,
+          totalPages: 5,
+          hasNext: true,
+          hasPrev: true,
+          activeCount: 0,
+          counselorsCount: 0,
+          adminsCount: 0,
+        },
       });
     });
 
@@ -336,7 +366,17 @@ describe('UsersService', () => {
 
       expect(result).toEqual({
         data: [],
-        meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false },
+        meta: {
+          total: 0,
+          page: 1,
+          limit: 20,
+          totalPages: 0,
+          hasNext: false,
+          hasPrev: false,
+          activeCount: 0,
+          counselorsCount: 0,
+          adminsCount: 0,
+        },
       });
     });
 
@@ -365,7 +405,7 @@ describe('UsersService', () => {
       });
       // Should NOT add a lockedUntil clause
       const lockedCall = mockQb.andWhere.mock.calls.find(
-        (c: unknown[]) => typeof c[0] === 'string' && c[0].includes('lockedUntil'),
+        (c: unknown[]) => typeof c[0] === 'string' && c[0].includes('user.lockedUntil'),
       );
       expect(lockedCall).toBeUndefined();
     });
@@ -745,7 +785,7 @@ describe('UsersService', () => {
       expect(azureEmailService.sendEmail).toHaveBeenCalledWith(
         expect.objectContaining({
           to: 'locked@test.com',
-          subject: 'PowerVision Account Locked',
+          subject: 'Your PowerVision Account Has Been Locked',
         }),
       );
     });

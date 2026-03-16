@@ -332,7 +332,8 @@ export class BookingService {
         description: scope.serviceCode.description,
         category: scope.serviceCode.category,
         mode: scope.mode,
-        sessionsIncluded: scope.sessionsIncluded,
+        sessionsIncludedEmployee: scope.sessionsIncludedEmployee,
+        sessionsIncludedDependent: scope.sessionsIncludedDependent,
       }));
   }
 

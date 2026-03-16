@@ -31,4 +31,33 @@ describe('SubmitHeadcountDto', () => {
     expect(errors.length).toBeGreaterThan(0);
     expect(errors.some((e) => e.property === 'effectiveDate')).toBe(true);
   });
+
+  describe('separatedEmployees', () => {
+    it('should pass with valid separatedEmployees count', async () => {
+      const dto = toDto({ headcount: 100, effectiveDate: '2025-01-01', separatedEmployees: 5 });
+      const errors = await validate(dto);
+      expect(errors).toHaveLength(0);
+    });
+
+    it('should pass when separatedEmployees is 0', async () => {
+      const dto = toDto({ headcount: 100, effectiveDate: '2025-01-01', separatedEmployees: 0 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'separatedEmployees');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should fail when separatedEmployees is negative', async () => {
+      const dto = toDto({ headcount: 100, effectiveDate: '2025-01-01', separatedEmployees: -1 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'separatedEmployees');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should pass when separatedEmployees is omitted (optional)', async () => {
+      const dto = toDto({ headcount: 100, effectiveDate: '2025-01-01' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'separatedEmployees');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
 });

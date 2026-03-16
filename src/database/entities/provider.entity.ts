@@ -24,8 +24,17 @@ export class Provider extends BaseEntity {
   @Column({ type: 'varchar', length: 50, nullable: true })
   phone: string | null;
 
+  @Column({ name: 'work_phone', type: 'varchar', length: 50, nullable: true })
+  workPhone: string | null;
+
   @Column({ name: 'license_number', type: 'varchar', length: 100, nullable: true, unique: true })
   licenseNumber: string | null;
+
+  @Column({ name: 'license_type_value', type: 'varchar', length: 100, nullable: true })
+  licenseTypeValue: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  licenses: { licenseNumber?: string; licenseType?: string; licenseExpiration?: string }[] | null;
 
   @Column({ type: 'jsonb', nullable: true })
   specializations: string[] | null;
@@ -68,6 +77,25 @@ export class Provider extends BaseEntity {
 
   @Column({ name: 'provider_status', type: 'varchar', length: 30, default: 'active' })
   providerStatus: string;
+
+  @Column({ name: 'provider_type_value', type: 'varchar', length: 100, nullable: true })
+  providerTypeValue: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  educations:
+    | { degree?: string; institution?: string; fieldOfStudy?: string; yearGraduated?: string }[]
+    | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  certifications:
+    | {
+        certificationName?: string;
+        issuingOrganization?: string;
+        certificationNumber?: string;
+        issueDate?: string;
+        expiryDate?: string;
+      }[]
+    | null;
 }
 
 export const PROVIDER_STATUS = [
@@ -85,18 +113,6 @@ export const PROVIDER_STATUS = [
 ] as const;
 export type ProviderStatusType = (typeof PROVIDER_STATUS)[number];
 
-export const PROVIDER_SPECIALIZATIONS = [
-  'anxiety',
-  'depression',
-  'stress_management',
-  'grief_counseling',
-  'substance_abuse',
-  'relationship_issues',
-  'workplace_conflict',
-  'trauma',
-  'anger_management',
-  'family_therapy',
-  'career_counseling',
-  'financial_wellness',
-  'crisis_intervention',
-] as const;
+// PROVIDER_SPECIALIZATIONS removed — specialization options are now managed
+// as configurable reference data in the `reference_items` table
+// (category: 'specialization').  Use GET /v1/reference-data/category/specialization.

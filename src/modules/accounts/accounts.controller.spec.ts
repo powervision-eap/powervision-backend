@@ -38,6 +38,7 @@ describe('AccountsController', () => {
     updateScope: jest.Mock;
     deleteScope: jest.Mock;
     updateBranding: jest.Mock;
+    getActiveContract: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -47,6 +48,7 @@ describe('AccountsController', () => {
       findById: jest.fn(),
       getContracts: jest.fn(),
       getHeadcountHistory: jest.fn(),
+      getActiveContract: jest.fn(),
       update: jest.fn(),
       softDelete: jest.fn(),
       getPocs: jest.fn(),
@@ -83,8 +85,10 @@ describe('AccountsController', () => {
     it('should call service.create with dto and actorId', async () => {
       const dto: CreateAccountDto = {
         name: 'Test Corp',
-        industry: 'Technology',
-        headcount: 100,
+        industry: 'technology',
+        address: '123 Main St',
+        vatStatus: 'vat_registered',
+        tin: '123-456-789',
       };
       const actorId = 'actor-uuid';
       const result = { id: 'account-uuid', ...dto };
@@ -183,7 +187,6 @@ describe('AccountsController', () => {
     it('should call service.createPoc with id, dto, and actorId', async () => {
       const id = 'account-uuid';
       const dto: CreateAccountPocDto = {
-        code: 'POC001',
         firstName: 'John',
         lastName: 'Doe',
         email: 'john@example.com',
@@ -219,7 +222,7 @@ describe('AccountsController', () => {
       const dto: CreateProgramScopeDto = {
         serviceCodeId: 'service-code-uuid',
         mode: 'face_to_face',
-        sessionsIncluded: 6,
+        sessionsIncludedEmployee: 6,
         serviceType: 'counseling',
       };
       const actorId = 'actor-uuid';
@@ -321,14 +324,15 @@ describe('AccountsController', () => {
   describe('submitHeadcount', () => {
     it('should call service.submitHeadcount with correct args', async () => {
       const accountId = 'account-uuid';
+      const contractId = 'contract-uuid';
       const dto: SubmitHeadcountDto = { headcount: 150, effectiveDate: '2025-03-01' };
       const actorId = 'actor-uuid';
-      const result = { id: 'hc-uuid', accountId, headcount: 150 };
+      const result = { id: 'hc-uuid', accountId, contractId, headcount: 150 };
 
       service.submitHeadcount.mockResolvedValue(result as any);
 
-      expect(await controller.submitHeadcount(accountId, dto, actorId)).toEqual(result);
-      expect(service.submitHeadcount).toHaveBeenCalledWith(accountId, dto, actorId);
+      expect(await controller.submitHeadcount(accountId, contractId, dto, actorId)).toEqual(result);
+      expect(service.submitHeadcount).toHaveBeenCalledWith(accountId, contractId, dto, actorId);
     });
   });
 
@@ -337,9 +341,9 @@ describe('AccountsController', () => {
       const accountId = 'account-uuid';
       const contractId = 'contract-uuid';
       const scopeId = 'scope-uuid';
-      const dto: UpdateProgramScopeDto = { sessionsIncluded: 10 };
+      const dto: UpdateProgramScopeDto = { sessionsIncludedEmployee: 10 };
       const actorId = 'actor-uuid';
-      const result = { id: scopeId, sessionsIncluded: 10 };
+      const result = { id: scopeId, sessionsIncludedEmployee: 10 };
 
       service.updateScope.mockResolvedValue(result as any);
 

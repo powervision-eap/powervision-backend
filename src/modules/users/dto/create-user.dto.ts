@@ -61,4 +61,14 @@ export class CreateUserDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: 'Whether this user is also a provider' })
+  @IsBoolean()
+  @IsOptional()
+  isProvider?: boolean;
+
+  @ApiPropertyOptional({ description: 'Whether this user is a HR Point of Contact for an account' })
+  @IsBoolean()
+  @IsOptional()
+  isHrPoc?: boolean;
 }

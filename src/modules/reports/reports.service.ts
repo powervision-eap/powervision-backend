@@ -120,24 +120,39 @@ export class ReportsService {
       where: { accountId, deletedAt: IsNull() },
     });
 
-    const employees = await this.employeeRepository.count({
-      where: { accountId, deletedAt: IsNull() },
-    });
+    const [employeeStatusRows, contracts] = await Promise.all([
+      this.employeeRepository
+        .createQueryBuilder('e')
+        .select('e.status', 'status')
+        .addSelect('COUNT(*)', 'count')
+        .where('e.account_id = :accountId', { accountId })
+        .andWhere('e.deleted_at IS NULL')
+        .groupBy('e.status')
+        .getRawMany<{ status: string; count: string }>(),
+      this.contractRepository.find({
+        where: { accountId, deletedAt: IsNull() },
+      }),
+    ]);
 
-    const contracts = await this.contractRepository.find({
-      where: { accountId, deletedAt: IsNull() },
-    });
+    const statusMap = new Map(employeeStatusRows.map((r) => [r.status, parseInt(r.count, 10)]));
+    const activeEmployees = statusMap.get('active') ?? 0;
+    const separatedEmployees = statusMap.get('separated') ?? 0;
+    const totalEmployees = Array.from(statusMap.values()).reduce((sum, c) => sum + c, 0);
 
     const activeContracts = contracts.filter((c) => c.status === 'active');
+
+    const activeContract = activeContracts[0] ?? null;
 
     return {
       account: {
         id: account.id,
         name: account.name,
-        headcount: account.headcount,
+        contractedHeadcount: activeContract?.contractedHeadcount ?? 0,
       },
       totalCases: cases,
-      totalEmployees: employees,
+      totalEmployees,
+      activeEmployees,
+      separatedEmployees,
       totalContracts: contracts.length,
       activeContracts: activeContracts.length,
       contracts: activeContracts.map((c) => ({
@@ -145,6 +160,7 @@ export class ReportsService {
         contractNumber: c.contractNumber,
         sessionLimit: c.sessionLimit,
         sessionsUsed: c.sessionsUsed,
+        contractedHeadcount: c.contractedHeadcount,
         utilizationRate:
           c.sessionLimit > 0 ? (((c.sessionsUsed || 0) / c.sessionLimit) * 100).toFixed(2) : '0.00',
       })),
@@ -174,6 +190,8 @@ export class ReportsService {
         .createQueryBuilder('e')
         .select('e.account_id', 'accountId')
         .addSelect('COUNT(*)', 'count')
+        .addSelect(`SUM(CASE WHEN e.status = 'active' THEN 1 ELSE 0 END)`, 'activeCount')
+        .addSelect(`SUM(CASE WHEN e.status = 'separated' THEN 1 ELSE 0 END)`, 'separatedCount')
         .where('e.deleted_at IS NULL')
         .andWhere('e.account_id IN (:...accountIds)', { accountIds })
         .groupBy('e.account_id')
@@ -194,6 +212,7 @@ export class ReportsService {
         .addSelect('c.end_date', 'endDate')
         .addSelect('c.session_limit', 'sessionLimit')
         .addSelect('c.sessions_used', 'sessionsUsed')
+        .addSelect('c.contracted_headcount', 'contractedHeadcount')
         .where('c.status = :status', { status: 'active' })
         .andWhere('c.deleted_at IS NULL')
         .andWhere('c.account_id IN (:...accountIds)', { accountIds })
@@ -204,6 +223,8 @@ export class ReportsService {
     const typedEmployeeCounts = employeeCounts as Array<{
       accountId: string;
       count: string;
+      activeCount: string;
+      separatedCount: string;
     }>;
     const typedCaseCounts = caseCounts as Array<{ accountId: string; count: string }>;
     const typedContracts = activeContracts as Array<{
@@ -213,10 +234,17 @@ export class ReportsService {
       endDate: string;
       sessionLimit: number;
       sessionsUsed: number;
+      contractedHeadcount: number;
     }>;
 
     const employeeCountMap = new Map(
       typedEmployeeCounts.map((r) => [r.accountId, parseInt(r.count, 10)]),
+    );
+    const activeEmployeeCountMap = new Map(
+      typedEmployeeCounts.map((r) => [r.accountId, parseInt(r.activeCount, 10) || 0]),
+    );
+    const separatedEmployeeCountMap = new Map(
+      typedEmployeeCounts.map((r) => [r.accountId, parseInt(r.separatedCount, 10) || 0]),
     );
     const caseCountMap = new Map(typedCaseCounts.map((r) => [r.accountId, parseInt(r.count, 10)]));
 
@@ -233,8 +261,10 @@ export class ReportsService {
       return {
         id: account.id,
         name: account.name,
-        headcount: account.headcount,
+        contractedHeadcount: contract ? Number(contract.contractedHeadcount) : 0,
         employeeCount: employeeCountMap.get(account.id) || 0,
+        activeEmployeeCount: activeEmployeeCountMap.get(account.id) || 0,
+        separatedEmployeeCount: separatedEmployeeCountMap.get(account.id) || 0,
         caseCount: caseCountMap.get(account.id) || 0,
         activeContract: contract
           ? {
@@ -242,6 +272,7 @@ export class ReportsService {
               endDate: contract.endDate,
               sessionLimit: contract.sessionLimit,
               sessionsUsed: contract.sessionsUsed,
+              contractedHeadcount: Number(contract.contractedHeadcount),
             }
           : null,
       };
@@ -462,10 +493,29 @@ export class ReportsService {
       order: { name: 'ASC' },
     });
 
+    const accountIds = accounts.map((a) => a.id);
+
+    // Fetch active contract headcounts in bulk
+    const activeContracts =
+      accountIds.length > 0
+        ? await this.contractRepository
+            .createQueryBuilder('c')
+            .select('c.account_id', 'accountId')
+            .addSelect('c.contracted_headcount', 'contractedHeadcount')
+            .where('c.status = :status', { status: 'active' })
+            .andWhere('c.deleted_at IS NULL')
+            .andWhere('c.account_id IN (:...accountIds)', { accountIds })
+            .getRawMany<{ accountId: string; contractedHeadcount: number }>()
+        : [];
+
+    const headcountMap = new Map(
+      activeContracts.map((c) => [c.accountId, Number(c.contractedHeadcount)]),
+    );
+
     return accounts.map((a) => ({
       id: a.id,
       name: a.name,
-      headcount: a.headcount,
+      contractedHeadcount: headcountMap.get(a.id) ?? 0,
       isActive: a.isActive,
       companyCode: a.companyCode,
     }));

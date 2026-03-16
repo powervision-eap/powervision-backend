@@ -1,5 +1,5 @@
-import { IsOptional, IsInt, Min, IsString, IsIn } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsOptional, IsInt, Min, Max, IsString, IsIn, IsBoolean } from 'class-validator';
+import { Type, Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ListUsersDto {
@@ -13,6 +13,7 @@ export class ListUsersDto {
   @ApiPropertyOptional({ default: 20 })
   @IsOptional()
   @IsInt()
+  @Max(100)
   @Min(1)
   @Type(() => Number)
   limit?: number = 20;
@@ -31,4 +32,24 @@ export class ListUsersDto {
   @IsOptional()
   @IsString()
   role?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by provider status' })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return undefined;
+  })
+  @IsBoolean()
+  isProvider?: boolean;
+
+  @ApiPropertyOptional({ description: 'Filter by HR Point of Contact status' })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return undefined;
+  })
+  @IsBoolean()
+  isHrPoc?: boolean;
 }

@@ -42,7 +42,7 @@ export class CriticalCasesController {
     'EAPCounseling_Counselor',
   )
   @RequirePermission('critical_case', 'create')
-  @ApiOperation({ summary: 'Create critical case assessment' })
+  @ApiOperation({ summary: 'Create critical case screening' })
   async create(@Body() dto: CreateCriticalCaseDto, @CurrentUser('sub') actorId: string) {
     return this.criticalCasesService.create(dto, actorId);
   }

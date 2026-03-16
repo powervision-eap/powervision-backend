@@ -23,4 +23,9 @@ export class ServiceCode extends BaseEntity {
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
+
+  @Column({ name: 'service_recipient', type: 'varchar', length: 30, nullable: true })
+  serviceRecipient: string | null;
 }
+
+export const SERVICE_RECIPIENT = ['employee', 'dependent', 'both'] as const;

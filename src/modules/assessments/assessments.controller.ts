@@ -7,7 +7,7 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 import { PermissionGuard } from '@/common/guards';
 
-@ApiTags('Assessments')
+@ApiTags('Screenings')
 @ApiBearerAuth()
 @Controller('assessments')
 @UseGuards(PermissionGuard)
@@ -25,7 +25,7 @@ export class AssessmentsController {
     'EAPCounseling_Counselor',
   )
   @RequirePermission('assessments', 'read')
-  @ApiOperation({ summary: 'Get all active assessment templates' })
+  @ApiOperation({ summary: 'Get all active screening templates' })
   async getTemplates() {
     return this.assessmentsService.getTemplates();
   }
@@ -39,7 +39,7 @@ export class AssessmentsController {
     'EAPCounseling_Counselor',
   )
   @RequirePermission('assessments', 'read')
-  @ApiOperation({ summary: 'Get assessment template by ID' })
+  @ApiOperation({ summary: 'Get screening template by ID' })
   async getTemplateById(@Param('id', ParseUuidPipe) id: string) {
     return this.assessmentsService.getTemplateById(id);
   }
@@ -56,7 +56,7 @@ export class AssessmentsController {
     'Regular_User',
   )
   @RequirePermission('assessments', 'create')
-  @ApiOperation({ summary: 'Start a new assessment (creates draft)' })
+  @ApiOperation({ summary: 'Start a new screening (creates draft)' })
   async startAssessment(@Body() dto: StartAssessmentDto, @CurrentUser('sub') actorId: string) {
     return this.assessmentsService.startAssessment(dto, actorId);
   }
@@ -90,7 +90,7 @@ export class AssessmentsController {
     'Regular_User',
   )
   @RequirePermission('assessments', 'read')
-  @ApiOperation({ summary: 'Check for incomplete assessment of given type' })
+  @ApiOperation({ summary: 'Check for incomplete screening of given type' })
   async getInProgress(@Param('type') type: string, @CurrentUser('sub') employeeId: string) {
     return this.assessmentsService.getInProgress(employeeId, type);
   }
@@ -105,7 +105,7 @@ export class AssessmentsController {
     'Regular_User',
   )
   @RequirePermission('assessments', 'delete')
-  @ApiOperation({ summary: 'Cancel a draft assessment (soft delete)' })
+  @ApiOperation({ summary: 'Cancel a draft screening (soft delete)' })
   async cancelDraft(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.assessmentsService.cancelDraft(id, actorId);
   }
@@ -121,7 +121,7 @@ export class AssessmentsController {
     'EAPCounseling_Counselor',
   )
   @RequirePermission('assessments', 'create')
-  @ApiOperation({ summary: 'Submit and score an assessment' })
+  @ApiOperation({ summary: 'Submit and score a screening' })
   async submit(@Body() dto: SubmitAssessmentDto, @CurrentUser('sub') actorId: string) {
     return this.assessmentsService.submit(dto, actorId);
   }
@@ -138,7 +138,7 @@ export class AssessmentsController {
     'Regular_User',
   )
   @RequirePermission('assessments', 'read')
-  @ApiOperation({ summary: 'Get a specific assessment result by ID' })
+  @ApiOperation({ summary: 'Get a specific screening result by ID' })
   async getResultById(@Param('id', ParseUuidPipe) id: string) {
     return this.assessmentsService.getResultById(id);
   }
@@ -153,7 +153,7 @@ export class AssessmentsController {
     'Regular_User',
   )
   @RequirePermission('assessments', 'read')
-  @ApiOperation({ summary: "Get current user's completed assessment history" })
+  @ApiOperation({ summary: "Get current user's completed screening history" })
   async getHistory(@CurrentUser('sub') employeeId: string) {
     return this.assessmentsService.getHistory(employeeId);
   }
@@ -167,7 +167,7 @@ export class AssessmentsController {
     'EAPCounseling_Counselor',
   )
   @RequirePermission('assessments', 'read')
-  @ApiOperation({ summary: 'Get assessment results for an employee' })
+  @ApiOperation({ summary: 'Get screening results for an employee' })
   async getResults(@Param('employeeId', ParseUuidPipe) employeeId: string) {
     return this.assessmentsService.getResults(employeeId);
   }
@@ -181,7 +181,7 @@ export class AssessmentsController {
     'EAPCounseling_Counselor',
   )
   @RequirePermission('assessments', 'read')
-  @ApiOperation({ summary: 'Get assessment results for a case' })
+  @ApiOperation({ summary: 'Get screening results for a case' })
   async getResultsByCaseId(@Param('caseId', ParseUuidPipe) caseId: string) {
     return this.assessmentsService.getResultsByCaseId(caseId);
   }
@@ -197,7 +197,7 @@ export class AssessmentsController {
     'AccountManagement_Manager',
   )
   @RequirePermission('assessments', 'read')
-  @ApiOperation({ summary: 'Get assessment config for an account' })
+  @ApiOperation({ summary: 'Get screening config for an account' })
   async getAccountConfig(@Param('accountId', ParseUuidPipe) accountId: string) {
     return this.assessmentsService.getAccountConfig(accountId);
   }
@@ -205,7 +205,7 @@ export class AssessmentsController {
   @Put('account/:accountId/config')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('assessments', 'update')
-  @ApiOperation({ summary: 'Set assessment config for an account (replaces all)' })
+  @ApiOperation({ summary: 'Set screening config for an account (replaces all)' })
   async setAccountConfig(
     @Param('accountId', ParseUuidPipe) accountId: string,
     @Body()

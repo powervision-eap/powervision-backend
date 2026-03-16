@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { ProvidersService } from './providers.service';
 import { Provider, ProviderAvailability } from '@/database/entities';
@@ -159,7 +159,7 @@ describe('ProvidersService', () => {
       const result = await service.findAll(1, 20);
 
       expect(providerRepository.findAndCount).toHaveBeenCalledWith({
-        where: { deletedAt: IsNull() },
+        where: [{ deletedAt: IsNull() }],
         skip: 0,
         take: 20,
         order: { lastName: 'ASC', firstName: 'ASC' },
@@ -184,7 +184,7 @@ describe('ProvidersService', () => {
       const result = await service.findAll(undefined, 20);
 
       expect(providerRepository.findAndCount).toHaveBeenCalledWith({
-        where: { deletedAt: IsNull() },
+        where: [{ deletedAt: IsNull() }],
         skip: 0, // (1-1)*20 = 0
         take: 20,
         order: { lastName: 'ASC', firstName: 'ASC' },
@@ -198,12 +198,152 @@ describe('ProvidersService', () => {
       const result = await service.findAll(1, undefined);
 
       expect(providerRepository.findAndCount).toHaveBeenCalledWith({
-        where: { deletedAt: IsNull() },
+        where: [{ deletedAt: IsNull() }],
         skip: 0,
         take: 20,
         order: { lastName: 'ASC', firstName: 'ASC' },
       });
       expect(result.meta.limit).toBe(20);
+    });
+
+    it('should apply JSONB specialization filter when specialization is provided', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      await service.findAll(1, 20, 'grief_counseling');
+
+      const [callArgs] = providerRepository.findAndCount.mock.calls;
+      // where is a single-element array (no search term) with the JSONB Raw expression set
+      expect(callArgs[0].where).toHaveLength(1);
+      expect(callArgs[0].where[0]).toHaveProperty('specializations');
+      expect(callArgs[0].where[0]).toMatchObject({ deletedAt: IsNull() });
+    });
+
+    it('should throw BadRequestException when specialization exceeds 100 characters', async () => {
+      await expect(service.findAll(1, 20, 'a'.repeat(101))).rejects.toThrow(BadRequestException);
+      await expect(service.findAll(1, 20, 'a'.repeat(101))).rejects.toThrow(
+        'specialization query param must be ≤ 100 characters',
+      );
+    });
+
+    it('should build a 4-field ILike OR where clause when search is provided', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      await service.findAll(1, 20, undefined, 'john');
+
+      const [callArgs] = providerRepository.findAndCount.mock.calls;
+      expect(callArgs[0].where).toHaveLength(4);
+      expect(callArgs[0].where[0]).toHaveProperty('firstName');
+      expect(callArgs[0].where[1]).toHaveProperty('lastName');
+      expect(callArgs[0].where[2]).toHaveProperty('email');
+      expect(callArgs[0].where[3]).toHaveProperty('licenseNumber');
+      // Every branch must also carry the base deletedAt guard
+      for (const branch of callArgs[0].where) {
+        expect(branch).toMatchObject({ deletedAt: IsNull() });
+      }
+    });
+
+    it('should throw BadRequestException when search exceeds 100 characters', async () => {
+      await expect(service.findAll(1, 20, undefined, 'a'.repeat(101))).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.findAll(1, 20, undefined, 'a'.repeat(101))).rejects.toThrow(
+        'search query param must be ≤ 100 characters',
+      );
+    });
+
+    it('should collapse whitespace-only search to the no-filter base case', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      await service.findAll(1, 20, undefined, '   ');
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith({
+        where: [{ deletedAt: IsNull() }],
+        skip: 0,
+        take: 20,
+        order: { lastName: 'ASC', firstName: 'ASC' },
+      });
+    });
+  });
+
+  describe('suggest', () => {
+    it('should return matching providers for a valid term (≥ 2 chars)', async () => {
+      const suggestions = [
+        {
+          id: 'p1',
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john@test.com',
+          licenseNumber: 'L001',
+          specializations: [],
+        },
+      ];
+      providerRepository.find.mockResolvedValue(suggestions);
+
+      const result = await service.suggest('jo');
+
+      expect(result).toEqual(suggestions);
+      expect(providerRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          take: 8,
+          order: { lastName: 'ASC', firstName: 'ASC' },
+          select: expect.arrayContaining([
+            'id',
+            'firstName',
+            'lastName',
+            'email',
+            'licenseNumber',
+            'specializations',
+          ]),
+        }),
+      );
+      // where array must have 4 OR branches (firstName, lastName, email, licenseNumber)
+      const [callArgs] = providerRepository.find.mock.calls;
+      expect(callArgs[0].where).toHaveLength(4);
+    });
+
+    it('should return [] when q is an empty string', async () => {
+      const result = await service.suggest('');
+
+      expect(result).toEqual([]);
+      expect(providerRepository.find).not.toHaveBeenCalled();
+    });
+
+    it('should return [] when q is whitespace only', async () => {
+      const result = await service.suggest('   ');
+
+      expect(result).toEqual([]);
+      expect(providerRepository.find).not.toHaveBeenCalled();
+    });
+
+    it('should return [] when q exceeds 100 characters', async () => {
+      const result = await service.suggest('a'.repeat(101));
+
+      expect(result).toEqual([]);
+      expect(providerRepository.find).not.toHaveBeenCalled();
+    });
+
+    it('should return [] for a single-character term (min 2 chars enforced)', async () => {
+      const result = await service.suggest('a');
+
+      expect(result).toEqual([]);
+      expect(providerRepository.find).not.toHaveBeenCalled();
+    });
+
+    it('should hit the DB when q is exactly 2 characters', async () => {
+      providerRepository.find.mockResolvedValue([]);
+
+      const result = await service.suggest('ab');
+
+      expect(providerRepository.find).toHaveBeenCalled();
+      expect(result).toEqual([]);
+    });
+
+    it('should pass a custom limit to the repository', async () => {
+      providerRepository.find.mockResolvedValue([]);
+
+      await service.suggest('john', 5);
+
+      expect(providerRepository.find).toHaveBeenCalledWith(expect.objectContaining({ take: 5 }));
     });
   });
 
@@ -309,7 +449,8 @@ describe('ProvidersService', () => {
   describe('update', () => {
     it('should update a provider and log audit', async () => {
       const dto = { specializations: ['Psychiatry'], maxCaseload: 30 };
-      providerRepository.findOne.mockResolvedValue(mockProvider);
+      const originalProvider = { ...mockProvider };
+      providerRepository.findOne.mockResolvedValue({ ...mockProvider });
       providerRepository.save.mockResolvedValue({ ...mockProvider, ...dto, updatedBy: actorId });
 
       const result = await service.update('provider-uuid', dto, actorId);
@@ -322,7 +463,10 @@ describe('ProvidersService', () => {
         entityType: 'provider',
         entityId: 'provider-uuid',
         actorId,
-        oldValue: mockProvider,
+        oldValue: expect.objectContaining({
+          specializations: originalProvider.specializations,
+          maxCaseload: originalProvider.maxCaseload,
+        }),
         newValue: expect.objectContaining(dto),
       });
       expect(result.specializations).toEqual(['Psychiatry']);
@@ -367,6 +511,22 @@ describe('ProvidersService', () => {
       expect(providerRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ email: mockProvider.email }),
       );
+    });
+
+    it('should capture oldValue BEFORE mutation (audit trail integrity)', async () => {
+      const dto = { firstName: 'Updated Name', maxCaseload: 99 };
+      providerRepository.findOne.mockResolvedValue({ ...mockProvider });
+      providerRepository.save.mockResolvedValue({ ...mockProvider, ...dto, updatedBy: actorId });
+
+      await service.update('provider-uuid', dto, actorId);
+
+      const logCall = auditService.log.mock.calls[0][0];
+      // oldValue must contain the ORIGINAL values, not the updated ones
+      expect(logCall.oldValue.firstName).toBe('Dr. Test');
+      expect(logCall.oldValue.maxCaseload).toBe(20);
+      // newValue must contain the updated values
+      expect(logCall.newValue.firstName).toBe('Updated Name');
+      expect(logCall.newValue.maxCaseload).toBe(99);
     });
   });
 

@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, ConflictException } from '@nestjs/common';
+import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { Repository, IsNull } from 'typeorm';
 import { ProblemCategoriesService } from './problem-categories.service';
 import { ProblemCategory, ProblemSubcategory } from '@/database/entities';
@@ -254,6 +254,35 @@ describe('ProblemCategoriesService', () => {
 
       // Only one findOne call (findById), no conflict check
       expect(categoryRepository.findOne).toHaveBeenCalledTimes(1);
+      expect(categoryRepository.save).toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException when activating a category with no active subcategories', async () => {
+      const id = 'cat-uuid';
+      const existingCategory = { id, code: 'PERSONAL', name: 'Personal Issues', isActive: false };
+      const actorId = 'actor-uuid';
+
+      categoryRepository.findOne.mockResolvedValueOnce(existingCategory as any);
+      subcategoryRepository.count.mockResolvedValue(0);
+
+      await expect(service.update(id, { isActive: true }, actorId)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(categoryRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should allow activating a category that has active subcategories', async () => {
+      const id = 'cat-uuid';
+      const existingCategory = { id, code: 'PERSONAL', name: 'Personal Issues', isActive: false };
+      const updatedCategory = { ...existingCategory, isActive: true, updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      categoryRepository.findOne.mockResolvedValueOnce(existingCategory as any);
+      subcategoryRepository.count.mockResolvedValue(3);
+      categoryRepository.save.mockResolvedValue(updatedCategory as any);
+
+      const result = await service.update(id, { isActive: true }, actorId);
+      expect(result.isActive).toBe(true);
       expect(categoryRepository.save).toHaveBeenCalled();
     });
   });

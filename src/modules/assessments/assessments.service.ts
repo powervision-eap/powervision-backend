@@ -85,7 +85,7 @@ export class AssessmentsService {
     }
 
     if (response.status === 'completed') {
-      throw new BadRequestException('Cannot update a completed assessment');
+      throw new BadRequestException('Cannot update a completed screening');
     }
 
     response.answers = dto.answers;
@@ -125,7 +125,7 @@ export class AssessmentsService {
     }
 
     if (response.status === 'completed') {
-      throw new BadRequestException('Cannot cancel a completed assessment');
+      throw new BadRequestException('Cannot cancel a completed screening');
     }
 
     await this.responseRepository.softDelete(id);

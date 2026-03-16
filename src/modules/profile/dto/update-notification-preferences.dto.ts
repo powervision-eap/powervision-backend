@@ -17,7 +17,7 @@ export class UpdateNotificationPreferencesDto {
   @IsBoolean()
   sessionUpdates?: boolean;
 
-  @ApiPropertyOptional({ description: 'Receive push notifications for assessment reminders' })
+  @ApiPropertyOptional({ description: 'Receive push notifications for screening reminders' })
   @IsOptional()
   @IsBoolean()
   assessmentReminders?: boolean;

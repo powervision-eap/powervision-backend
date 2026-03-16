@@ -59,6 +59,9 @@ export { PasswordHistory } from './password-history.entity';
 // System configuration
 export { SystemSetting } from './system-setting.entity';
 
+// Reference Data entities
+export { ReferenceItem } from './reference-item.entity';
+
 // Import entity classes for array
 import { User } from './user.entity';
 import { Account } from './account.entity';
@@ -100,6 +103,7 @@ import { Faq } from './faq.entity';
 import { ChatMessage } from './chat-message.entity';
 import { PasswordHistory } from './password-history.entity';
 import { SystemSetting } from './system-setting.entity';
+import { ReferenceItem } from './reference-item.entity';
 
 /**
  * Shared entity array for TypeORM configuration
@@ -146,6 +150,7 @@ export const ALL_ENTITIES = [
   ChatMessage,
   PasswordHistory,
   SystemSetting,
+  ReferenceItem,
 ];
 
 // Re-export enums and types for convenience

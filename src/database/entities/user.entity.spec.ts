@@ -30,6 +30,7 @@ describe('User entity serialization', () => {
     user.isFirstLogin = false;
     user.avatarUrl = 'https://blob.example.com/avatar.jpg';
     user.passwordChangedAt = null;
+    user.isProvider = false;
 
     // Sensitive fields that MUST be excluded
     user.passwordHash = '$2b$10$supersecrethashedpassword';
@@ -110,6 +111,7 @@ describe('User entity serialization', () => {
       'isFirstLogin',
       'passwordChangedAt',
       'avatarUrl',
+      'isProvider',
     ]);
 
     for (const key of Object.keys(plain)) {

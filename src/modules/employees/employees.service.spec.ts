@@ -378,6 +378,82 @@ describe('EmployeesService', () => {
     });
   });
 
+  describe('getCountsByAccount', () => {
+    function makeQb(rows: { status: string; count: string }[]) {
+      const qb = {
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue(rows),
+      };
+
+      employeeRepo.createQueryBuilder.mockReturnValue(qb as any);
+      return qb;
+    }
+
+    it('should return correct counts for mixed-status employees', async () => {
+      const mockRows = [
+        { status: 'active', count: '10' },
+        { status: 'separated', count: '3' },
+        { status: 'inactive', count: '1' },
+        { status: 'pending', count: '2' },
+      ];
+      const qb = makeQb(mockRows);
+
+      const result = await service.getCountsByAccount('acc-uuid');
+
+      expect(result).toEqual({
+        active: 10,
+        separated: 3,
+        inactive: 1,
+        pending: 2,
+        total: 16,
+      });
+      expect(employeeRepo.createQueryBuilder).toHaveBeenCalledWith('e');
+      expect(qb.where).toHaveBeenCalledWith('e.account_id = :accountId', { accountId: 'acc-uuid' });
+      expect(qb.andWhere).toHaveBeenCalledWith('e.deleted_at IS NULL');
+      expect(qb.groupBy).toHaveBeenCalledWith('e.status');
+    });
+
+    it('should return all zeros when account has no employees', async () => {
+      makeQb([]);
+
+      const result = await service.getCountsByAccount('empty-acc-uuid');
+
+      expect(result).toEqual({
+        active: 0,
+        separated: 0,
+        inactive: 0,
+        pending: 0,
+        total: 0,
+      });
+    });
+
+    it('should exclude soft-deleted employees (uses deleted_at IS NULL)', async () => {
+      const qb = makeQb([{ status: 'active', count: '5' }]);
+
+      await service.getCountsByAccount('acc-uuid');
+
+      expect(qb.andWhere).toHaveBeenCalledWith('e.deleted_at IS NULL');
+    });
+
+    it('should return partial counts when only some statuses are present', async () => {
+      makeQb([{ status: 'active', count: '7' }]);
+
+      const result = await service.getCountsByAccount('partial-acc-uuid');
+
+      expect(result).toEqual({
+        active: 7,
+        separated: 0,
+        inactive: 0,
+        pending: 0,
+        total: 7,
+      });
+    });
+  });
+
   describe('softDelete', () => {
     it('should soft-delete employee and log audit', async () => {
       const employee = createEmployee({ id: 'del-id' });
