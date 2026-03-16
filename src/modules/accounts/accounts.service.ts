@@ -189,6 +189,23 @@ export class AccountsService {
 
     const saved = await this.contractRepository.save(contract);
 
+    // Seed an initial headcount history record so the Headcount History page
+    // shows the contracted headcount immediately after contract creation,
+    // rather than displaying 0 until the first manual headcount update.
+    if (saved.contractedHeadcount > 0) {
+      const initialHeadcount = this.headcountHistoryRepository.create({
+        accountId: saved.accountId,
+        contractId: saved.id,
+        headcount: saved.contractedHeadcount,
+        separatedEmployees: 0,
+        effectiveDate: new Date(saved.startDate),
+        source: 'contract_creation',
+        notes: `Initial headcount set from contract ${saved.contractNumber}`,
+        createdBy: actorId,
+      });
+      await this.headcountHistoryRepository.save(initialHeadcount);
+    }
+
     await this.auditService.log({
       action: 'CREATE',
       entityType: 'contract',
