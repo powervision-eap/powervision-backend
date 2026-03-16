@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, Raw, ILike, FindOptionsWhere } from 'typeorm';
 import { Provider, ProviderAvailability } from '@/database/entities';
@@ -23,7 +28,31 @@ export class ProvidersService {
       createdBy: actorId,
     });
 
-    const saved = await this.providerRepository.save(provider);
+    let saved: Provider;
+    try {
+      saved = await this.providerRepository.save(provider);
+    } catch (err: unknown) {
+      // PostgreSQL unique constraint violation code = 23505
+      const pg = err as { code?: string; detail?: string };
+      if (pg.code === '23505') {
+        const detail = pg.detail ?? '';
+        if (detail.includes('email')) {
+          throw new ConflictException(`A provider with email "${dto.email}" already exists.`);
+        }
+        if (detail.includes('license_number')) {
+          throw new ConflictException(
+            `License number "${dto.licenseNumber}" is already assigned to another provider.`,
+          );
+        }
+        if (detail.includes('personnel_id')) {
+          throw new ConflictException(
+            `Personnel ID "${dto.personnelId}" is already assigned to another provider.`,
+          );
+        }
+        throw new ConflictException('A provider with one of these details already exists.');
+      }
+      throw err;
+    }
 
     await this.auditService.log({
       action: 'CREATE',
