@@ -178,7 +178,7 @@ export class UsersService {
       adminsCount: number;
     };
   }> {
-    const { page = 1, limit = 20, search, status, role, isProvider, isHrPoc } = query;
+    const { page = 1, limit = 20, search, status, role, isProvider, isHrPoc, unlinked } = query;
     const skip = (page - 1) * limit;
 
     const qb = this.userRepository
@@ -214,6 +214,23 @@ export class UsersService {
 
     if (isHrPoc !== undefined) {
       qb.andWhere('user.isHrPoc = :isHrPoc', { isHrPoc });
+    }
+
+    // Only filter out linked users when explicitly requested;
+    // unlinked=false is a no-op (not the inverse filter).
+    if (unlinked === true) {
+      if (isHrPoc) {
+        // For HR POC users: exclude those whose email already exists in account_pocs
+        // (meaning they are already a POC on some account)
+        qb.andWhere(
+          'NOT EXISTS (SELECT 1 FROM account_pocs ap WHERE LOWER(ap.email) = LOWER(user.email) AND ap.deleted_at IS NULL)',
+        );
+      } else {
+        // For provider users: exclude those already linked to a provider record
+        qb.andWhere(
+          'NOT EXISTS (SELECT 1 FROM providers p WHERE p.user_id = user.id AND p.deleted_at IS NULL)',
+        );
+      }
     }
 
     qb.orderBy('user.createdAt', 'DESC');
