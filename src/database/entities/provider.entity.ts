@@ -96,6 +96,20 @@ export class Provider extends BaseEntity {
         expiryDate?: string;
       }[]
     | null;
+
+  /**
+   * Languages the provider can conduct sessions in.
+   * Stores reference-data values from category `language` (e.g. `en`, `fil`, `ceb`).
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  languages: string[] | null;
+
+  /**
+   * Dialects the provider can use during sessions.
+   * Stores reference-data values from category `dialect` (e.g. `tagalog`, `cebuano`).
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  dialects: string[] | null;
 }
 
 export const PROVIDER_STATUS = [

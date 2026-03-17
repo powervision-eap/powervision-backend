@@ -65,14 +65,21 @@ export class ProvidersController {
     required: false,
     description: 'Full-text search across firstName, lastName, email, licenseNumber',
   })
+  @ApiQuery({
+    name: 'language',
+    required: false,
+    description: 'Filter by language value key (e.g. en, fil, ceb)',
+    example: 'fil',
+  })
   @ApiPaginated(Provider)
   async findAll(
     @Query('page', new ParseIntPipe({ optional: true })) page = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit = 20,
     @Query('specialization') specialization?: string,
     @Query('search') search?: string,
+    @Query('language') language?: string,
   ): Promise<PaginatedResponseDto<Provider>> {
-    return this.providersService.findAll(page, limit, specialization, search);
+    return this.providersService.findAll(page, limit, specialization, search, language);
   }
 
   /**

@@ -20,10 +20,10 @@ import {
 } from './dto';
 import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
-import { PaginationDto } from '@/common/dto';
+import { AdminPaginationDto } from '@/common/dto';
 import { PermissionGuard } from '@/common/guards';
 
-@ApiTags('Issue Categories')
+@ApiTags('Presenting Problems')
 @ApiBearerAuth()
 @Controller('problem-categories')
 @UseGuards(PermissionGuard)
@@ -38,8 +38,8 @@ export class ProblemCategoriesController {
     'EAPCounseling_Manager',
   )
   @RequirePermission('settings_management', 'read')
-  @ApiOperation({ summary: 'Get all issue categories' })
-  findAll(@Query() pagination: PaginationDto) {
+  @ApiOperation({ summary: 'Get all primary presenting issues' })
+  findAll(@Query() pagination: AdminPaginationDto) {
     return this.problemCategoriesService.findAll(pagination.page, pagination.limit);
   }
 
@@ -51,7 +51,7 @@ export class ProblemCategoriesController {
     'EAPCounseling_Manager',
   )
   @RequirePermission('settings_management', 'read')
-  @ApiOperation({ summary: 'Get issue category by ID' })
+  @ApiOperation({ summary: 'Get primary presenting issue by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
     return this.problemCategoriesService.findById(id);
   }
@@ -59,7 +59,7 @@ export class ProblemCategoriesController {
   @Post()
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'create')
-  @ApiOperation({ summary: 'Create issue category' })
+  @ApiOperation({ summary: 'Create primary presenting issue' })
   create(@Body() dto: CreateProblemCategoryDto, @CurrentUser('sub') actorId: string) {
     return this.problemCategoriesService.create(dto, actorId);
   }
@@ -67,7 +67,7 @@ export class ProblemCategoriesController {
   @Patch(':id')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'update')
-  @ApiOperation({ summary: 'Update issue category' })
+  @ApiOperation({ summary: 'Update primary presenting issue' })
   update(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: UpdateProblemCategoryDto,
@@ -80,7 +80,7 @@ export class ProblemCategoriesController {
   @HttpCode(204)
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'delete')
-  @ApiOperation({ summary: 'Archive issue category' })
+  @ApiOperation({ summary: 'Archive primary presenting issue' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.problemCategoriesService.softDelete(id, actorId);
   }
@@ -93,7 +93,7 @@ export class ProblemCategoriesController {
     'EAPCounseling_Manager',
   )
   @RequirePermission('settings_management', 'read')
-  @ApiOperation({ summary: 'Get subcategories for an issue category' })
+  @ApiOperation({ summary: 'Get sub-issues for a primary presenting issue' })
   getSubcategories(@Param('id', ParseUuidPipe) id: string) {
     return this.problemCategoriesService.getSubcategories(id);
   }
@@ -101,7 +101,7 @@ export class ProblemCategoriesController {
   @Post(':id/subcategories')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'create')
-  @ApiOperation({ summary: 'Create subcategory for an issue category' })
+  @ApiOperation({ summary: 'Create sub-issue for a primary presenting issue' })
   createSubcategory(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: CreateProblemSubcategoryDto,
@@ -113,7 +113,7 @@ export class ProblemCategoriesController {
   @Patch('subcategories/:subId')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'update')
-  @ApiOperation({ summary: 'Update subcategory' })
+  @ApiOperation({ summary: 'Update primary presenting sub-issue' })
   updateSubcategory(
     @Param('subId', ParseUuidPipe) subId: string,
     @Body() dto: UpdateProblemSubcategoryDto,
@@ -126,7 +126,7 @@ export class ProblemCategoriesController {
   @HttpCode(204)
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'delete')
-  @ApiOperation({ summary: 'Delete subcategory' })
+  @ApiOperation({ summary: 'Delete primary presenting sub-issue' })
   deleteSubcategory(
     @Param('subId', ParseUuidPipe) subId: string,
     @CurrentUser('sub') actorId: string,

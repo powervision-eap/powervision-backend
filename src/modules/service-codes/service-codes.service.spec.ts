@@ -35,55 +35,90 @@ describe('ServiceCodesService', () => {
   });
 
   describe('findAll', () => {
+    function makeMockQb(rows: unknown[], total: number) {
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([rows, total]),
+      };
+      repository.createQueryBuilder = jest.fn().mockReturnValue(qb);
+      return qb;
+    }
+
     it('should return paginated service codes ordered by code', async () => {
       const serviceCodes = [
         { id: 'sc-1', code: 'EAP001', name: 'Counseling' },
         { id: 'sc-2', code: 'EAP002', name: 'Consultation' },
       ];
-      const total = 2;
-      repository.findAndCount.mockResolvedValue([serviceCodes as any, total]);
+      const qb = makeMockQb(serviceCodes, 2);
 
       const result = await service.findAll(1, 20);
 
       expect(result).toBeInstanceOf(PaginatedResponseDto);
       expect(result.data).toEqual(serviceCodes);
-      expect(result.meta.total).toBe(total);
+      expect(result.meta.total).toBe(2);
       expect(result.meta.page).toBe(1);
       expect(result.meta.limit).toBe(20);
-      expect(repository.findAndCount).toHaveBeenCalledWith({
-        where: { deletedAt: IsNull() },
-        skip: 0,
-        take: 20,
-        order: { code: 'ASC' },
-      });
+      expect(qb.skip).toHaveBeenCalledWith(0);
+      expect(qb.take).toHaveBeenCalledWith(20);
     });
 
     it('should calculate skip correctly for page 2', async () => {
-      repository.findAndCount.mockResolvedValue([[], 0]);
+      const qb = makeMockQb([], 0);
 
       await service.findAll(2, 10);
 
-      expect(repository.findAndCount).toHaveBeenCalledWith({
-        where: { deletedAt: IsNull() },
-        skip: 10,
-        take: 10,
-        order: { code: 'ASC' },
-      });
+      expect(qb.skip).toHaveBeenCalledWith(10);
+      expect(qb.take).toHaveBeenCalledWith(10);
     });
 
     it('should use default page 1 and limit 20 when called without arguments', async () => {
-      repository.findAndCount.mockResolvedValue([[], 0]);
+      const qb = makeMockQb([], 0);
 
       const result = await service.findAll();
 
-      expect(repository.findAndCount).toHaveBeenCalledWith({
-        where: { deletedAt: IsNull() },
-        skip: 0,
-        take: 20,
-        order: { code: 'ASC' },
-      });
+      expect(qb.skip).toHaveBeenCalledWith(0);
+      expect(qb.take).toHaveBeenCalledWith(20);
       expect(result.meta.page).toBe(1);
       expect(result.meta.limit).toBe(20);
+    });
+
+    it('should apply search filter when provided', async () => {
+      const qb = makeMockQb([], 0);
+
+      await service.findAll(1, 20, 'counsel');
+
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        '(LOWER(sc.name) LIKE :search OR LOWER(sc.code) LIKE :search)',
+        { search: '%counsel%' },
+      );
+    });
+
+    it('should apply category filter when provided', async () => {
+      const qb = makeMockQb([], 0);
+
+      await service.findAll(1, 20, undefined, ['individual']);
+
+      expect(qb.andWhere).toHaveBeenCalledWith('sc.category IN (:...categories)', {
+        categories: ['individual'],
+      });
+    });
+
+    it('should apply both search and category filters together', async () => {
+      const qb = makeMockQb([], 0);
+
+      await service.findAll(1, 20, 'counsel', ['individual', 'organizational']);
+
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        '(LOWER(sc.name) LIKE :search OR LOWER(sc.code) LIKE :search)',
+        { search: '%counsel%' },
+      );
+      expect(qb.andWhere).toHaveBeenCalledWith('sc.category IN (:...categories)', {
+        categories: ['individual', 'organizational'],
+      });
     });
   });
 

@@ -14,14 +14,31 @@ export class ServiceCodesService {
     private readonly auditService: AuditService,
   ) {}
 
-  async findAll(page = 1, limit = 20): Promise<PaginatedResponseDto<ServiceCode>> {
+  async findAll(
+    page = 1,
+    limit = 20,
+    search?: string,
+    categories?: string[],
+  ): Promise<PaginatedResponseDto<ServiceCode>> {
     const skip = (page - 1) * limit;
-    const [data, total] = await this.serviceCodeRepository.findAndCount({
-      where: { deletedAt: IsNull() },
-      skip,
-      take: limit,
-      order: { code: 'ASC' },
-    });
+
+    const qb = this.serviceCodeRepository.createQueryBuilder('sc').where('sc.deleted_at IS NULL');
+
+    if (search?.trim()) {
+      qb.andWhere('(LOWER(sc.name) LIKE :search OR LOWER(sc.code) LIKE :search)', {
+        search: `%${search.trim().toLowerCase()}%`,
+      });
+    }
+
+    if (categories?.length) {
+      qb.andWhere('sc.category IN (:...categories)', { categories });
+    }
+
+    const [data, total] = await qb
+      .orderBy('sc.code', 'ASC')
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
 
     return new PaginatedResponseDto(data, total, page, limit);
   }
@@ -46,6 +63,15 @@ export class ServiceCodesService {
       throw new ConflictException(`Service code "${dto.code}" already exists`);
     }
 
+    const nameTaken = await this.serviceCodeRepository
+      .createQueryBuilder('sc')
+      .where('LOWER(sc.name) = LOWER(:name)', { name: dto.name })
+      .andWhere('sc.deleted_at IS NULL')
+      .getOne();
+    if (nameTaken) {
+      throw new ConflictException(`A service type named "${dto.name}" already exists`);
+    }
+
     const serviceCode = this.serviceCodeRepository.create({ ...dto, createdBy: actorId });
     const saved = await this.serviceCodeRepository.save(serviceCode);
 
@@ -67,6 +93,18 @@ export class ServiceCodesService {
       const conflict = await this.serviceCodeRepository.findOne({ where: { code: dto.code } });
       if (conflict) {
         throw new ConflictException(`Service code "${dto.code}" already exists`);
+      }
+    }
+
+    if (dto.name && dto.name.toLowerCase() !== serviceCode.name.toLowerCase()) {
+      const nameTaken = await this.serviceCodeRepository
+        .createQueryBuilder('sc')
+        .where('LOWER(sc.name) = LOWER(:name)', { name: dto.name })
+        .andWhere('sc.id != :id', { id })
+        .andWhere('sc.deleted_at IS NULL')
+        .getOne();
+      if (nameTaken) {
+        throw new ConflictException(`A service type named "${dto.name}" already exists`);
       }
     }
 

@@ -112,6 +112,7 @@ describe('User entity serialization', () => {
       'passwordChangedAt',
       'avatarUrl',
       'isProvider',
+      'isHrPoc',
     ]);
 
     for (const key of Object.keys(plain)) {

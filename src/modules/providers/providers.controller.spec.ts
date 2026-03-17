@@ -99,7 +99,7 @@ describe('ProvidersController', () => {
       const result = await controller.findAll();
 
       expect(result).toEqual(mockPaginatedResponse);
-      expect(service.findAll).toHaveBeenCalledWith(1, 20, undefined, undefined);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, undefined, undefined, undefined);
     });
 
     it('should return paginated providers with custom page and limit', async () => {
@@ -108,7 +108,16 @@ describe('ProvidersController', () => {
       const result = await controller.findAll(2, 10);
 
       expect(result).toEqual(mockPaginatedResponse);
-      expect(service.findAll).toHaveBeenCalledWith(2, 10, undefined, undefined);
+      expect(service.findAll).toHaveBeenCalledWith(2, 10, undefined, undefined, undefined);
+    });
+
+    it('should forward specialization and language filters to the service', async () => {
+      service.findAll.mockResolvedValue(mockPaginatedResponse);
+
+      const result = await controller.findAll(1, 20, 'anxiety', undefined, 'fil');
+
+      expect(result).toEqual(mockPaginatedResponse);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, 'anxiety', undefined, 'fil');
     });
   });
 

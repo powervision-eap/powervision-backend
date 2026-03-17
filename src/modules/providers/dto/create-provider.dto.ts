@@ -178,4 +178,24 @@ export class CreateProviderDto {
   @Type(() => CertificationDto)
   @IsOptional()
   certifications?: CertificationDto[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Languages the provider can conduct sessions in (reference-data values from category `language`)',
+  })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  languages?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Dialects the provider can use during sessions (reference-data values from category `dialect`)',
+  })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  dialects?: string[];
 }

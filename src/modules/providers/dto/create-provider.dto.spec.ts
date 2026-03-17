@@ -256,4 +256,78 @@ describe('CreateProviderDto', () => {
       expect(fieldErrors).toHaveLength(0);
     });
   });
+
+  describe('languages', () => {
+    it('should accept an array of language value strings', async () => {
+      const dto = makeDto({ languages: ['en', 'fil', 'ceb'] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'languages');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept an empty array', async () => {
+      const dto = makeDto({ languages: [] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'languages');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject a plain string (must be array)', async () => {
+      const dto = makeDto({ languages: 'en' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'languages');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should reject an array with non-string elements', async () => {
+      const dto = makeDto({ languages: [1, 2] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'languages');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should be optional', async () => {
+      const dto = makeDto(); // no languages
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'languages');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  describe('dialects', () => {
+    it('should accept an array of dialect value strings', async () => {
+      const dto = makeDto({ dialects: ['tagalog', 'cebuano', 'ilocano'] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'dialects');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should accept an empty array', async () => {
+      const dto = makeDto({ dialects: [] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'dialects');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject a plain string (must be array)', async () => {
+      const dto = makeDto({ dialects: 'tagalog' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'dialects');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should reject an array with non-string elements', async () => {
+      const dto = makeDto({ dialects: [true, false] });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'dialects');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should be optional', async () => {
+      const dto = makeDto(); // no dialects
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'dialects');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
 });

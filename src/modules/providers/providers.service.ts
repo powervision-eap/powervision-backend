@@ -70,6 +70,7 @@ export class ProvidersService {
     limit = 20,
     specialization?: string,
     search?: string,
+    language?: string,
   ): Promise<PaginatedResponseDto<Provider>> {
     // Build base AND conditions shared by every OR branch
     const base: FindOptionsWhere<Provider> = { deletedAt: IsNull() };
@@ -84,6 +85,18 @@ export class ProvidersService {
       if (s) {
         base.specializations = Raw((alias) => `${alias} @> :specs::jsonb`, {
           specs: JSON.stringify([s]),
+        });
+      }
+    }
+
+    if (language) {
+      const l = language.trim();
+      if (l.length > 20) {
+        throw new BadRequestException('language query param must be ≤ 20 characters');
+      }
+      if (l) {
+        base.languages = Raw((alias) => `${alias} @> :langs::jsonb`, {
+          langs: JSON.stringify([l]),
         });
       }
     }

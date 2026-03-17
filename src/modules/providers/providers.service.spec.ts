@@ -263,6 +263,50 @@ describe('ProvidersService', () => {
         order: { lastName: 'ASC', firstName: 'ASC' },
       });
     });
+
+    it('should apply JSONB language filter when language is provided', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      await service.findAll(1, 20, undefined, undefined, 'fil');
+
+      const [callArgs] = providerRepository.findAndCount.mock.calls;
+      expect(callArgs[0].where).toHaveLength(1);
+      expect(callArgs[0].where[0]).toHaveProperty('languages');
+      expect(callArgs[0].where[0]).toMatchObject({ deletedAt: IsNull() });
+    });
+
+    it('should throw BadRequestException when language exceeds 20 characters', async () => {
+      await expect(service.findAll(1, 20, undefined, undefined, 'a'.repeat(21))).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.findAll(1, 20, undefined, undefined, 'a'.repeat(21))).rejects.toThrow(
+        'language query param must be ≤ 20 characters',
+      );
+    });
+
+    it('should ignore whitespace-only language and use no-filter base case', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      await service.findAll(1, 20, undefined, undefined, '   ');
+
+      expect(providerRepository.findAndCount).toHaveBeenCalledWith({
+        where: [{ deletedAt: IsNull() }],
+        skip: 0,
+        take: 20,
+        order: { lastName: 'ASC', firstName: 'ASC' },
+      });
+    });
+
+    it('should combine specialization and language filters in the base condition', async () => {
+      providerRepository.findAndCount.mockResolvedValue([[mockProvider], 1]);
+
+      await service.findAll(1, 20, 'anxiety', undefined, 'fil');
+
+      const [callArgs] = providerRepository.findAndCount.mock.calls;
+      expect(callArgs[0].where).toHaveLength(1);
+      expect(callArgs[0].where[0]).toHaveProperty('specializations');
+      expect(callArgs[0].where[0]).toHaveProperty('languages');
+    });
   });
 
   describe('suggest', () => {

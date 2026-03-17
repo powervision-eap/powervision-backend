@@ -19,7 +19,11 @@ export class CreateServiceCodeDto {
   @MaxLength(500)
   description?: string;
 
-  @ApiProperty({ maxLength: 50 })
+  @ApiProperty({
+    description:
+      'Service code category value — must match a value in reference_items where category = "service_code_category"',
+    example: 'individual',
+  })
   @IsString()
   @MaxLength(50)
   category: string;

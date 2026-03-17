@@ -52,4 +52,16 @@ export class ListUsersDto {
   })
   @IsBoolean()
   isHrPoc?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'When true, exclude users that already have a linked provider record',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return undefined;
+  })
+  @IsBoolean()
+  unlinked?: boolean;
 }

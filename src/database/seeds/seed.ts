@@ -624,60 +624,63 @@ async function seed() {
   }
 
   // 4. Seed default service codes
+  // Categories are strictly 'individual' or 'organizational':
+  //   individual     – service delivered directly to an employee / client
+  //   organizational – service delivered to an organisation / group
   const serviceCodeData = [
     {
       code: 'COUNSEL',
       name: 'Individual Counseling',
       description: 'One-on-one counseling session',
-      category: 'therapy',
+      category: 'individual',
     },
     {
       code: 'GROUP',
       name: 'Group Therapy',
       description: 'Group counseling session',
-      category: 'therapy',
+      category: 'individual',
     },
     {
       code: 'CRISIS',
       name: 'Crisis Intervention',
       description: 'Immediate crisis support',
-      category: 'emergency',
+      category: 'individual',
     },
     {
       code: 'ASSESS',
       name: 'Clinical Screening',
       description: 'Initial clinical screening',
-      category: 'evaluation',
+      category: 'individual',
     },
     {
       code: 'CONSULT',
       name: 'Managerial Consultation',
       description: 'Manager advisory session',
-      category: 'consultation',
+      category: 'organizational',
     },
     {
       code: 'TRAINING',
       name: 'Psychoeducation',
       description: 'Group training or seminar',
-      category: 'education',
+      category: 'organizational',
     },
     {
       code: 'RELATIONSHIP',
       name: 'Relationship Counseling',
       description: 'Counseling for relationship issues',
-      category: 'therapy',
+      category: 'individual',
     },
     {
       code: 'FINANCIAL_CONSULT',
       name: 'Financial Consultation',
       description: 'Financial advice and planning',
-      category: 'consultation',
+      category: 'individual',
     },
     {
       code: 'LEGAL_CONSULT',
       name: 'Legal Consultation',
       description: 'Legal advice and guidance',
-      category: 'consultation',
+      category: 'individual',
     },
     {
       code: 'ORIENTATION',
@@ -695,7 +698,7 @@ async function seed() {
       code: 'MH_CONSULT',
       name: 'Mental Health Consultation',
       description: 'Mental health advisory session',
-      category: 'organizational',
+      category: 'individual',
     },
     {
       code: 'MH_POLICY',
@@ -725,19 +728,19 @@ async function seed() {
       code: 'MGMT_REFERRAL',
       name: 'Management Referral',
       description: 'Referral from management',
-      category: 'organizational',
+      category: 'individual',
     },
     {
       code: 'SUPERVISOR_REFERRAL',
       name: 'Supervisor Referral',
       description: 'Referral from supervisor',
-      category: 'intake',
+      category: 'individual',
     },
     {
       code: 'INFO_CALL',
       name: 'Information Call',
       description: 'General information and inquiry call',
-      category: 'intake',
+      category: 'individual',
     },
   ];
 
@@ -787,76 +790,164 @@ async function seed() {
   }
   console.log(`Seeded ${categorySets.length} category sets`);
 
-  const problemCategoryData = [
+  // ── Primary Presenting Issue categories (canonical — from reference document) ──
+  // Code naming convention:
+  //   Main issues  → PP_<ABBR>                  e.g. PP_ADDICTION, PP_CAREER
+  //   Sub-issues   → <PARENT_ABBR>_<SUB_ABBR>   e.g. ADD_ALCOHOL, CAR_GENERAL
+  const problemCategoryData: Array<{
+    id: string;
+    code: string;
+    name: string;
+    description: string;
+    type: string | null;
+    categorySetId: string | null;
+    sequence: number;
+    parentCategoryId: string | null;
+  }> = [
+    // ── Main Primary Presenting Issues ────────────────────────────────────────
     {
-      code: 'STRESS',
-      name: 'Stress Management',
-      description: 'Work-related stress and burnout',
-      type: 'work',
-      categorySetId: categorySetMap['WORK']?.id,
+      id: '00000000-0000-0000-0000-000000000301',
+      code: 'PP_ADDICTION',
+      name: 'Addiction Related Issue',
+      description: 'Issues related to substance use, gambling, and other addictive behaviours.',
+      type: 'personal',
+      categorySetId: categorySetMap['SUBSTANCE']?.id ?? null,
+      sequence: 1,
+      parentCategoryId: null,
     },
     {
-      code: 'FAMILY',
-      name: 'Family Issues',
-      description: 'Family and relationship problems',
+      id: '00000000-0000-0000-0000-000000000302',
+      code: 'PP_CAREER',
+      name: 'Career Issue',
+      description: 'Career development, resiliency, and work-transition concerns.',
+      type: 'work',
+      categorySetId: categorySetMap['WORK']?.id ?? null,
+      sequence: 2,
+      parentCategoryId: null,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000303',
+      code: 'PP_COUPLE_REL',
+      name: 'Couple or Relationship Issue',
+      description:
+        'Concerns related to couples, partnerships, intimacy, and relationship conflict.',
+      type: 'partner',
+      categorySetId: categorySetMap['PERSONAL']?.id ?? null,
+      sequence: 3,
+      parentCategoryId: null,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000304',
+      code: 'PP_EXPAT',
+      name: 'Expat Issue',
+      description: 'Challenges faced by expatriates: culture shock, isolation, assignment fatigue.',
+      type: 'work',
+      categorySetId: categorySetMap['WORK']?.id ?? null,
+      sequence: 4,
+      parentCategoryId: null,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000305',
+      code: 'PP_FAMILY',
+      name: 'Family Issue',
+      description: 'Family dynamics, parenting, elder care, and domestic concerns.',
       type: 'family',
-      categorySetId: categorySetMap['FAMILY']?.id,
+      categorySetId: categorySetMap['FAMILY']?.id ?? null,
+      sequence: 5,
+      parentCategoryId: null,
     },
     {
-      code: 'SUBSTANCE',
-      name: 'Substance Abuse',
-      description: 'Alcohol and drug issues',
+      id: '00000000-0000-0000-0000-000000000306',
+      code: 'PP_PERSONAL_EMO',
+      name: 'Personal or Emotional Issue',
+      description:
+        'Mental health, emotional wellbeing, abuse recovery, grief, and personal stress.',
       type: 'personal',
-      categorySetId: categorySetMap['SUBSTANCE']?.id,
+      categorySetId: categorySetMap['HEALTH']?.id ?? null,
+      sequence: 6,
+      parentCategoryId: null,
     },
     {
-      code: 'MENTAL',
-      name: 'Mental Health',
-      description: 'Depression, anxiety, and other mental health concerns',
+      id: '00000000-0000-0000-0000-000000000307',
+      code: 'PP_FINANCIAL',
+      name: 'Financial Issue',
+      description: 'Financial stress, debt, estate planning, and money-related concerns.',
       type: 'personal',
-      categorySetId: categorySetMap['PERSONAL']?.id,
+      categorySetId: categorySetMap['LEGAL_FIN']?.id ?? null,
+      sequence: 7,
+      parentCategoryId: null,
     },
     {
-      code: 'WORK',
-      name: 'Work-Life Balance',
-      description: 'Work-life balance and career issues',
+      id: '00000000-0000-0000-0000-000000000308',
+      code: 'PP_LEGAL',
+      name: 'Legal Issue',
+      description: 'Legal concerns: custody, civil litigation, criminal law, and property matters.',
+      type: 'personal',
+      categorySetId: categorySetMap['LEGAL_FIN']?.id ?? null,
+      sequence: 8,
+      parentCategoryId: null,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000309',
+      code: 'PP_MGMT_CONSULT',
+      name: 'Management Consultation Issue',
+      description: 'Concerns raised via management consultation: conflict, performance, trauma.',
       type: 'work',
-      categorySetId: categorySetMap['WORK']?.id,
+      categorySetId: categorySetMap['WORK']?.id ?? null,
+      sequence: 9,
+      parentCategoryId: null,
     },
     {
-      code: 'GRIEF',
-      name: 'Grief and Loss',
-      description: 'Bereavement and loss',
-      type: 'personal',
-      categorySetId: categorySetMap['PERSONAL']?.id,
+      id: '00000000-0000-0000-0000-000000000310',
+      code: 'PP_WORK_REL',
+      name: 'Work Related Issue',
+      description: 'Workplace stress, performance, conflict, and harassment concerns.',
+      type: 'work',
+      categorySetId: categorySetMap['WORK']?.id ?? null,
+      sequence: 10,
+      parentCategoryId: null,
     },
     {
-      code: 'FINANCIAL',
-      name: 'Financial Concerns',
-      description: 'Financial stress and planning',
-      type: 'personal',
-      categorySetId: categorySetMap['LEGAL_FIN']?.id,
-    },
-    {
-      code: 'LEGAL',
-      name: 'Legal Issues',
-      description: 'Legal concerns and guidance',
-      type: 'personal',
-      categorySetId: categorySetMap['LEGAL_FIN']?.id,
+      id: '00000000-0000-0000-0000-000000000311',
+      code: 'PP_NO_SHOW',
+      name: 'No Show',
+      description: 'Case opened but client did not attend the scheduled session.',
+      type: null,
+      categorySetId: null,
+      sequence: 11,
+      parentCategoryId: null,
     },
   ];
 
   for (const data of problemCategoryData) {
     const existing = await problemCategoryRepo.findOne({ where: { code: data.code } });
     if (!existing) {
-      await problemCategoryRepo.save(problemCategoryRepo.create(data));
+      // Use canonical id for main categories so migrations and seeds stay in sync
+      const entity = problemCategoryRepo.create(data);
+      await problemCategoryRepo
+        .createQueryBuilder()
+        .insert()
+        .into('problem_categories')
+        .values({ ...data, is_active: true })
+        .orUpdate(
+          ['name', 'description', 'category_set_id', 'type', 'sequence', 'updated_at'],
+          ['code'],
+        )
+        .execute()
+        .catch(() => problemCategoryRepo.save(entity));
     } else {
-      // Upsert: always correct categorySetId so re-runs self-correct FK drift
-      Object.assign(existing, { categorySetId: data.categorySetId });
+      // Upsert: correct all mutable fields so re-runs self-correct any drift
+      Object.assign(existing, {
+        name: data.name,
+        description: data.description,
+        categorySetId: data.categorySetId,
+        type: data.type,
+        sequence: data.sequence,
+      });
       await problemCategoryRepo.save(existing);
     }
   }
-  console.log(`Seeded ${problemCategoryData.length} problem categories`);
+  console.log(`Seeded ${problemCategoryData.length} primary presenting issue categories`);
 
   // 6. Seed assessment templates (WOS, GAD-7, PHQ-9)
   const assessmentTemplates = [

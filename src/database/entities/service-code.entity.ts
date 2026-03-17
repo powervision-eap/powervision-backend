@@ -6,7 +6,7 @@ export class ServiceCode extends BaseEntity {
   @Column({ type: 'varchar', length: 20, unique: true })
   code: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar', length: 100, unique: true })
   name: string;
 
   @Column({ type: 'varchar', length: 500, nullable: true })
