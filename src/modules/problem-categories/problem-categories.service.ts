@@ -77,14 +77,15 @@ export class ProblemCategoriesService {
   ): Promise<ProblemCategory> {
     const category = await this.findById(id);
 
-    // G4-B: Cannot activate a category that has no active subcategories
-    if (dto.isActive === true && !category.isActive) {
-      const activeSubCount = await this.problemSubcategoryRepository.count({
-        where: { categoryId: id, isActive: true, deletedAt: IsNull() },
+    // G4-B: Cannot activate a top-level category that has no active sub-issues.
+    // Sub-issues are stored in the same problem_categories table using parentCategoryId.
+    if (dto.isActive === true && !category.isActive && !category.parentCategoryId) {
+      const activeSubCount = await this.problemCategoryRepository.count({
+        where: { parentCategoryId: id, isActive: true, deletedAt: IsNull() },
       });
       if (activeSubCount === 0) {
         throw new BadRequestException(
-          'Cannot activate category without at least one active subcategory',
+          'Cannot activate a presenting issue category without at least one active sub-issue',
         );
       }
     }

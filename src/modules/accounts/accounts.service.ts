@@ -6,7 +6,14 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
-import { Account, Contract, HeadcountHistory, AccountPoc, ProgramScope } from '@/database/entities';
+import {
+  Account,
+  Contract,
+  HeadcountHistory,
+  AccountPoc,
+  ProgramScope,
+  AccountDocument,
+} from '@/database/entities';
 import {
   CreateAccountDto,
   UpdateAccountDto,
@@ -20,6 +27,9 @@ import {
 } from './dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
+import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
+import * as path from 'path';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class AccountsService {
@@ -34,10 +44,203 @@ export class AccountsService {
     private readonly pocRepository: Repository<AccountPoc>,
     @InjectRepository(ProgramScope)
     private readonly programScopeRepository: Repository<ProgramScope>,
+    @InjectRepository(AccountDocument)
+    private readonly documentRepository: Repository<AccountDocument>,
     private readonly auditService: AuditService,
+    private readonly azureBlobService: AzureBlobService,
   ) {}
 
+  // --- Document Management ---
+
+  private static readonly BLOB_CONTAINER = 'documents';
+  /** 25 MB upload cap */
+  private static readonly MAX_DOC_SIZE = 25 * 1024 * 1024;
+  private static readonly ALLOWED_MIME_TYPES = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'image/jpeg',
+    'image/png',
+    'image/gif',
+    'image/webp',
+    'text/plain',
+    'text/csv',
+  ];
+
+  async listDocuments(accountId: string): Promise<AccountDocument[]> {
+    await this.findById(accountId); // validates account exists
+    return this.documentRepository.find({
+      where: { accountId, deletedAt: IsNull() },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async uploadDocument(
+    accountId: string,
+    label: string,
+    fileBuffer: Buffer,
+    originalFilename: string,
+    mimeType: string,
+    actorId: string,
+  ): Promise<AccountDocument> {
+    await this.findById(accountId);
+
+    if (!AccountsService.ALLOWED_MIME_TYPES.includes(mimeType)) {
+      throw new BadRequestException(`File type "${mimeType}" is not allowed.`);
+    }
+    if (fileBuffer.length > AccountsService.MAX_DOC_SIZE) {
+      throw new BadRequestException('File exceeds the 25 MB limit.');
+    }
+
+    const ext = path.extname(originalFilename).toLowerCase() || '';
+    const blobName = `${accountId}/${randomUUID()}${ext}`;
+
+    await this.azureBlobService.uploadFile(
+      blobName,
+      fileBuffer,
+      AccountsService.BLOB_CONTAINER,
+      mimeType,
+    );
+
+    const doc = this.documentRepository.create({
+      accountId,
+      label: label.trim(),
+      originalFilename,
+      storagePath: blobName,
+      mimeType,
+      fileSize: fileBuffer.length,
+      createdBy: actorId,
+    });
+    const saved = await this.documentRepository.save(doc);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'account_document',
+      entityId: saved.id,
+      actorId,
+      newValue: { accountId, label, originalFilename, blobName },
+    });
+
+    return saved;
+  }
+
+  async downloadDocument(
+    accountId: string,
+    docId: string,
+  ): Promise<{ buffer: Buffer; doc: AccountDocument }> {
+    await this.findById(accountId);
+    const doc = await this.documentRepository.findOne({
+      where: { id: docId, accountId, deletedAt: IsNull() },
+    });
+    if (!doc) throw new NotFoundException(`Document ${docId} not found`);
+
+    const buffer = await this.azureBlobService.downloadFile(
+      doc.storagePath,
+      AccountsService.BLOB_CONTAINER,
+    );
+    if (!buffer) throw new NotFoundException('File not found in storage');
+
+    return { buffer, doc };
+  }
+
+  async updateDocumentLabel(
+    accountId: string,
+    docId: string,
+    label: string,
+    actorId: string,
+  ): Promise<AccountDocument> {
+    await this.findById(accountId);
+    const doc = await this.documentRepository.findOne({
+      where: { id: docId, accountId, deletedAt: IsNull() },
+    });
+    if (!doc) throw new NotFoundException(`Document ${docId} not found`);
+
+    const oldLabel = doc.label;
+    doc.label = label.trim();
+    doc.updatedBy = actorId;
+    const updated = await this.documentRepository.save(doc);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'account_document',
+      entityId: docId,
+      actorId,
+      oldValue: { label: oldLabel },
+      newValue: { label: updated.label },
+    });
+
+    return updated;
+  }
+
+  async deleteDocument(accountId: string, docId: string, actorId: string): Promise<void> {
+    await this.findById(accountId);
+    const doc = await this.documentRepository.findOne({
+      where: { id: docId, accountId, deletedAt: IsNull() },
+    });
+    if (!doc) throw new NotFoundException(`Document ${docId} not found`);
+
+    // Delete from blob storage (best-effort — don't fail if already gone)
+    try {
+      await this.azureBlobService.deleteFile(doc.storagePath, AccountsService.BLOB_CONTAINER);
+    } catch {
+      // Blob may already be deleted — safe to continue
+    }
+
+    await this.documentRepository.softDelete(docId);
+
+    await this.auditService.log({
+      action: 'DELETE',
+      entityType: 'account_document',
+      entityId: docId,
+      actorId,
+      oldValue: { accountId, label: doc.label, originalFilename: doc.originalFilename },
+    });
+  }
+
+  async getSubAccounts(parentId: string): Promise<Account[]> {
+    await this.findById(parentId); // validates parent exists
+    return this.accountRepository.find({
+      where: { parentAccountId: parentId, deletedAt: IsNull() },
+      order: { name: 'ASC' },
+    });
+  }
+
+  async getAccountHierarchy(accountId: string): Promise<{
+    account: Account;
+    parentAccount: Account | null;
+    subAccounts: Account[];
+  }> {
+    const account = await this.findById(accountId);
+    let parentAccount: Account | null = null;
+    let subAccounts: Account[] = [];
+
+    if (account.parentAccountId) {
+      // This is a sub-account — fetch the parent and all its children (siblings + self)
+      parentAccount = await this.findById(account.parentAccountId);
+      subAccounts = await this.accountRepository.find({
+        where: { parentAccountId: account.parentAccountId, deletedAt: IsNull() },
+        order: { name: 'ASC' },
+      });
+    } else {
+      // This is a parent account — fetch its children
+      subAccounts = await this.accountRepository.find({
+        where: { parentAccountId: accountId, deletedAt: IsNull() },
+        order: { name: 'ASC' },
+      });
+    }
+
+    return { account, parentAccount, subAccounts };
+  }
+
   async create(dto: CreateAccountDto, actorId: string): Promise<Account> {
+    if (dto.parentAccountId) {
+      await this.validateParentAccount(dto.parentAccountId);
+    }
+
     const account = this.accountRepository.create({
       ...dto,
       createdBy: actorId,
@@ -88,6 +291,21 @@ export class AccountsService {
       dto.companyCode !== account.companyCode
     ) {
       throw new BadRequestException('Account code (companyCode) cannot be changed after creation');
+    }
+
+    if (dto.parentAccountId !== undefined) {
+      if (dto.parentAccountId) {
+        await this.validateParentAccount(dto.parentAccountId, id);
+        // Prevent assigning a parent that would make this account's children orphaned sub-sub-accounts
+        const existingChildren = await this.accountRepository.count({
+          where: { parentAccountId: id, deletedAt: IsNull() },
+        });
+        if (existingChildren > 0) {
+          throw new BadRequestException(
+            'Cannot make this account a sub-account because it already has sub-accounts. Remove its sub-accounts first.',
+          );
+        }
+      }
     }
 
     const oldValue = { ...account };
@@ -629,6 +847,25 @@ export class AccountsService {
     });
 
     return updated;
+  }
+
+  private async validateParentAccount(parentAccountId: string, accountId?: string): Promise<void> {
+    const parent = await this.accountRepository.findOne({
+      where: { id: parentAccountId, deletedAt: IsNull() },
+    });
+    if (!parent) {
+      throw new BadRequestException(`Parent account ${parentAccountId} not found`);
+    }
+    // Prevent sub-sub-accounts (max 1 level depth)
+    if (parent.parentAccountId) {
+      throw new BadRequestException(
+        'Cannot create a sub-account under another sub-account. Only one level of nesting is allowed.',
+      );
+    }
+    // Prevent self-reference
+    if (accountId && parentAccountId === accountId) {
+      throw new BadRequestException('An account cannot be its own parent');
+    }
   }
 
   /**

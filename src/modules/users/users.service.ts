@@ -146,15 +146,21 @@ export class UsersService {
       newValue: { ...saved, passwordHash: '[REDACTED]' },
     });
 
-    // Send welcome/invite email (non-fatal)
-    try {
-      await this.azureEmailService.sendEmail({
-        to: saved.email,
-        subject: 'Your PowerVision Account',
-        body: `Welcome to PowerVision! Your account has been created.\n\nEmail: ${saved.email}\nTemporary Password: ${plainPassword}\n\nPlease login and change your password immediately.`,
-      });
-    } catch {
-      // Non-fatal — user is created even if email fails
+    // Send welcome/invite email only when the password was auto-generated.
+    // If the admin explicitly provided a password (dto.password is set), they
+    // will share it with the user out-of-band — never email an admin-chosen
+    // credential in plain text, which would defeat the admin's intent and
+    // create a credential-exposure risk.
+    if (!dto.password) {
+      try {
+        await this.azureEmailService.sendEmail({
+          to: saved.email,
+          subject: 'Your PowerVision Account',
+          body: `Welcome to PowerVision! Your account has been created.\n\nEmail: ${saved.email}\nTemporary Password: ${plainPassword}\n\nPlease login and change your password immediately.`,
+        });
+      } catch {
+        // Non-fatal — user is created even if email fails
+      }
     }
 
     // Invalidate the users list cache so the new user appears immediately

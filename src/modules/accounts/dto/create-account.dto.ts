@@ -6,16 +6,11 @@ import {
   IsBoolean,
   IsUUID,
   IsIn,
+  IsArray,
+  MaxLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  ACCOUNT_TYPE,
-  AccountType,
-  INDUSTRY,
-  Industry,
-  VAT_STATUS,
-  VatStatus,
-} from '@/database/entities/account.entity';
+import { INDUSTRY, Industry, VAT_STATUS, VatStatus } from '@/database/entities/account.entity';
 
 export class CreateAccountDto {
   @ApiProperty()
@@ -92,14 +87,15 @@ export class CreateAccountDto {
   @IsOptional()
   brandColor?: string;
 
-  @ApiProperty({ enum: VAT_STATUS })
-  @IsIn(VAT_STATUS)
-  vatStatus: VatStatus;
+  @ApiPropertyOptional({ enum: VAT_STATUS })
+  @IsIn([...VAT_STATUS])
+  @IsOptional()
+  vatStatus?: VatStatus;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
   @IsString()
-  @IsNotEmpty()
-  tin: string;
+  @IsOptional()
+  tin?: string;
 
   @ApiPropertyOptional({ default: true })
   @IsBoolean()
@@ -116,15 +112,24 @@ export class CreateAccountDto {
   @IsOptional()
   terminationDate?: string;
 
-  @ApiPropertyOptional({ enum: ACCOUNT_TYPE })
-  @IsIn([...ACCOUNT_TYPE])
+  @ApiPropertyOptional({
+    description: 'Account type — value from the account_type reference data category',
+  })
+  @IsString()
   @IsOptional()
-  accountType?: AccountType;
+  accountType?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   alias?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Alternate company names / trade names' })
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(255, { each: true })
+  @IsOptional()
+  companyAliases?: string[];
 
   @ApiPropertyOptional()
   @IsString()

@@ -79,16 +79,26 @@ export class Contract extends BaseEntity {
 
   /**
    * Allowed sessions per service type for this contract.
-   * Shape: { serviceCodeId: string; sessionLimit: number }[]
+   *
+   * New format (v2): uses `modalities[]` + `modalityPrices` for dynamic reference-data values.
+   * Legacy format (v1): uses `modality` string + `faceToFacePrice` / `onlinePrice`.
+   * Both shapes coexist in the JSONB column for backward compatibility.
    */
   @Column({ name: 'service_type_allocations', type: 'jsonb', nullable: true })
   serviceTypeAllocations:
     | {
         serviceCodeId: string;
         billingType: 'plan' | 'ppu';
-        modality: 'face_to_face' | 'online' | 'both';
-        faceToFacePrice: number | null; // price per session — face-to-face
-        onlinePrice: number | null; // price per session — online
+        /** New: array of active modality reference-data values. */
+        modalities?: string[];
+        /** New: per-modality prices keyed by reference-data value. */
+        modalityPrices?: Record<string, number | null> | null;
+        /** Legacy: single modality string ('face_to_face' | 'online' | 'both'). */
+        modality?: string;
+        /** Legacy: price per face-to-face session. */
+        faceToFacePrice?: number | null;
+        /** Legacy: price per online session. */
+        onlinePrice?: number | null;
         sessionLimit: number | null; // null = unlimited
       }[]
     | null;

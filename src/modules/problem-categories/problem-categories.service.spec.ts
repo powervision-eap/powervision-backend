@@ -257,13 +257,21 @@ describe('ProblemCategoriesService', () => {
       expect(categoryRepository.save).toHaveBeenCalled();
     });
 
-    it('should throw BadRequestException when activating a category with no active subcategories', async () => {
+    it('should throw BadRequestException when activating a top-level category with no active sub-issues', async () => {
       const id = 'cat-uuid';
-      const existingCategory = { id, code: 'PERSONAL', name: 'Personal Issues', isActive: false };
+      // parentCategoryId is undefined → top-level category
+      const existingCategory = {
+        id,
+        code: 'PERSONAL',
+        name: 'Personal Issues',
+        isActive: false,
+        parentCategoryId: null,
+      };
       const actorId = 'actor-uuid';
 
       categoryRepository.findOne.mockResolvedValueOnce(existingCategory as any);
-      subcategoryRepository.count.mockResolvedValue(0);
+      // Sub-issues live in problem_categories (parentCategoryId), not problem_subcategories
+      categoryRepository.count.mockResolvedValue(0);
 
       await expect(service.update(id, { isActive: true }, actorId)).rejects.toThrow(
         BadRequestException,
@@ -271,19 +279,48 @@ describe('ProblemCategoriesService', () => {
       expect(categoryRepository.save).not.toHaveBeenCalled();
     });
 
-    it('should allow activating a category that has active subcategories', async () => {
+    it('should allow activating a top-level category that has active sub-issues', async () => {
       const id = 'cat-uuid';
-      const existingCategory = { id, code: 'PERSONAL', name: 'Personal Issues', isActive: false };
+      const existingCategory = {
+        id,
+        code: 'PERSONAL',
+        name: 'Personal Issues',
+        isActive: false,
+        parentCategoryId: null,
+      };
       const updatedCategory = { ...existingCategory, isActive: true, updatedBy: 'actor-uuid' };
       const actorId = 'actor-uuid';
 
       categoryRepository.findOne.mockResolvedValueOnce(existingCategory as any);
-      subcategoryRepository.count.mockResolvedValue(3);
+      // Sub-issues live in problem_categories (parentCategoryId), not problem_subcategories
+      categoryRepository.count.mockResolvedValue(3);
       categoryRepository.save.mockResolvedValue(updatedCategory as any);
 
       const result = await service.update(id, { isActive: true }, actorId);
       expect(result.isActive).toBe(true);
       expect(categoryRepository.save).toHaveBeenCalled();
+    });
+
+    it('should allow activating a sub-issue without checking for children', async () => {
+      const id = 'sub-uuid';
+      // parentCategoryId is set → this is a sub-issue, skip the sub-count guard
+      const existingCategory = {
+        id,
+        code: 'ADD_ALCOHOL',
+        name: 'Alcohol',
+        isActive: false,
+        parentCategoryId: 'parent-uuid',
+      };
+      const updatedCategory = { ...existingCategory, isActive: true, updatedBy: 'actor-uuid' };
+      const actorId = 'actor-uuid';
+
+      categoryRepository.findOne.mockResolvedValueOnce(existingCategory as any);
+      categoryRepository.save.mockResolvedValue(updatedCategory as any);
+
+      const result = await service.update(id, { isActive: true }, actorId);
+      expect(result.isActive).toBe(true);
+      // count should NOT be called for sub-issues
+      expect(categoryRepository.count).not.toHaveBeenCalled();
     });
   });
 

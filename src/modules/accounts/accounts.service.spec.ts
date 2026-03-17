@@ -2,10 +2,18 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { AccountsService } from './accounts.service';
-import { Account, Contract, HeadcountHistory, AccountPoc, ProgramScope } from '@/database/entities';
+import {
+  Account,
+  Contract,
+  HeadcountHistory,
+  AccountPoc,
+  ProgramScope,
+  AccountDocument,
+} from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createAccount } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
+import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 
 describe('AccountsService', () => {
   let service: AccountsService;
@@ -14,6 +22,7 @@ describe('AccountsService', () => {
   let headcountHistoryRepo: ReturnType<typeof createMockRepository>;
   let pocRepo: ReturnType<typeof createMockRepository>;
   let programScopeRepo: ReturnType<typeof createMockRepository>;
+  let documentRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
   // Transactional entity manager mock — used by update() which wraps saves in a transaction
   let mockManager: { save: jest.Mock; find: jest.Mock };
@@ -24,6 +33,7 @@ describe('AccountsService', () => {
     headcountHistoryRepo = createMockRepository();
     pocRepo = createMockRepository();
     programScopeRepo = createMockRepository();
+    documentRepo = createMockRepository();
     auditService = createMockAuditService();
 
     // Wire the transactional manager so update() calls execute synchronously in tests.
@@ -45,6 +55,15 @@ describe('AccountsService', () => {
         { provide: getRepositoryToken(HeadcountHistory), useValue: headcountHistoryRepo },
         { provide: getRepositoryToken(AccountPoc), useValue: pocRepo },
         { provide: getRepositoryToken(ProgramScope), useValue: programScopeRepo },
+        { provide: getRepositoryToken(AccountDocument), useValue: documentRepo },
+        {
+          provide: AzureBlobService,
+          useValue: {
+            uploadFile: jest.fn().mockResolvedValue(undefined),
+            downloadFile: jest.fn().mockResolvedValue(Buffer.from('')),
+            deleteFile: jest.fn().mockResolvedValue(undefined),
+          },
+        },
         { provide: AuditService, useValue: auditService },
       ],
     }).compile();
@@ -1186,6 +1205,123 @@ describe('AccountsService', () => {
       await expect(
         service.updateBranding('missing', 'brandColor', '#ffffff', 'actor-uuid'),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('sub-accounts', () => {
+    describe('getSubAccounts', () => {
+      it('should return direct children of a parent account', async () => {
+        const parent = createAccount({ id: 'parent-id' });
+        const children = [
+          createAccount({ parentAccountId: 'parent-id' }),
+          createAccount({ parentAccountId: 'parent-id' }),
+        ];
+        accountRepo.findOne.mockResolvedValue(parent);
+        accountRepo.find.mockResolvedValue(children);
+
+        const result = await service.getSubAccounts('parent-id');
+
+        expect(result).toHaveLength(2);
+        expect(accountRepo.find).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({ parentAccountId: 'parent-id' }),
+            order: { name: 'ASC' },
+          }),
+        );
+      });
+
+      it('should throw NotFoundException for non-existent parent', async () => {
+        accountRepo.findOne.mockResolvedValue(null);
+
+        await expect(service.getSubAccounts('missing-id')).rejects.toThrow(NotFoundException);
+      });
+    });
+
+    describe('validateParentAccount (via create)', () => {
+      it('should throw BadRequestException if parent account not found', async () => {
+        // validateParentAccount findOne returns null → parent not found
+        accountRepo.findOne.mockResolvedValueOnce(null);
+
+        await expect(
+          service.create(
+            { name: 'Child', companyCode: 'CHILD', parentAccountId: 'nonexistent-id' } as any,
+            'actor',
+          ),
+        ).rejects.toThrow(BadRequestException);
+      });
+
+      it('should throw BadRequestException for sub-sub-accounts (depth > 1)', async () => {
+        // Parent itself has a parentAccountId (already a sub-account)
+        const subParent = createAccount({ parentAccountId: 'grandparent-id' });
+        accountRepo.findOne.mockResolvedValueOnce(subParent);
+
+        await expect(
+          service.create(
+            { name: 'Child', companyCode: 'CHILD', parentAccountId: subParent.id } as any,
+            'actor',
+          ),
+        ).rejects.toThrow(BadRequestException);
+      });
+
+      it('should throw BadRequestException for self-reference via update', async () => {
+        const account = createAccount({ id: 'self-id' });
+        // First findOne: findById in update()
+        // Second findOne: validateParentAccount parent lookup (same account)
+        accountRepo.findOne.mockResolvedValueOnce(account).mockResolvedValueOnce(account);
+
+        await expect(
+          service.update('self-id', { parentAccountId: 'self-id' } as any, 'actor'),
+        ).rejects.toThrow(BadRequestException);
+      });
+    });
+
+    describe('update with parentAccountId', () => {
+      it('should throw BadRequestException when making an account with children a sub-account', async () => {
+        const parent = createAccount({ id: 'parent-id', parentAccountId: null });
+        const potentialParent = createAccount({ id: 'potential-parent', parentAccountId: null });
+        accountRepo.findOne
+          .mockResolvedValueOnce(parent) // findById in update()
+          .mockResolvedValueOnce(potentialParent); // validateParentAccount parent lookup
+        accountRepo.count.mockResolvedValue(2); // has 2 existing children
+
+        await expect(
+          service.update('parent-id', { parentAccountId: 'potential-parent' } as any, 'actor'),
+        ).rejects.toThrow(BadRequestException);
+      });
+    });
+
+    describe('getAccountHierarchy', () => {
+      it('should return parent and siblings when viewing a sub-account', async () => {
+        const parent = createAccount({ id: 'parent-id' });
+        const subAccount = createAccount({ id: 'sub-id', parentAccountId: 'parent-id' });
+        const siblings = [subAccount, createAccount({ parentAccountId: 'parent-id' })];
+        accountRepo.findOne
+          .mockResolvedValueOnce(subAccount) // findById(accountId)
+          .mockResolvedValueOnce(parent); // findById(parentAccountId)
+        accountRepo.find.mockResolvedValue(siblings);
+
+        const result = await service.getAccountHierarchy('sub-id');
+
+        expect(result.account.id).toBe('sub-id');
+        expect(result.parentAccount?.id).toBe('parent-id');
+        expect(result.subAccounts).toHaveLength(2);
+      });
+
+      it('should return children when viewing a parent account', async () => {
+        const parent = createAccount({ id: 'parent-id', parentAccountId: null });
+        const children = [
+          createAccount({ parentAccountId: 'parent-id' }),
+          createAccount({ parentAccountId: 'parent-id' }),
+        ];
+        accountRepo.findOne.mockResolvedValueOnce(parent); // findById
+        accountRepo.find.mockResolvedValue(children);
+
+        const result = await service.getAccountHierarchy('parent-id');
+
+        expect(result.account.id).toBe('parent-id');
+        expect(result.parentAccount).toBeNull();
+        expect(result.subAccounts).toHaveLength(2);
+      });
     });
   });
 });

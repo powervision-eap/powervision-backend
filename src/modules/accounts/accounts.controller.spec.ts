@@ -39,6 +39,8 @@ describe('AccountsController', () => {
     deleteScope: jest.Mock;
     updateBranding: jest.Mock;
     getActiveContract: jest.Mock;
+    getSubAccounts: jest.Mock;
+    getAccountHierarchy: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -64,6 +66,8 @@ describe('AccountsController', () => {
       updateScope: jest.fn(),
       deleteScope: jest.fn(),
       updateBranding: jest.fn(),
+      getSubAccounts: jest.fn(),
+      getAccountHierarchy: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -390,6 +394,27 @@ describe('AccountsController', () => {
         '#12722E',
         actorId,
       );
+    });
+  });
+
+  describe('getSubAccounts', () => {
+    it('should call service.getSubAccounts with id', async () => {
+      const id = 'acc-id';
+      service.getSubAccounts.mockResolvedValue([]);
+
+      expect(await controller.getSubAccounts(id)).toEqual([]);
+      expect(service.getSubAccounts).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('getAccountHierarchy', () => {
+    it('should call service.getAccountHierarchy with id', async () => {
+      const id = 'acc-id';
+      const result = { account: {}, parentAccount: null, subAccounts: [] };
+      service.getAccountHierarchy.mockResolvedValue(result as any);
+
+      expect(await controller.getAccountHierarchy(id)).toEqual(result);
+      expect(service.getAccountHierarchy).toHaveBeenCalledWith(id);
     });
   });
 });

@@ -7,6 +7,7 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  IsUUID,
   Min,
   MaxLength,
   ValidateNested,
@@ -38,8 +39,8 @@ export class CertificationDto {
 }
 
 export class CreateProviderDto {
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({ format: 'uuid', description: 'UUID of the linked User entity' })
+  @IsUUID('4')
   @IsOptional()
   userId?: string;
 
@@ -198,4 +199,14 @@ export class CreateProviderDto {
   @IsString({ each: true })
   @IsOptional()
   dialects?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Session delivery modalities the provider supports (reference-data values from category `modality`, e.g. online, face_to_face)',
+  })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  sessionModes?: string[];
 }

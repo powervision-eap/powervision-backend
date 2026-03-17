@@ -90,10 +90,13 @@ export class Account extends BaseEntity {
   terminationDate: Date | null;
 
   @Column({ name: 'account_type', type: 'varchar', length: 50, nullable: true })
-  accountType: AccountType | null;
+  accountType: string | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   alias: string | null;
+
+  @Column({ name: 'company_aliases', type: 'text', array: true, default: [] })
+  companyAliases: string[];
 
   @Column({ name: 'primary_office', type: 'varchar', length: 255, nullable: true })
   primaryOffice: string | null;

@@ -110,6 +110,14 @@ export class Provider extends BaseEntity {
    */
   @Column({ type: 'jsonb', nullable: true })
   dialects: string[] | null;
+
+  /**
+   * Session delivery modalities the provider supports.
+   * Stores reference-data values from category `modality`
+   * (e.g. `online`, `face_to_face`, `pv_office`, `client_office`).
+   */
+  @Column({ name: 'session_modes', type: 'jsonb', nullable: true })
+  sessionModes: string[] | null;
 }
 
 export const PROVIDER_STATUS = [

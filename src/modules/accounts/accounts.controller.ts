@@ -9,9 +9,22 @@ import {
   Query,
   UseGuards,
   HttpCode,
+  Req,
+  Res,
+  BadRequestException,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiConsumes } from '@nestjs/swagger';
+import { FastifyRequest, FastifyReply } from 'fastify';
 import { AccountsService } from './accounts.service';
+
+type FastifyRequestWithMultipart = FastifyRequest & {
+  file?: () => Promise<{
+    filename: string;
+    mimetype: string;
+    fields: Record<string, { value: string }>;
+    toBuffer: () => Promise<Buffer>;
+  }>;
+};
 import {
   CreateAccountDto,
   UpdateAccountDto,
@@ -65,6 +78,40 @@ export class AccountsController {
   @ApiOperation({ summary: 'Get all accounts' })
   findAll(@Query() pagination: PaginationDto) {
     return this.accountsService.findAll(pagination.page, pagination.limit);
+  }
+
+  @Get(':id/sub-accounts')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('account_management', 'read')
+  @ApiOperation({ summary: 'Get sub-accounts for a parent account' })
+  getSubAccounts(@Param('id', ParseUuidPipe) id: string) {
+    return this.accountsService.getSubAccounts(id);
+  }
+
+  @Get(':id/hierarchy')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('account_management', 'read')
+  @ApiOperation({ summary: 'Get account hierarchy (parent + siblings/children)' })
+  getAccountHierarchy(@Param('id', ParseUuidPipe) id: string) {
+    return this.accountsService.getAccountHierarchy(id);
   }
 
   @Get(':id')
@@ -445,5 +492,156 @@ export class AccountsController {
     @CurrentUser('sub') actorId: string,
   ) {
     return this.accountsService.updateBranding(accountId, 'brandColor', dto.brandColor, actorId);
+  }
+
+  // --- Document Management ---
+
+  @Get(':id/documents')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('account_management', 'read')
+  @ApiOperation({ summary: 'List documents for an account' })
+  listDocuments(@Param('id', ParseUuidPipe) accountId: string) {
+    return this.accountsService.listDocuments(accountId);
+  }
+
+  @Post(':id/documents')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('account_management', 'create')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload a document for an account' })
+  async uploadDocument(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @CurrentUser('sub') actorId: string,
+    @Req() req: FastifyRequestWithMultipart,
+  ) {
+    const file = await req.file?.();
+    if (!file) throw new BadRequestException('No file uploaded');
+
+    const buffer = await file.toBuffer();
+    // `label` is sent as a multipart field alongside the file
+    const label = (file.fields?.['label']?.value ?? '').trim() || file.filename;
+
+    return this.accountsService.uploadDocument(
+      accountId,
+      label,
+      buffer,
+      file.filename,
+      file.mimetype,
+      actorId,
+    );
+  }
+
+  @Patch(':id/documents/:docId/label')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Rename a document label' })
+  updateDocumentLabel(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('docId', ParseUuidPipe) docId: string,
+    @Body() body: { label: string },
+    @CurrentUser('sub') actorId: string,
+  ) {
+    if (!body.label?.trim()) throw new BadRequestException('label is required');
+    return this.accountsService.updateDocumentLabel(accountId, docId, body.label, actorId);
+  }
+
+  @Get(':id/documents/:docId/download')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('account_management', 'read')
+  @ApiOperation({ summary: 'Download a document (forces save-as)' })
+  async downloadDocument(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('docId', ParseUuidPipe) docId: string,
+    @Res() res: FastifyReply,
+  ) {
+    const { buffer, doc } = await this.accountsService.downloadDocument(accountId, docId);
+    const mimeType = doc.mimeType ?? 'application/octet-stream';
+    const filename = encodeURIComponent(doc.originalFilename);
+
+    void res
+      .header('Content-Type', mimeType)
+      .header('Content-Disposition', `attachment; filename="${filename}"`)
+      .header('Content-Length', String(buffer.length))
+      .send(buffer);
+  }
+
+  @Get(':id/documents/:docId/view')
+  @NoCache()
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+  )
+  @RequirePermission('account_management', 'read')
+  @ApiOperation({ summary: 'View a document inline in the browser' })
+  async viewDocument(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('docId', ParseUuidPipe) docId: string,
+    @Res() res: FastifyReply,
+  ) {
+    const { buffer, doc } = await this.accountsService.downloadDocument(accountId, docId);
+    const mimeType = doc.mimeType ?? 'application/octet-stream';
+    const filename = encodeURIComponent(doc.originalFilename);
+
+    void res
+      .header('Content-Type', mimeType)
+      .header('Content-Disposition', `inline; filename="${filename}"`)
+      .header('Content-Length', String(buffer.length))
+      .send(buffer);
+  }
+
+  @Delete(':id/documents/:docId')
+  @HttpCode(204)
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+  )
+  @RequirePermission('account_management', 'delete')
+  @ApiOperation({ summary: 'Delete a document' })
+  deleteDocument(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('docId', ParseUuidPipe) docId: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.deleteDocument(accountId, docId, actorId);
   }
 }

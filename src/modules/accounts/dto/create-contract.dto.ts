@@ -35,15 +35,48 @@ export class ServiceTypeAllocationDto {
   @IsIn(['plan', 'ppu'])
   billingType: 'plan' | 'ppu';
 
-  @ApiProperty({
-    enum: ['face_to_face', 'online', 'both'],
-    description: 'Delivery modality for this service type',
-  })
-  @IsIn(['face_to_face', 'online', 'both'])
-  modality: 'face_to_face' | 'online' | 'both';
-
+  /**
+   * New format: array of modality reference-data values (e.g. ['face_to_face', 'online']).
+   * When present, `modality` is ignored for business logic (kept only for legacy reads).
+   */
   @ApiPropertyOptional({
-    description: 'Price per face-to-face session (contract currency).',
+    type: [String],
+    description:
+      'Delivery modalities for this service type (reference-data values, e.g. face_to_face, online, pv_office, client_office).',
+  })
+  @IsArray()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @IsOptional()
+  modalities?: string[];
+
+  /**
+   * New format: per-modality prices keyed by reference-data value.
+   * e.g. { face_to_face: 800, online: 600 }
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'number', nullable: true },
+    description: 'Price per session keyed by modality reference-data value.',
+    nullable: true,
+  })
+  @IsOptional()
+  modalityPrices?: Record<string, number | null> | null;
+
+  /**
+   * Legacy single-modality field — kept for backward compatibility.
+   * New submissions should use `modalities[]` + `modalityPrices` instead.
+   */
+  @ApiPropertyOptional({
+    description: 'Legacy: single delivery modality (deprecated — use modalities[]).',
+  })
+  @IsString()
+  @IsOptional()
+  modality?: string;
+
+  /** Legacy face-to-face price — kept for backward compatibility. */
+  @ApiPropertyOptional({
+    description: 'Legacy: price per face-to-face session (use modalityPrices instead).',
     nullable: true,
   })
   @ValidateIf(
@@ -54,8 +87,9 @@ export class ServiceTypeAllocationDto {
   @IsOptional()
   faceToFacePrice?: number | null;
 
+  /** Legacy online price — kept for backward compatibility. */
   @ApiPropertyOptional({
-    description: 'Price per online session (contract currency).',
+    description: 'Legacy: price per online session (use modalityPrices instead).',
     nullable: true,
   })
   @ValidateIf(

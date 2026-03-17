@@ -49,4 +49,13 @@ export class CreateProblemCategoryDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  /**
+   * When set, this category is a sub-issue nested under the given parent.
+   * Omit (or set to null) for top-level primary presenting issues.
+   */
+  @ApiPropertyOptional({ description: 'Parent category UUID — set to make this a sub-issue' })
+  @IsUUID()
+  @IsOptional()
+  parentCategoryId?: string;
 }

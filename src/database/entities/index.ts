@@ -36,6 +36,7 @@ export { Dependent } from './dependent.entity';
 
 // Phase 6 entities
 export { CaseNote } from './case-note.entity';
+export { AccountDocument } from './account-document.entity';
 
 // Phase 7 entities
 export { RiskFactor } from './risk-factor.entity';
@@ -61,6 +62,10 @@ export { SystemSetting } from './system-setting.entity';
 
 // Reference Data entities
 export { ReferenceItem } from './reference-item.entity';
+
+// Source/Trigger entities
+export { SourceTrigger } from './source-trigger.entity';
+export { SourceTriggerSubcategory } from './source-trigger-subcategory.entity';
 
 // Import entity classes for array
 import { User } from './user.entity';
@@ -91,6 +96,7 @@ import { EmailTemplate } from './email-template.entity';
 import { ImportJob } from './import-job.entity';
 import { Dependent } from './dependent.entity';
 import { CaseNote } from './case-note.entity';
+import { AccountDocument } from './account-document.entity';
 import { RiskFactor } from './risk-factor.entity';
 import { SafetyPlan } from './safety-plan.entity';
 import { AssessmentTemplate } from './assessment-template.entity';
@@ -104,6 +110,8 @@ import { ChatMessage } from './chat-message.entity';
 import { PasswordHistory } from './password-history.entity';
 import { SystemSetting } from './system-setting.entity';
 import { ReferenceItem } from './reference-item.entity';
+import { SourceTrigger } from './source-trigger.entity';
+import { SourceTriggerSubcategory } from './source-trigger-subcategory.entity';
 
 /**
  * Shared entity array for TypeORM configuration
@@ -138,6 +146,7 @@ export const ALL_ENTITIES = [
   ImportJob,
   Dependent,
   CaseNote,
+  AccountDocument,
   RiskFactor,
   SafetyPlan,
   AssessmentTemplate,
@@ -151,6 +160,8 @@ export const ALL_ENTITIES = [
   PasswordHistory,
   SystemSetting,
   ReferenceItem,
+  SourceTrigger,
+  SourceTriggerSubcategory,
 ];
 
 // Re-export enums and types for convenience
@@ -171,3 +182,4 @@ export * from './risk-factor.entity';
 export * from './account-assessment-config.entity';
 export * from './push-notification-token.entity';
 export * from './chat-message.entity';
+export * from './source-trigger.entity';
