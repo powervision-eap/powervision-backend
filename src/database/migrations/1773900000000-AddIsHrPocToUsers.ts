@@ -8,7 +8,7 @@ export class AddIsHrPocToUsers1773900000000 implements MigrationInterface {
       `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_hr_poc" boolean NOT NULL DEFAULT false`,
     );
     await queryRunner.query(
-      `CREATE INDEX IF NOT EXISTS "idx_users_is_hr_poc" ON "users" WHERE "is_hr_poc" = true AND "deleted_at" IS NULL`,
+      `CREATE INDEX IF NOT EXISTS "idx_users_is_hr_poc" ON "users" ("is_hr_poc") WHERE "is_hr_poc" = true AND "deleted_at" IS NULL`,
     );
   }
 
