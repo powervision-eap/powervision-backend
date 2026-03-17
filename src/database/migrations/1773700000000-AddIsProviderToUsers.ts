@@ -8,7 +8,7 @@ export class AddIsProviderToUsers1773700000000 implements MigrationInterface {
       `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_provider" boolean NOT NULL DEFAULT false`,
     );
     await queryRunner.query(
-      `CREATE INDEX IF NOT EXISTS "idx_users_is_provider" ON "users" WHERE "is_provider" = true AND "deleted_at" IS NULL`,
+      `CREATE INDEX IF NOT EXISTS "idx_users_is_provider" ON "users" ("is_provider") WHERE "is_provider" = true AND "deleted_at" IS NULL`,
     );
   }
 
