@@ -37,6 +37,7 @@ import { CategorySetsModule } from './modules/category-sets/category-sets.module
 import { ServiceCodesModule } from './modules/service-codes/service-codes.module';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
 import { ProblemCategoriesModule } from './modules/problem-categories/problem-categories.module';
+import { SourceTriggersModule } from './modules/source-triggers/source-triggers.module';
 import { EmailTemplatesModule } from './modules/email-templates/email-templates.module';
 import { ImportModule } from './modules/import/import.module';
 import { ExportModule } from './modules/export/export.module';
@@ -112,6 +113,7 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
     ServiceCodesModule,
     ReferenceDataModule,
     ProblemCategoriesModule,
+    SourceTriggersModule,
     EmailTemplatesModule,
     ImportModule,
     ExportModule,

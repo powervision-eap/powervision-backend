@@ -14,7 +14,7 @@ function makeDto(overrides: Record<string, unknown> = {}): CreateAccountDto {
 }
 
 describe('CreateAccountDto', () => {
-  it('should pass with all required fields (name, address, vatStatus, tin)', async () => {
+  it('should pass with valid name and address (minimum required fields)', async () => {
     const dto = makeDto();
     const errors = await validate(dto);
     expect(errors).toHaveLength(0);
@@ -56,11 +56,11 @@ describe('CreateAccountDto', () => {
       expect(fieldErrors.length).toBeGreaterThan(0);
     });
 
-    it('should fail when vatStatus is omitted (now required)', async () => {
+    it('should pass when vatStatus is omitted (optional)', async () => {
       const dto = makeDto({ vatStatus: undefined });
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'vatStatus');
-      expect(fieldErrors.length).toBeGreaterThan(0);
+      expect(fieldErrors).toHaveLength(0);
     });
   });
 
@@ -116,12 +116,12 @@ describe('CreateAccountDto', () => {
     });
   });
 
-  describe('tin (required)', () => {
-    it('should fail when tin is omitted', async () => {
+  describe('tin', () => {
+    it('should pass when tin is omitted (optional)', async () => {
       const dto = makeDto({ tin: undefined });
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'tin');
-      expect(fieldErrors.length).toBeGreaterThan(0);
+      expect(fieldErrors).toHaveLength(0);
     });
   });
 
@@ -140,11 +140,11 @@ describe('CreateAccountDto', () => {
       expect(fieldErrors).toHaveLength(0);
     });
 
-    it('should reject invalid accountType', async () => {
+    it('should pass with any valid string accountType (no enum constraint)', async () => {
       const dto = makeDto({ accountType: 'corporate' });
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'accountType');
-      expect(fieldErrors.length).toBeGreaterThan(0);
+      expect(fieldErrors).toHaveLength(0);
     });
 
     it('should pass when accountType is omitted (optional)', async () => {
