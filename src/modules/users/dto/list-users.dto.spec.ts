@@ -13,4 +13,40 @@ describe('ListUsersDto', () => {
     expect(dto.page).toBe(1);
     expect(dto.limit).toBe(20);
   });
+
+  describe('boolean Transform fields (isProvider, isHrPoc, unlinked)', () => {
+    it.each(['isProvider', 'isHrPoc', 'unlinked'] as const)('%s: string "true" → true', (field) => {
+      const dto = plainToInstance(ListUsersDto, { [field]: 'true' });
+      expect(dto[field]).toBe(true);
+    });
+
+    it.each(['isProvider', 'isHrPoc', 'unlinked'] as const)('%s: boolean true → true', (field) => {
+      const dto = plainToInstance(ListUsersDto, { [field]: true });
+      expect(dto[field]).toBe(true);
+    });
+
+    it.each(['isProvider', 'isHrPoc', 'unlinked'] as const)(
+      '%s: string "false" → false',
+      (field) => {
+        const dto = plainToInstance(ListUsersDto, { [field]: 'false' });
+        expect(dto[field]).toBe(false);
+      },
+    );
+
+    it.each(['isProvider', 'isHrPoc', 'unlinked'] as const)(
+      '%s: boolean false → false',
+      (field) => {
+        const dto = plainToInstance(ListUsersDto, { [field]: false });
+        expect(dto[field]).toBe(false);
+      },
+    );
+
+    it.each(['isProvider', 'isHrPoc', 'unlinked'] as const)(
+      '%s: unexpected value → undefined',
+      (field) => {
+        const dto = plainToInstance(ListUsersDto, { [field]: 'maybe' });
+        expect(dto[field]).toBeUndefined();
+      },
+    );
+  });
 });

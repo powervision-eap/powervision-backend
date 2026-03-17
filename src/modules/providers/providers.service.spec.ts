@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { ProvidersService } from './providers.service';
 import { Provider, ProviderAvailability } from '@/database/entities';
@@ -149,6 +149,60 @@ describe('ProvidersService', () => {
       expect(providerRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ email: undefined }),
       );
+    });
+
+    it('should throw ConflictException with email message on duplicate email (23505)', async () => {
+      providerRepository.save.mockRejectedValue({
+        code: '23505',
+        detail: 'Key (email)=(dup@test.com) already exists.',
+      });
+      await expect(
+        service.create({ firstName: 'A', lastName: 'B', email: 'dup@test.com' } as any, actorId),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('should throw ConflictException with license message on duplicate license_number (23505)', async () => {
+      providerRepository.save.mockRejectedValue({
+        code: '23505',
+        detail: 'Key (license_number)=(LIC001) already exists.',
+      });
+      await expect(
+        service.create(
+          { firstName: 'A', lastName: 'B', email: 'x@test.com', licenseNumber: 'LIC001' } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('should throw ConflictException with personnelId message on duplicate personnel_id (23505)', async () => {
+      providerRepository.save.mockRejectedValue({
+        code: '23505',
+        detail: 'Key (personnel_id)=(EMP001) already exists.',
+      });
+      await expect(
+        service.create(
+          { firstName: 'A', lastName: 'B', email: 'x@test.com', personnelId: 'EMP001' } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('should throw generic ConflictException for other 23505 violations', async () => {
+      providerRepository.save.mockRejectedValue({
+        code: '23505',
+        detail: 'Key (some_other_field)=(value) already exists.',
+      });
+      await expect(
+        service.create({ firstName: 'A', lastName: 'B', email: 'x@test.com' } as any, actorId),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('should rethrow non-23505 DB errors', async () => {
+      const dbError = new Error('Connection lost');
+      providerRepository.save.mockRejectedValue(dbError);
+      await expect(
+        service.create({ firstName: 'A', lastName: 'B', email: 'x@test.com' } as any, actorId),
+      ).rejects.toThrow('Connection lost');
     });
   });
 
