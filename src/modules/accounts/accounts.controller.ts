@@ -38,7 +38,7 @@ import {
   UpdateProgramScopeDto,
   UpdateBrandColorDto,
 } from './dto';
-import { Roles, CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
+import { CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
 import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 import { PermissionGuard } from '@/common/guards';
@@ -51,17 +51,6 @@ export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
   @Post()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'create')
   @ApiOperation({ summary: 'Create account (admin only)' })
   create(@Body() dto: CreateAccountDto, @CurrentUser('sub') actorId: string) {
@@ -70,17 +59,6 @@ export class AccountsController {
 
   @Get()
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all accounts' })
   findAll(@Query() query: ListAccountsQueryDto) {
@@ -89,17 +67,6 @@ export class AccountsController {
 
   @Get(':id/sub-accounts')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get sub-accounts for a parent account' })
   getSubAccounts(@Param('id', ParseUuidPipe) id: string) {
@@ -108,17 +75,6 @@ export class AccountsController {
 
   @Get(':id/hierarchy')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account hierarchy (parent + siblings/children)' })
   getAccountHierarchy(@Param('id', ParseUuidPipe) id: string) {
@@ -127,17 +83,6 @@ export class AccountsController {
 
   @Get(':id')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
@@ -146,17 +91,6 @@ export class AccountsController {
 
   @Get(':id/contracts')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get account contracts' })
   getContracts(@Param('id', ParseUuidPipe) id: string) {
@@ -164,17 +98,6 @@ export class AccountsController {
   }
 
   @Post(':id/contracts')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'create')
   @ApiOperation({ summary: 'Create contract for account' })
   createContract(
@@ -189,17 +112,6 @@ export class AccountsController {
 
   @Get(':id/contracts/:contractId')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get contract by ID' })
   getContractById(
@@ -210,17 +122,6 @@ export class AccountsController {
   }
 
   @Patch(':id/contracts/:contractId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Update contract' })
   updateContract(
@@ -234,17 +135,6 @@ export class AccountsController {
 
   @Get(':id/headcount-history')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all headcount history for account (all contracts)' })
   getHeadcountHistory(@Param('id', ParseUuidPipe) id: string) {
@@ -253,17 +143,6 @@ export class AccountsController {
 
   @Get(':id/contracts/:contractId/headcount-history')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get headcount history for a specific contract' })
   getContractHeadcountHistory(
@@ -275,17 +154,6 @@ export class AccountsController {
 
   @Get(':id/active-contract')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get active contract for account' })
   getActiveContract(@Param('id', ParseUuidPipe) id: string) {
@@ -293,17 +161,6 @@ export class AccountsController {
   }
 
   @Patch(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account (admin only)' })
   update(
@@ -316,17 +173,6 @@ export class AccountsController {
 
   @Delete(':id')
   @HttpCode(204)
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete account (admin only)' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
@@ -337,17 +183,6 @@ export class AccountsController {
 
   @Get(':id/pocs')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account POCs' })
   getPocs(@Param('id', ParseUuidPipe) id: string) {
@@ -355,17 +190,6 @@ export class AccountsController {
   }
 
   @Post(':id/pocs')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'create')
   @ApiOperation({
     summary: 'Create account POC',
@@ -384,17 +208,6 @@ export class AccountsController {
 
   @Get(':id/contracts/:contractId/scopes')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get contract program scopes' })
   getScopes(
@@ -405,17 +218,6 @@ export class AccountsController {
   }
 
   @Post(':id/contracts/:contractId/scopes')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'create')
   @ApiOperation({ summary: 'Create contract program scope' })
   createScope(
@@ -428,17 +230,6 @@ export class AccountsController {
   }
 
   @Patch(':id/contracts/:contractId/status')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Update contract status (workflow)' })
   updateContractStatus(
@@ -451,17 +242,6 @@ export class AccountsController {
   }
 
   @Patch(':id/pocs/:pocId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account POC' })
   updatePoc(
@@ -475,17 +255,6 @@ export class AccountsController {
 
   @Delete(':id/pocs/:pocId')
   @HttpCode(204)
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete account POC' })
   deletePoc(
@@ -497,17 +266,6 @@ export class AccountsController {
   }
 
   @Post(':id/contracts/:contractId/headcount')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Submit headcount update for a contract' })
   submitHeadcount(
@@ -520,17 +278,6 @@ export class AccountsController {
   }
 
   @Patch(':id/contracts/:contractId/scopes/:scopeId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Update program scope' })
   updateScope(
@@ -545,17 +292,6 @@ export class AccountsController {
 
   @Delete(':id/contracts/:contractId/scopes/:scopeId')
   @HttpCode(204)
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('eap_contract', 'delete')
   @ApiOperation({ summary: 'Delete program scope' })
   deleteScope(
@@ -568,17 +304,6 @@ export class AccountsController {
   }
 
   @Patch(':id/branding/color')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account brand color' })
   updateBrandColor(
@@ -593,17 +318,6 @@ export class AccountsController {
 
   @Get(':id/documents')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'List documents for an account' })
   listDocuments(@Param('id', ParseUuidPipe) accountId: string) {
@@ -611,17 +325,6 @@ export class AccountsController {
   }
 
   @Post(':id/documents')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'create')
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Upload a document for an account' })
@@ -648,17 +351,6 @@ export class AccountsController {
   }
 
   @Patch(':id/documents/:docId/label')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Rename a document label' })
   updateDocumentLabel(
@@ -673,17 +365,6 @@ export class AccountsController {
 
   @Get(':id/documents/:docId/download')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Download a document (forces save-as)' })
   async downloadDocument(
@@ -704,17 +385,6 @@ export class AccountsController {
 
   @Get(':id/documents/:docId/view')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'View a document inline in the browser' })
   async viewDocument(
@@ -735,17 +405,6 @@ export class AccountsController {
 
   @Delete(':id/documents/:docId')
   @HttpCode(204)
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete a document' })
   deleteDocument(
