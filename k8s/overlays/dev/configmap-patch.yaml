@@ -78,3 +78,11 @@ data:
   # ⚠️  Replace placeholder with actual dev environment instrumentation key
   # Get from: Azure Portal → Application Insights → Properties → Connection String
   APPINSIGHTS_CONNECTION_STRING: "InstrumentationKey=41e214fd-f113-491e-ad78-1e4051a21fc6;IngestionEndpoint=https://southeastasia-1.in.applicationinsights.azure.com/;LiveEndpoint=https://southeastasia.livediagnostics.monitor.azure.com/;ApplicationId=dbbd877e-b983-451b-bd26-ae8b4260ee08"
+
+  # ── Dev-only overrides ────────────────────────────────────────────────────────
+  # OTP bypass — ACS email sending is intentionally paused pending the
+  # mail.powervision.com custom subdomain (Azure Managed Domain = spam risk).
+  # The backend auth module performs a hard startup-crash if SKIP_OTP is unset
+  # and email is unavailable — so this key MUST be declared in the dev manifest.
+  # ⚠️  NEVER set this in staging or prod overlays.
+  SKIP_OTP: "true"
