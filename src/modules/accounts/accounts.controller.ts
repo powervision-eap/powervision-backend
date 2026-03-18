@@ -73,6 +73,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all accounts' })
@@ -90,6 +91,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get sub-accounts for a parent account' })
@@ -107,6 +109,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account hierarchy (parent + siblings/children)' })
@@ -124,6 +127,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account by ID' })
@@ -141,6 +145,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get account contracts' })
@@ -177,6 +182,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get contract by ID' })
@@ -215,6 +221,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all headcount history for account (all contracts)' })
@@ -232,6 +239,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get headcount history for a specific contract' })
@@ -252,6 +260,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get active contract for account' })
@@ -297,6 +306,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get account POCs' })
@@ -337,6 +347,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
   @ApiOperation({ summary: 'Get contract program scopes' })
@@ -506,6 +517,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'List documents for an account' })
@@ -578,6 +590,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Download a document (forces save-as)' })
@@ -607,6 +620,7 @@ export class AccountsController {
     'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'View a document inline in the browser' })

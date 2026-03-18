@@ -13,7 +13,12 @@ export class ExportController {
   constructor(private readonly exportService: ExportService) {}
 
   @Get('employees')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'AccountManagement_Manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'AccountManagement_Manager',
+    'Regular_User_Admin',
+  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Export employees as CSV or XLSX' })
   @ApiQuery({ name: 'accountId', required: true, type: String })
@@ -32,7 +37,12 @@ export class ExportController {
   }
 
   @Get('cases')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'AccountManagement_Manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'AccountManagement_Manager',
+    'Regular_User_Admin',
+  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Export cases as CSV or XLSX' })
   @ApiQuery({ name: 'accountId', required: false, type: String })
