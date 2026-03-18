@@ -11,8 +11,8 @@ import {
   SubmitHeadcountDto,
   UpdateProgramScopeDto,
   UpdateBrandColorDto,
+  ListAccountsQueryDto,
 } from './dto';
-import { PaginationDto } from '@/common/dto';
 import { PermissionGuard } from '@/common/guards';
 
 describe('AccountsController', () => {
@@ -105,15 +105,15 @@ describe('AccountsController', () => {
   });
 
   describe('findAll', () => {
-    it('should call service.findAll with pagination', async () => {
-      const pagination = new PaginationDto();
-      pagination.page = 1;
-      pagination.limit = 20;
+    it('should call service.findAll with query DTO', async () => {
+      const query = new ListAccountsQueryDto();
+      query.page = 1;
+      query.limit = 20;
       const result = { data: [], total: 0, page: 1, limit: 20 };
       service.findAll.mockResolvedValue(result as any);
 
-      expect(await controller.findAll(pagination)).toEqual(result);
-      expect(service.findAll).toHaveBeenCalledWith(1, 20);
+      expect(await controller.findAll(query)).toEqual(result);
+      expect(service.findAll).toHaveBeenCalledWith(query);
     });
   });
 

@@ -5,7 +5,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, ILike, FindOptionsWhere } from 'typeorm';
 import {
   Account,
   Contract,
@@ -26,6 +26,7 @@ import {
   SubmitHeadcountDto,
 } from './dto';
 import { AuditService } from '../audit/audit.service';
+import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 import { PaginatedResponseDto } from '@/common/dto';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import * as path from 'path';
@@ -259,10 +260,35 @@ export class AccountsService {
     return saved;
   }
 
-  async findAll(page = 1, limit = 20): Promise<PaginatedResponseDto<Account>> {
+  async findAll(
+    query: ListAccountsQueryDto = new ListAccountsQueryDto(),
+  ): Promise<PaginatedResponseDto<Account>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+
+    // Build base filter — always exclude soft-deleted rows
+    const base: FindOptionsWhere<Account> = { deletedAt: IsNull() };
+
+    // topLevelOnly: restrict to root accounts (no parent)
+    if (query.topLevelOnly === true) {
+      base.parentAccountId = IsNull();
+    }
+
+    // search: OR across name and companyCode (case-insensitive, parameterized)
+    let where: FindOptionsWhere<Account> | FindOptionsWhere<Account>[];
+    if (query.search && query.search.trim().length > 0) {
+      const pattern = `%${query.search.trim()}%`;
+      where = [
+        { ...base, name: ILike(pattern) },
+        { ...base, companyCode: ILike(pattern) },
+      ];
+    } else {
+      where = base;
+    }
+
     const [data, total] = await this.accountRepository.findAndCount({
-      where: { deletedAt: IsNull() },
-      skip: (page - 1) * limit,
+      where,
+      skip: query.skip,
       take: limit,
       order: { createdAt: 'DESC' },
     });
@@ -365,6 +391,18 @@ export class AccountsService {
 
   async softDelete(id: string, actorId: string): Promise<void> {
     const account = await this.findById(id);
+
+    // Guard: prevent deletion of parent accounts that still have active sub-accounts.
+    // The FK uses onDelete: SET NULL, which would silently orphan children — block instead.
+    const subAccountCount = await this.accountRepository.count({
+      where: { parentAccountId: id, deletedAt: IsNull() },
+    });
+    if (subAccountCount > 0) {
+      throw new BadRequestException(
+        `Cannot delete this account because it has ${subAccountCount} active sub-account(s). Remove or reassign them first.`,
+      );
+    }
+
     await this.accountRepository.softDelete(id);
 
     await this.auditService.log({

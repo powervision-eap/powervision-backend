@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { IsNull } from 'typeorm';
 import { AccountsService } from './accounts.service';
 import {
   Account,
@@ -14,6 +15,7 @@ import { createMockRepository, createMockAuditService } from '../../../test/util
 import { createAccount } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
+import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 
 describe('AccountsService', () => {
   let service: AccountsService;
@@ -141,7 +143,10 @@ describe('AccountsService', () => {
     it('should handle page 2 correctly', async () => {
       accountRepo.findAndCount.mockResolvedValue([[], 0]);
 
-      await service.findAll(2, 20);
+      const query = new ListAccountsQueryDto();
+      query.page = 2;
+      query.limit = 20;
+      await service.findAll(query);
 
       expect(accountRepo.findAndCount).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -149,6 +154,58 @@ describe('AccountsService', () => {
           take: 20,
         }),
       );
+    });
+
+    it('should add parentAccountId: IsNull() to where clause when topLevelOnly is true', async () => {
+      accountRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      const query = new ListAccountsQueryDto();
+      query.topLevelOnly = true;
+      await service.findAll(query);
+
+      expect(accountRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            deletedAt: expect.anything(),
+            parentAccountId: IsNull(),
+          }),
+        }),
+      );
+    });
+
+    it('should propagate parentAccountId: IsNull() into both search branches when topLevelOnly and search are both set', async () => {
+      accountRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      const query = new ListAccountsQueryDto();
+      query.topLevelOnly = true;
+      query.search = 'acme';
+      await service.findAll(query);
+
+      // When search is set, where becomes an array of [nameMatch, companyCodeMatch].
+      // Assert both elements explicitly so a regression that omits IsNull() from
+      // either branch (name or companyCode) is caught — arrayContaining alone
+      // would pass if only one of the two matched.
+      expect(accountRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: [
+            expect.objectContaining({ parentAccountId: IsNull() }), // name branch
+            expect.objectContaining({ parentAccountId: IsNull() }), // companyCode branch
+          ],
+        }),
+      );
+    });
+
+    it('should NOT add parentAccountId filter when topLevelOnly is false or unset', async () => {
+      accountRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      const query = new ListAccountsQueryDto();
+      // topLevelOnly defaults to false — no parentAccountId restriction
+      await service.findAll(query);
+
+      const callArg = accountRepo.findAndCount.mock.calls[0][0] as {
+        where: Record<string, unknown>;
+      };
+      expect(callArg.where).not.toHaveProperty('parentAccountId');
     });
   });
 

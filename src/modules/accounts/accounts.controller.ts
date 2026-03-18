@@ -40,7 +40,7 @@ import {
 } from './dto';
 import { Roles, CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
-import { PaginationDto } from '@/common/dto';
+import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Accounts')
@@ -76,8 +76,8 @@ export class AccountsController {
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all accounts' })
-  findAll(@Query() pagination: PaginationDto) {
-    return this.accountsService.findAll(pagination.page, pagination.limit);
+  findAll(@Query() query: ListAccountsQueryDto) {
+    return this.accountsService.findAll(query);
   }
 
   @Get(':id/sub-accounts')
