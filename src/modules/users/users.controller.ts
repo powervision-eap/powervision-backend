@@ -8,8 +8,9 @@ import {
   Param,
   Query,
   UseGuards,
+  ParseIntPipe,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
 import { Roles, CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
@@ -50,6 +51,32 @@ export class UsersController {
   @ApiOperation({ summary: 'Get all users' })
   findAll(@Query() query: ListUsersDto) {
     return this.usersService.findAll(query);
+  }
+
+  /**
+   * Narrow user-lookup endpoint for the "Add Provider" form dropdown.
+   *
+   * Returns only users flagged as isProvider=true who are not yet linked to a
+   * provider record. Protected by provider_portal:read so that any role
+   * authorised to create providers (e.g. Accounting_Manager) can also populate
+   * the dropdown — without granting broad user_role_security access.
+   *
+   * MUST be declared before GET :id to prevent NestJS treating the literal
+   * segment "provider-users" as a UUID param.
+   */
+  @Get('provider-users')
+  @NoCache()
+  @RequirePermission('provider_portal', 'read')
+  @ApiOperation({
+    summary: 'List unlinked provider-flagged users (for the Add Provider dropdown)',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    description: 'Max results (default 100, max 100)',
+  })
+  findProviderUsers(@Query('limit', new ParseIntPipe({ optional: true })) limit = 100) {
+    return this.usersService.findAll({ isProvider: true, unlinked: true, limit });
   }
 
   @Get(':id')

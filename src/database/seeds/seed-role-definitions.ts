@@ -408,11 +408,16 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
 
   Accounting_Manager: defaultPerms({
     user_profile: 'read',
-    account_management: 'read',
+    // 'write' = canCreate + canUpdate (implied by canRead + canNavigate).
+    // Accounting_Manager may register new accounts and update existing ones
+    // for billing and contract tracking purposes.
+    account_management: 'write',
     eap_contract: 'read',
     org_services_log: 'read',
     account_audit: 'read',
-    provider_portal: 'read',
+    // 'write' allows creating and updating provider records; delete is
+    // reserved for EAPCounseling_Manager and above.
+    provider_portal: 'write',
     utilization_reports: 'full',
     regular_reports: 'full',
     dashboard: 'read',

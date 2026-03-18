@@ -73,6 +73,28 @@ describe('UsersController', () => {
     });
   });
 
+  describe('findProviderUsers', () => {
+    it('should call service.findAll with isProvider=true, unlinked=true, and the given limit', async () => {
+      const result = { data: [{ id: 'u1', isProvider: true }], meta: { total: 1 } };
+      service.findAll.mockResolvedValue(result as any);
+
+      expect(await controller.findProviderUsers(50)).toEqual(result);
+      expect(service.findAll).toHaveBeenCalledWith({ isProvider: true, unlinked: true, limit: 50 });
+    });
+
+    it('should default to limit=100 when no limit param is supplied', async () => {
+      const result = { data: [], meta: { total: 0 } };
+      service.findAll.mockResolvedValue(result as any);
+
+      await controller.findProviderUsers(100);
+      expect(service.findAll).toHaveBeenCalledWith({
+        isProvider: true,
+        unlinked: true,
+        limit: 100,
+      });
+    });
+  });
+
   describe('findOne', () => {
     it('should call service.findById with id', async () => {
       const id = 'user-uuid';
