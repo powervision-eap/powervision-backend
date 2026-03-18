@@ -206,10 +206,6 @@ export class ProvidersController {
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
     'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-    'Accounting_Manager',
   )
   @RequirePermission('provider_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete provider' })
