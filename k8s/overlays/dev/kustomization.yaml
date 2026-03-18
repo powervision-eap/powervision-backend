@@ -28,4 +28,4 @@ images:
   newTag: 0.3.36
 - name: powervisiondevacr.azurecr.io/powervision-backend
   newName: powervisiondevacr.azurecr.io/powervision-backend
-  newTag: 0.3.37
+  newTag: 0.3.38
