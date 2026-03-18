@@ -192,6 +192,16 @@ describe('CreateAccountDto', () => {
       const fieldErrors = errors.filter((e) => e.property === 'parentAccountId');
       expect(fieldErrors).toHaveLength(0);
     });
+
+    it('should pass when parentAccountId is explicitly null (clear parent)', async () => {
+      // Regression guard for CRITICAL-1: @ValidateIf skips @IsUUID when the
+      // value is null, so null must not produce a validation error.
+      // The service layer accepts null to clear an existing parent relationship.
+      const dto = makeDto({ parentAccountId: null });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'parentAccountId');
+      expect(fieldErrors).toHaveLength(0);
+    });
   });
 
   describe('birExemptionCertRef', () => {

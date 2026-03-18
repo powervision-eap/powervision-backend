@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsBoolean, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsBoolean, IsUUID, MaxLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { PaginationDto } from '@/common/dto';
 
@@ -21,4 +21,11 @@ export class ListAccountsQueryDto extends PaginationDto {
   @IsBoolean()
   @Transform(({ value }) => value === 'true' || value === true)
   topLevelOnly?: boolean = false;
+
+  @ApiPropertyOptional({
+    description: 'Exclude this account ID from results (e.g. prevent self-as-parent on edit).',
+  })
+  @IsOptional()
+  @IsUUID()
+  excludeId?: string;
 }

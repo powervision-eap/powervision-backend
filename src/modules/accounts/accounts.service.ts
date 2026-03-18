@@ -5,7 +5,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, ILike, FindOptionsWhere } from 'typeorm';
+import { Repository, IsNull, ILike, Not, FindOptionsWhere } from 'typeorm';
 import {
   Account,
   Contract,
@@ -272,6 +272,11 @@ export class AccountsService {
     // topLevelOnly: restrict to root accounts (no parent)
     if (query.topLevelOnly === true) {
       base.parentAccountId = IsNull();
+    }
+
+    // excludeId: exclude a specific account (e.g. prevent self-as-parent)
+    if (query.excludeId) {
+      base.id = Not(query.excludeId);
     }
 
     // search: OR across name and companyCode (case-insensitive, parameterized)

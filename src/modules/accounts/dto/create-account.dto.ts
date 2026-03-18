@@ -8,6 +8,7 @@ import {
   IsIn,
   IsArray,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { INDUSTRY, Industry, VAT_STATUS, VatStatus } from '@/database/entities/account.entity';
@@ -176,10 +177,14 @@ export class CreateAccountDto {
   @IsOptional()
   managerId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Set to null to clear the parent (promote to top-level).',
+  })
+  @ValidateIf((o: CreateAccountDto) => o.parentAccountId !== null)
   @IsUUID()
   @IsOptional()
-  parentAccountId?: string;
+  parentAccountId?: string | null;
 
   @ApiPropertyOptional()
   @IsUUID()

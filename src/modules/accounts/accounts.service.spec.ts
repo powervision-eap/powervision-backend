@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
-import { IsNull } from 'typeorm';
+import { IsNull, Not } from 'typeorm';
 import { AccountsService } from './accounts.service';
 import {
   Account,
@@ -206,6 +206,59 @@ describe('AccountsService', () => {
         where: Record<string, unknown>;
       };
       expect(callArg.where).not.toHaveProperty('parentAccountId');
+    });
+
+    it('should add id: Not(excludeId) to where clause when excludeId is set', async () => {
+      accountRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      const query = new ListAccountsQueryDto();
+      query.excludeId = 'excluded-uuid';
+      await service.findAll(query);
+
+      expect(accountRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: Not('excluded-uuid'),
+          }),
+        }),
+      );
+    });
+
+    it('should propagate excludeId into both search branches when excludeId and search are both set', async () => {
+      accountRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      const query = new ListAccountsQueryDto();
+      query.excludeId = 'excluded-uuid';
+      query.search = 'acme';
+      await service.findAll(query);
+
+      const call = accountRepo.findAndCount.mock.calls[0][0] as {
+        where: Array<Record<string, unknown>>;
+      };
+      // Use exact array (not arrayContaining) so the assertion also verifies
+      // that where has exactly 2 elements — matching the topLevelOnly+search pattern.
+      expect(call.where).toEqual([
+        expect.objectContaining({ id: Not('excluded-uuid') }),
+        expect.objectContaining({ id: Not('excluded-uuid') }),
+      ]);
+    });
+
+    it('should apply both topLevelOnly and excludeId when both are set', async () => {
+      accountRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      const query = new ListAccountsQueryDto();
+      query.topLevelOnly = true;
+      query.excludeId = 'excluded-uuid';
+      await service.findAll(query);
+
+      expect(accountRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            parentAccountId: IsNull(),
+            id: Not('excluded-uuid'),
+          }),
+        }),
+      );
     });
   });
 
@@ -1344,6 +1397,29 @@ describe('AccountsService', () => {
         await expect(
           service.update('parent-id', { parentAccountId: 'potential-parent' } as any, 'actor'),
         ).rejects.toThrow(BadRequestException);
+      });
+
+      it('should clear parentAccountId when set to null (promote to top-level)', async () => {
+        const subAccount = createAccount({ id: 'sub-id', parentAccountId: 'parent-id' });
+        accountRepo.findOne.mockResolvedValue(subAccount);
+        const promoted = { ...subAccount, parentAccountId: null, updatedBy: 'actor' };
+        mockManager.save.mockResolvedValue(promoted);
+        mockManager.find.mockResolvedValue([]); // no POCs
+
+        const result = await service.update('sub-id', { parentAccountId: null } as any, 'actor');
+
+        expect(result.parentAccountId).toBeNull();
+      });
+
+      it('should NOT clear parentAccountId when it is undefined in DTO (field not submitted)', async () => {
+        const subAccount = createAccount({ id: 'sub-id', parentAccountId: 'parent-id' });
+        accountRepo.findOne.mockResolvedValue(subAccount);
+        mockManager.save.mockResolvedValue({ ...subAccount, updatedBy: 'actor' });
+        mockManager.find.mockResolvedValue([]); // no POCs
+
+        const result = await service.update('sub-id', { name: 'Renamed' } as any, 'actor');
+
+        expect(result.parentAccountId).toBe('parent-id');
       });
     });
 
