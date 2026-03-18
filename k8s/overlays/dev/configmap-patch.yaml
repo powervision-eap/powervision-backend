@@ -73,11 +73,10 @@ data:
   MICROSOFT_GRAPH_CLIENT_ID: "fb1d7f0c-97b6-42ba-a0e4-ab8dd1c14f7e"
   MICROSOFT_GRAPH_TENANT_ID: "a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a"
 
-  # ── Application Insights (Telemetry) ──────────────────────────────────────────
-  # Application Insights telemetry (optional)
-  # ⚠️  Replace placeholder with actual dev environment instrumentation key
-  # Get from: Azure Portal → Application Insights → Properties → Connection String
-  APPINSIGHTS_CONNECTION_STRING: "InstrumentationKey=41e214fd-f113-491e-ad78-1e4051a21fc6;IngestionEndpoint=https://southeastasia-1.in.applicationinsights.azure.com/;LiveEndpoint=https://southeastasia.livediagnostics.monitor.azure.com/;ApplicationId=dbbd877e-b983-451b-bd26-ae8b4260ee08"
+  # ── Application Insights ─────────────────────────────────────────────────────
+  # Removed 2026-03-18: Log Analytics + App Insights deleted to reduce cost.
+  # Re-add when staging/prod monitoring is needed.
+  # APPINSIGHTS_CONNECTION_STRING: ""
 
   # ── Dev-only overrides ────────────────────────────────────────────────────────
   # OTP bypass — ACS email sending is intentionally paused pending the
