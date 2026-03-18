@@ -278,6 +278,14 @@ describe('AssessmentsService', () => {
 
       expect(result.answers).toEqual(progressDto.answers);
       expect(result.updatedBy).toBe('actor-uuid');
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'UPDATE',
+        entityType: 'assessment_response',
+        entityId: 'draft-uuid',
+        actorId: 'actor-uuid',
+        oldValue: { answers: [{ questionId: 1, value: 2 }] },
+        newValue: { answers: progressDto.answers },
+      });
     });
 
     it('should throw NotFoundException when response not found', async () => {

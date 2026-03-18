@@ -35,7 +35,7 @@ export class AssessmentsService {
       where: { id, deletedAt: IsNull() },
     });
     if (!template) {
-      throw new NotFoundException(`Assessment template ${id} not found`);
+      throw new NotFoundException(`Screening template ${id} not found`);
     }
     return template;
   }
@@ -81,17 +81,30 @@ export class AssessmentsService {
     });
 
     if (!response) {
-      throw new NotFoundException(`Assessment response ${id} not found`);
+      throw new NotFoundException(`Screening response ${id} not found`);
     }
 
     if (response.status === 'completed') {
       throw new BadRequestException('Cannot update a completed screening');
     }
 
+    const oldAnswers = [...response.answers]; // capture before reassignment below
+
     response.answers = dto.answers;
     response.updatedBy = actorId;
 
-    return this.responseRepository.save(response);
+    const saved = await this.responseRepository.save(response);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'assessment_response',
+      entityId: id,
+      actorId,
+      oldValue: { answers: oldAnswers },
+      newValue: { answers: dto.answers },
+    });
+
+    return saved;
   }
 
   async getInProgress(employeeId: string, type: string): Promise<AssessmentResponse | null> {
@@ -121,7 +134,7 @@ export class AssessmentsService {
     });
 
     if (!response) {
-      throw new NotFoundException(`Assessment response ${id} not found`);
+      throw new NotFoundException(`Screening response ${id} not found`);
     }
 
     if (response.status === 'completed') {
@@ -144,7 +157,7 @@ export class AssessmentsService {
   async submit(dto: SubmitAssessmentDto, actorId: string): Promise<AssessmentResponse> {
     const template = await this.getTemplateById(dto.templateId);
 
-    // Score the assessment
+    // Score the screening
     const totalScore = dto.answers.reduce((sum, a) => sum + a.value, 0);
     const { label, riskLevel } = this.scoreResult(template.scoringRules, totalScore);
 
@@ -195,7 +208,7 @@ export class AssessmentsService {
     });
 
     if (!response) {
-      throw new NotFoundException(`Assessment result ${id} not found`);
+      throw new NotFoundException(`Screening result ${id} not found`);
     }
 
     return response;
