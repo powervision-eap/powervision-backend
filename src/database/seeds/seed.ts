@@ -556,6 +556,7 @@ async function seed() {
       eap_contract: 'read',
       org_services_log: 'read',
       account_audit: 'read',
+      provider_portal: 'read',
       utilization_reports: 'full',
       regular_reports: 'full',
       dashboard: 'read',

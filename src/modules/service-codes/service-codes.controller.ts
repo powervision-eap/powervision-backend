@@ -25,12 +25,7 @@ export class ServiceCodesController {
   constructor(private readonly serviceCodesService: ServiceCodesService) {}
 
   @Get()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'List all service types' })
   findAll(@Query() query: ServiceCodesQueryDto) {
@@ -44,12 +39,7 @@ export class ServiceCodesController {
   }
 
   @Get(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get service type by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {

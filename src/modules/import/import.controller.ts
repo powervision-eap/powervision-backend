@@ -37,6 +37,7 @@ export class ImportController {
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('employee_bulk_upload', 'create')
@@ -59,6 +60,7 @@ export class ImportController {
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('employee_bulk_upload', 'read')
@@ -74,6 +76,7 @@ export class ImportController {
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('employee_bulk_upload', 'read')

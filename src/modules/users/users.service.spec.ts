@@ -116,9 +116,12 @@ describe('UsersService', () => {
     });
 
     it('should send welcome email after creating user', async () => {
+      // No explicit password — triggers auto-generation path, which sends the
+      // welcome email with the temporary credential. If password is provided
+      // by the admin the service intentionally skips the email (the admin
+      // shares the credential out-of-band to avoid plain-text exposure).
       const dto = {
         email: 'welcome@test.com',
-        password: 'Pass@123!',
         firstName: 'Welcome',
         lastName: 'User',
         role: 'admin',

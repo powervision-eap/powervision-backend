@@ -16,7 +16,15 @@ export class ExportController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -40,7 +48,15 @@ export class ExportController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -61,7 +77,20 @@ export class ExportController {
   }
 
   @Post('queue')
-  @Roles('Super_Admin', 'InformationSystems_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'TrainingServices_Manager',
+    'Regular_User_Admin',
+  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Queue large export for background processing' })
   async queueExport(@Body() dto: QueueExportDto) {

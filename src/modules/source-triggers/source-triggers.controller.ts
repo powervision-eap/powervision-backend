@@ -31,12 +31,7 @@ export class SourceTriggersController {
   constructor(private readonly sourceTriggersService: SourceTriggersService) {}
 
   @Get()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get all source/trigger categories' })
   findAll(@Query() pagination: AdminPaginationDto) {
@@ -44,12 +39,7 @@ export class SourceTriggersController {
   }
 
   @Get(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get source/trigger category by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
@@ -86,12 +76,7 @@ export class SourceTriggersController {
   }
 
   @Get(':id/subcategories')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get sub-options for a source/trigger category' })
   getSubcategories(@Param('id', ParseUuidPipe) id: string) {

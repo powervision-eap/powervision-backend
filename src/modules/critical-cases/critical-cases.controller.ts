@@ -38,8 +38,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'create')
   @ApiOperation({ summary: 'Create critical case screening' })
@@ -52,7 +55,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get all critical cases (paginated)' })
@@ -69,7 +76,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get critical cases dashboard stats' })
@@ -82,7 +93,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get critical cases by risk level (paginated)' })
@@ -100,8 +115,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get critical cases by case ID' })
@@ -114,8 +132,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get critical case by ID' })
@@ -128,8 +149,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get risk/protective factors for a critical case' })
@@ -142,8 +166,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'create')
   @ApiOperation({ summary: 'Add a risk or protective factor' })
@@ -160,8 +187,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get safety plan for a critical case' })
@@ -174,8 +204,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'create')
   @ApiOperation({ summary: 'Create safety plan for a critical case' })
@@ -192,7 +225,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'update')
   @ApiOperation({ summary: 'Send notification for a critical case' })
@@ -209,7 +246,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'update')
   @ApiOperation({ summary: 'Mark critical case as reviewed' })
@@ -226,7 +267,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'update')
   @ApiOperation({ summary: 'Resolve a critical case' })
@@ -243,7 +288,11 @@ export class CriticalCasesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('critical_case', 'update')
   @ApiOperation({ summary: 'Update critical case' })
@@ -256,7 +305,16 @@ export class CriticalCasesController {
   }
 
   @Delete(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+  )
   @RequirePermission('critical_case', 'delete')
   @ApiOperation({ summary: 'Soft delete critical case' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

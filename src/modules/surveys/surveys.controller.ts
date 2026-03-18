@@ -30,8 +30,8 @@ export class SurveysController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
-    'AccountManagement_Manager',
   )
   @RequirePermission('feedbacks', 'read')
   @ApiOperation({ summary: 'Get survey results (admin view)' })

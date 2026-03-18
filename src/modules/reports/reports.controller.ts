@@ -17,10 +17,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
-    'AccountManagement_Manager',
-    'Accounting_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -33,10 +38,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
-    'AccountManagement_Manager',
-    'Accounting_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('utilization_reports', 'read')
@@ -56,10 +66,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
-    'AccountManagement_Manager',
-    'Accounting_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('utilization_reports', 'read')
@@ -83,10 +98,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
-    'AccountManagement_Manager',
-    'Accounting_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -101,10 +121,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
-    'AccountManagement_Manager',
-    'Accounting_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -117,11 +142,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
     'Accounting_Manager',
+    'Accounting_Staff',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -134,10 +163,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
-    'AccountManagement_Manager',
-    'Accounting_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -155,10 +189,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'EAPCounseling_Manager',
     'EAPIntakeSupport_Manager',
-    'AccountManagement_Manager',
-    'Accounting_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -171,9 +210,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
-    'EAPCounseling_Manager',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'Accounting_Manager',
+    'Accounting_Staff',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')
@@ -186,9 +231,15 @@ export class ReportsController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
-    'EAPCounseling_Manager',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'Accounting_Manager',
+    'Accounting_Staff',
+    'EAPCounseling_Manager',
+    'EAPIntakeSupport_Manager',
+    'TrainingServices_Manager',
     'Regular_User_Admin',
   )
   @RequirePermission('regular_reports', 'read')

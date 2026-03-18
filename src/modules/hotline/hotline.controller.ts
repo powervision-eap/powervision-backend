@@ -36,6 +36,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -49,6 +51,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -66,6 +70,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -76,7 +82,14 @@ export class HotlineController {
   }
 
   @Get('late-logs')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'EAPIntakeSupport_Manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+  )
   @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get late log entries (exception report)' })
   @ApiPaginated(HotlineLog)
@@ -91,6 +104,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -109,6 +124,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -127,6 +144,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -140,6 +159,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -153,6 +174,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -170,6 +193,8 @@ export class HotlineController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
   )
@@ -184,7 +209,14 @@ export class HotlineController {
   }
 
   @Patch(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'EAPIntakeSupport_Manager')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+  )
   @RequirePermission('hotline_portal', 'update')
   @ApiOperation({ summary: 'Update hotline log' })
   async update(
@@ -196,7 +228,14 @@ export class HotlineController {
   }
 
   @Delete(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+  )
   @RequirePermission('hotline_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete hotline log' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

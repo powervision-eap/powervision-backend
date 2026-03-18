@@ -36,10 +36,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'create')
   @ApiOperation({ summary: 'Create new session' })
@@ -52,8 +57,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get all sessions (paginated)' })
@@ -70,8 +82,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get unassigned sessions' })
@@ -88,8 +107,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get sessions by case (paginated)' })
@@ -107,8 +133,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Check session limit for a case' })
@@ -121,8 +154,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get sessions by provider (paginated)' })
@@ -140,10 +180,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get provider schedule for date range' })
@@ -160,8 +205,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get session by ID' })
@@ -174,8 +226,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Update session' })
@@ -192,8 +251,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Complete session (increments contract sessionsUsed)' })
@@ -210,8 +276,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({
@@ -230,8 +303,15 @@ export class SessionsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
     'EAPIntakeSupport_Manager',
     'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
   )
   @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Assign provider to session' })
@@ -249,7 +329,20 @@ export class SessionsController {
   }
 
   @Delete(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'TrainingServices_Manager',
+    'TrainingServices_Staff',
+  )
   @RequirePermission('scheduler_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete session' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

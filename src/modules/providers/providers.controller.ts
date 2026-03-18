@@ -35,7 +35,12 @@ export class ProvidersController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'Accounting_Manager',
   )
   @RequirePermission('provider_portal', 'create')
   @ApiOperation({ summary: 'Create new provider' })
@@ -49,8 +54,12 @@ export class ProvidersController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'Accounting_Manager',
   )
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get all providers (paginated)' })
@@ -92,8 +101,12 @@ export class ProvidersController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'Accounting_Manager',
   )
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Autocomplete provider suggestions (max 8)' })
@@ -111,9 +124,14 @@ export class ProvidersController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'Accounting_Manager',
   )
+  @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get active providers (paginated)' })
   @ApiPaginated(Provider)
   async findActive(
@@ -128,9 +146,14 @@ export class ProvidersController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'Accounting_Manager',
   )
+  @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get provider by user ID' })
   async findByUser(@Param('userId', ParseUuidPipe) userId: string) {
     return this.providersService.findByUserId(userId);
@@ -141,9 +164,14 @@ export class ProvidersController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'Accounting_Manager',
   )
+  @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get provider by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
     return this.providersService.findById(id);
@@ -154,7 +182,12 @@ export class ProvidersController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'Accounting_Manager',
   )
   @RequirePermission('provider_portal', 'update')
   @ApiOperation({ summary: 'Update provider' })
@@ -167,7 +200,17 @@ export class ProvidersController {
   }
 
   @Delete(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+    'Accounting_Manager',
+  )
   @RequirePermission('provider_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete provider' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

@@ -21,8 +21,11 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get all active screening templates' })
@@ -35,8 +38,11 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get screening template by ID' })
@@ -51,6 +57,7 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
@@ -67,6 +74,7 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
@@ -87,6 +95,7 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
@@ -103,6 +112,7 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
@@ -121,8 +131,11 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'create')
   @ApiOperation({ summary: 'Submit and score a screening' })
@@ -137,6 +150,7 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
@@ -153,6 +167,7 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
@@ -169,8 +184,11 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get screening results for an employee' })
@@ -183,8 +201,11 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get screening results for a case' })
@@ -199,8 +220,11 @@ export class AssessmentsController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
-    'AccountManagement_Manager',
+    'EAPCounseling_Counselor',
+    'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get screening config for an account' })
@@ -209,7 +233,16 @@ export class AssessmentsController {
   }
 
   @Put('account/:accountId/config')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'Regular_User',
+    'Regular_User_Admin',
+  )
   @RequirePermission('assessments', 'update')
   @ApiOperation({ summary: 'Set screening config for an account (replaces all)' })
   async setAccountConfig(

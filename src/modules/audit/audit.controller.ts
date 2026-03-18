@@ -19,7 +19,14 @@ export class AuditController {
 
   @Get()
   @Throttle({ default: { limit: 100, ttl: 60000 } }) // 100 requests/minute
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'Accounting_Manager',
+  )
   @RequirePermission('account_audit', 'read')
   @ApiOperation({ summary: 'Get audit logs (admin only)' })
   @ApiPaginated(AuditLogResponseDto)

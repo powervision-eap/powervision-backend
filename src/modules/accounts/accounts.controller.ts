@@ -56,6 +56,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'create')
   @ApiOperation({ summary: 'Create account (admin only)' })
@@ -70,9 +75,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -88,9 +94,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -106,9 +113,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -124,9 +132,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -142,9 +151,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
@@ -159,6 +169,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'create')
   @ApiOperation({ summary: 'Create contract for account' })
@@ -179,9 +194,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
@@ -199,6 +215,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Update contract' })
@@ -218,9 +239,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -236,9 +258,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
@@ -257,9 +280,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
@@ -274,6 +298,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account (admin only)' })
@@ -287,7 +316,17 @@ export class AccountsController {
 
   @Delete(':id')
   @HttpCode(204)
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
+  )
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete account (admin only)' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
@@ -303,9 +342,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -320,6 +360,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'create')
   @ApiOperation({
@@ -344,9 +389,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'read')
@@ -364,6 +410,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'create')
   @ApiOperation({ summary: 'Create contract program scope' })
@@ -382,6 +433,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Update contract status (workflow)' })
@@ -400,6 +456,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account POC' })
@@ -419,6 +480,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete account POC' })
@@ -436,7 +502,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Submit headcount update for a contract' })
@@ -455,6 +525,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'update')
   @ApiOperation({ summary: 'Update program scope' })
@@ -475,6 +550,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('eap_contract', 'delete')
   @ApiOperation({ summary: 'Delete program scope' })
@@ -493,7 +573,11 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account brand color' })
@@ -514,9 +598,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -533,6 +618,9 @@ export class AccountsController {
     'AccountManagement_Admin',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'create')
   @ApiConsumes('multipart/form-data')
@@ -567,6 +655,9 @@ export class AccountsController {
     'AccountManagement_Admin',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Rename a document label' })
@@ -587,9 +678,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -617,9 +709,10 @@ export class AccountsController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
-    'EAPCounseling_Manager',
     'AccountManagement_Manager',
     'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -648,6 +741,10 @@ export class AccountsController {
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete a document' })

@@ -27,9 +27,11 @@ export class UsersController {
   // RolesGuard grants access to ANY role with adminAccess=true,
   // not exclusively Super_Admin. Service-layer adminAccess check
   // provides defense-in-depth validation.
-  @Roles('Super_Admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'create')
-  @ApiOperation({ summary: 'Create user (Super_Admin only)' })
+  @ApiOperation({
+    summary: 'Create user (Super_Admin, InformationSystems_Admin, SystemsMaintenance_Admin)',
+  })
   async create(@Body() dto: CreateUserDto, @CurrentUser('sub') actorId: string) {
     await this.usersService.validateAdminAccess(actorId);
     return this.usersService.create(dto, actorId);
@@ -69,9 +71,11 @@ export class UsersController {
   // RolesGuard grants access to ANY role with adminAccess=true,
   // not exclusively Super_Admin. Service-layer adminAccess check
   // provides defense-in-depth validation.
-  @Roles('Super_Admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'update')
-  @ApiOperation({ summary: 'Update user (Super_Admin only)' })
+  @ApiOperation({
+    summary: 'Update user (Super_Admin, InformationSystems_Admin, SystemsMaintenance_Admin)',
+  })
   async update(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: UpdateUserDto,
@@ -85,9 +89,12 @@ export class UsersController {
   // RolesGuard grants access to ANY role with adminAccess=true,
   // not exclusively Super_Admin. Service-layer adminAccess check
   // provides defense-in-depth validation.
-  @Roles('Super_Admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'update')
-  @ApiOperation({ summary: 'Unlock a locked user account (Super_Admin only)' })
+  @ApiOperation({
+    summary:
+      'Unlock a locked user account (Super_Admin, InformationSystems_Admin, SystemsMaintenance_Admin)',
+  })
   @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
   async unlock(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.usersService.validateAdminAccess(actorId);
@@ -98,9 +105,11 @@ export class UsersController {
   // RolesGuard grants access to ANY role with adminAccess=true,
   // not exclusively Super_Admin. Service-layer adminAccess check
   // provides defense-in-depth validation.
-  @Roles('Super_Admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'delete')
-  @ApiOperation({ summary: 'Delete user (Super_Admin only)' })
+  @ApiOperation({
+    summary: 'Delete user (Super_Admin, InformationSystems_Admin, SystemsMaintenance_Admin)',
+  })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.usersService.validateAdminAccess(actorId);
     return this.usersService.softDelete(id, actorId);

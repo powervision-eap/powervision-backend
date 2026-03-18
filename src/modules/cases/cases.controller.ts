@@ -30,8 +30,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'create')
   @ApiOperation({ summary: 'Create new case (auto-generates case number)' })
@@ -43,8 +47,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get all cases (paginated)' })
@@ -60,8 +68,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get cases by account (paginated)' })
@@ -78,8 +90,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get cases by employee (paginated)' })
@@ -96,8 +112,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get case by ID' })
@@ -109,8 +129,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get case notes' })
@@ -122,8 +146,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'create')
   @ApiOperation({ summary: 'Add a case note (counselor only)' })
@@ -140,8 +168,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'update')
   @ApiOperation({ summary: 'Edit own case note (counselor only)' })
@@ -159,8 +191,12 @@ export class CasesController {
   @Roles(
     'Super_Admin',
     'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
   )
   @RequirePermission('session_log', 'update')
   @ApiOperation({ summary: 'Update case' })
@@ -173,7 +209,16 @@ export class CasesController {
   }
 
   @Delete(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'EAPCounseling_Manager',
+    'EAPCounseling_Counselor',
+    'EAPIntakeSupport_Manager',
+    'EAPIntakeSupport_Staff',
+  )
   @RequirePermission('session_log', 'delete')
   @ApiOperation({ summary: 'Soft delete case' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

@@ -20,6 +20,7 @@ export class RolesController {
 
   @Get(':id')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @RequirePermission('user_role_security', 'read')
   @ApiOperation({ summary: 'Get role by ID' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.rolesService.findById(id);
@@ -64,6 +65,11 @@ export class RolesController {
    * No admin access required — every logged-in user must be able to call this
    * so the frontend can load canNavigate/canRead/… flags at login time.
    *
+   * @Roles() is intentionally omitted. The RolesGuard passes when no roles
+   * are required (returns true), so any JWT-authenticated user can reach this
+   * endpoint. @Public() is NOT used because we still need JWT auth to extract
+   * the caller's roleId via @CurrentUser('roleId').
+   *
    * IMPORTANT: This route must be declared BEFORE `GET :id/permissions` so that
    * the literal path "my-permissions" is not matched as a UUID param.
    */
@@ -87,7 +93,7 @@ export class RolesController {
   }
 
   @Post(':id/permissions')
-  @Roles('Super_Admin')
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'update')
   @ApiOperation({ summary: 'Set role permissions (Super_Admin only)' })
   setPermissions(

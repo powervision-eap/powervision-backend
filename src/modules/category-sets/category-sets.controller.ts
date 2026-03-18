@@ -24,12 +24,7 @@ export class CategorySetsController {
   constructor(private readonly categorySetsService: CategorySetsService) {}
 
   @Get()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'List all category sets' })
   findAll() {
@@ -37,12 +32,7 @@ export class CategorySetsController {
   }
 
   @Get(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get category set by ID' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {

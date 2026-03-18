@@ -31,12 +31,7 @@ export class ProblemCategoriesController {
   constructor(private readonly problemCategoriesService: ProblemCategoriesService) {}
 
   @Get()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get all primary presenting issues' })
   findAll(@Query() pagination: AdminPaginationDto) {
@@ -44,12 +39,7 @@ export class ProblemCategoriesController {
   }
 
   @Get(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get primary presenting issue by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
@@ -86,12 +76,7 @@ export class ProblemCategoriesController {
   }
 
   @Get(':id/subcategories')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-  )
+  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get sub-issues for a primary presenting issue' })
   getSubcategories(@Param('id', ParseUuidPipe) id: string) {

@@ -30,7 +30,12 @@ export class EmployeesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'create')
   @ApiOperation({ summary: 'Create new employee' })
@@ -44,7 +49,11 @@ export class EmployeesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -63,7 +72,11 @@ export class EmployeesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -82,7 +95,11 @@ export class EmployeesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -102,7 +119,11 @@ export class EmployeesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -120,7 +141,11 @@ export class EmployeesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
     'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
@@ -134,7 +159,12 @@ export class EmployeesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update employee' })
@@ -151,7 +181,12 @@ export class EmployeesController {
     'Super_Admin',
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
     'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Approve pending employee' })
@@ -160,7 +195,17 @@ export class EmployeesController {
   }
 
   @Delete(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @Roles(
+    'Super_Admin',
+    'InformationSystems_Admin',
+    'SystemsMaintenance_Admin',
+    'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'AccountManagement_Staff',
+    'Accounting_Manager',
+    'Accounting_Staff',
+    'Regular_User_Admin',
+  )
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Soft delete employee' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
