@@ -59,10 +59,29 @@ export class RolesController {
     return this.rolesService.remove(id, actorId);
   }
 
+  /**
+   * Returns the permissions for the currently authenticated user's own role.
+   * No admin access required — every logged-in user must be able to call this
+   * so the frontend can load canNavigate/canRead/… flags at login time.
+   *
+   * IMPORTANT: This route must be declared BEFORE `GET :id/permissions` so that
+   * the literal path "my-permissions" is not matched as a UUID param.
+   */
+  @Get('my-permissions')
+  @ApiOperation({ summary: "Get permissions for the current user's own role" })
+  getMyPermissions(@CurrentUser('roleId') roleId: string | null | undefined) {
+    if (!roleId) {
+      // User has no roleId (legacy account) — return empty list so the
+      // frontend falls back gracefully rather than receiving a 403.
+      return { data: [] };
+    }
+    return this.rolesService.getPermissions(roleId);
+  }
+
   @Get(':id/permissions')
   @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'read')
-  @ApiOperation({ summary: 'Get role permissions' })
+  @ApiOperation({ summary: 'Get role permissions (admin only)' })
   getPermissions(@Param('id', ParseUUIDPipe) id: string) {
     return this.rolesService.getPermissions(id);
   }
