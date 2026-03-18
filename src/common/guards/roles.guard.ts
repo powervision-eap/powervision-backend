@@ -1,11 +1,19 @@
+/**
+ * @deprecated RolesGuard has been removed from the global APP_GUARD chain.
+ * Access control is now fully DB-driven via PermissionGuard + @RequirePermission().
+ * This file is kept to avoid breaking any lingering imports but should not be
+ * used in new code. Remove in the cleanup sprint tracked by POW-209.
+ */
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY } from '@/common/decorators';
+import { ROLES_KEY } from '@/common/decorators/roles.decorator';
 
 /**
- * Role-based access control guard
- * Checks if user's role matches required roles from @Roles() decorator
- * Works with both static role strings and dynamic RBAC (role_permissions table)
+ * @deprecated Role-based access control guard — no longer wired into the global
+ * APP_GUARD chain. Access control is now fully DB-driven via PermissionGuard +
+ * @RequirePermission(). This guard only evaluates the static @Roles() decorator
+ * and has no knowledge of the role_permissions table.
+ * Scheduled for deletion in POW-209 (cleanup sprint).
  */
 @Injectable()
 export class RolesGuard implements CanActivate {

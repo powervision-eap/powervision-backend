@@ -8,40 +8,25 @@ import {
   Param,
   Query,
   ParseIntPipe,
-  UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ProvidersService } from './providers.service';
 import { CreateProviderDto, UpdateProviderDto } from './dto';
-import { Roles } from '@/common/decorators/roles.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { NoCache } from '@/common/decorators/no-cache.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
-import { PermissionGuard } from '@/common/guards/permission.guard';
 import { PaginatedResponseDto } from '@/common/dto';
 import { Provider } from '@/database/entities';
 
 @ApiTags('Providers')
 @ApiBearerAuth()
 @Controller('providers')
-@UseGuards(PermissionGuard)
 export class ProvidersController {
   constructor(private readonly providersService: ProvidersService) {}
 
   @Post()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-    'Accounting_Manager',
-  )
   @RequirePermission('provider_portal', 'create')
   @ApiOperation({ summary: 'Create new provider' })
   async create(@Body() dto: CreateProviderDto, @CurrentUser('sub') actorId: string) {
@@ -50,17 +35,6 @@ export class ProvidersController {
 
   @Get()
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-    'Accounting_Manager',
-  )
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get all providers (paginated)' })
   @ApiQuery({
@@ -97,17 +71,6 @@ export class ProvidersController {
    */
   @Get('suggest')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-    'Accounting_Manager',
-  )
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Autocomplete provider suggestions (max 8)' })
   @ApiQuery({ name: 'q', required: true, description: 'Search term (min 2 chars)' })
@@ -120,17 +83,6 @@ export class ProvidersController {
   }
 
   @Get('active')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-    'Accounting_Manager',
-  )
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get active providers (paginated)' })
   @ApiPaginated(Provider)
@@ -142,17 +94,6 @@ export class ProvidersController {
   }
 
   @Get('user/:userId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-    'Accounting_Manager',
-  )
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get provider by user ID' })
   async findByUser(@Param('userId', ParseUuidPipe) userId: string) {
@@ -160,17 +101,6 @@ export class ProvidersController {
   }
 
   @Get(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-    'Accounting_Manager',
-  )
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get provider by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
@@ -178,17 +108,6 @@ export class ProvidersController {
   }
 
   @Patch(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-    'Accounting_Manager',
-  )
   @RequirePermission('provider_portal', 'update')
   @ApiOperation({ summary: 'Update provider' })
   async update(
@@ -200,13 +119,6 @@ export class ProvidersController {
   }
 
   @Delete(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-  )
   @RequirePermission('provider_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete provider' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

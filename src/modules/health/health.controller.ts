@@ -2,7 +2,7 @@ import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, TypeOrmHealthIndicator } from '@nestjs/terminus';
 import { DataSource } from 'typeorm';
 import { Public } from '@/common/decorators/public.decorator';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 
 @Controller('health')
 export class HealthController {
@@ -24,7 +24,7 @@ export class HealthController {
    * Shows that connection pooling is working correctly
    */
   @Get('db/pool')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
+  @RequirePermission('settings_management', 'read')
   checkDatabasePool() {
     const driver = this.dataSource.driver as unknown as {
       master: {

@@ -6,7 +6,7 @@ import { SendMessageDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { JwtPayload } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 
 /**
  * Determine sender type from JWT role.
@@ -19,14 +19,6 @@ function getSenderType(user: JwtPayload): string {
 @ApiTags('Chat')
 @ApiBearerAuth()
 @Controller('mobile/chat')
-@Roles(
-  'Regular_User',
-  'Regular_User_Admin',
-  'EAPCounseling_Counselor',
-  'EAPCounseling_Manager',
-  'Super_Admin',
-  'InformationSystems_Admin',
-)
 export class ChatController {
   constructor(
     private readonly chatService: ChatService,
@@ -40,6 +32,7 @@ export class ChatController {
    * GET /api/mobile/chat/signalr/negotiate
    */
   @Get('signalr/negotiate')
+  @RequirePermission('mobile_client_portal', 'read')
   @ApiOperation({ summary: 'Get Azure SignalR client access token (Serverless negotiate)' })
   async negotiateSignalR(@CurrentUser() user: JwtPayload) {
     const result = await this.signalRService.generateClientAccessUri('chat', user.sub);
@@ -47,18 +40,21 @@ export class ChatController {
   }
 
   @Get('conversations')
+  @RequirePermission('mobile_client_portal', 'read')
   @ApiOperation({ summary: 'List user conversations (cases with messages)' })
   async getConversations(@CurrentUser() user: JwtPayload) {
     return this.chatService.getConversations(user.sub, getSenderType(user));
   }
 
   @Post('send')
+  @RequirePermission('mobile_client_portal', 'create')
   @ApiOperation({ summary: 'Send a chat message' })
   async sendMessage(@CurrentUser() user: JwtPayload, @Body() dto: SendMessageDto) {
     return this.chatService.sendMessage(user.sub, getSenderType(user), dto);
   }
 
   @Get('messages/:caseId')
+  @RequirePermission('mobile_client_portal', 'read')
   @ApiOperation({ summary: 'Get chat messages for a case' })
   async getMessages(
     @Param('caseId', ParseUuidPipe) caseId: string,
@@ -76,6 +72,7 @@ export class ChatController {
   }
 
   @Post('messages/:caseId/read')
+  @RequirePermission('mobile_client_portal', 'update')
   @ApiOperation({ summary: 'Mark all messages in a case as read' })
   async markAsRead(
     @Param('caseId', ParseUuidPipe) caseId: string,
@@ -85,12 +82,14 @@ export class ChatController {
   }
 
   @Get('unread-count')
+  @RequirePermission('mobile_client_portal', 'read')
   @ApiOperation({ summary: 'Get total unread message count' })
   async getUnreadCount(@CurrentUser() user: JwtPayload) {
     return this.chatService.getUnreadCount(user.sub, getSenderType(user));
   }
 
   @Post('join/:caseId')
+  @RequirePermission('mobile_client_portal', 'read')
   @ApiOperation({ summary: 'Join a case chat group (SignalR)' })
   async joinCaseGroup(
     @CurrentUser('sub') userId: string,
@@ -100,6 +99,7 @@ export class ChatController {
   }
 
   @Post('leave/:caseId')
+  @RequirePermission('mobile_client_portal', 'read')
   @ApiOperation({ summary: 'Leave a case chat group (SignalR)' })
   async leaveCaseGroup(
     @CurrentUser('sub') userId: string,

@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
+import { CurrentUser, RequirePermission } from '@/common/decorators';
 import { RolesService } from './roles.service';
 import { CreateRoleDto, UpdateRoleDto, SetPermissionsDto } from './dto';
 
@@ -11,7 +11,6 @@ export class RolesController {
   constructor(private readonly rolesService: RolesService) {}
 
   @Get()
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'read')
   @ApiOperation({ summary: 'List all roles' })
   findAll() {
@@ -19,7 +18,6 @@ export class RolesController {
   }
 
   @Get(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'read')
   @ApiOperation({ summary: 'Get role by ID' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
@@ -27,7 +25,6 @@ export class RolesController {
   }
 
   @Get(':id/user-count')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'read')
   @ApiOperation({ summary: 'Get count of users assigned to role' })
   async getUserCount(@Param('id', ParseUUIDPipe) id: string) {
@@ -36,15 +33,15 @@ export class RolesController {
   }
 
   @Post()
-  @Roles('Super_Admin')
-  @ApiOperation({ summary: 'Create role (Super_Admin only)' })
+  @RequirePermission('user_role_security', 'create')
+  @ApiOperation({ summary: 'Create role' })
   create(@Body() dto: CreateRoleDto, @CurrentUser('sub') actorId: string) {
     return this.rolesService.create(dto, actorId);
   }
 
   @Patch(':id')
-  @Roles('Super_Admin')
-  @ApiOperation({ summary: 'Update role (Super_Admin only)' })
+  @RequirePermission('user_role_security', 'update')
+  @ApiOperation({ summary: 'Update role' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateRoleDto,
@@ -54,8 +51,8 @@ export class RolesController {
   }
 
   @Delete(':id')
-  @Roles('Super_Admin')
-  @ApiOperation({ summary: 'Delete role (Super_Admin only)' })
+  @RequirePermission('user_role_security', 'delete')
+  @ApiOperation({ summary: 'Delete role' })
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.rolesService.remove(id, actorId);
   }
@@ -65,8 +62,8 @@ export class RolesController {
    * No admin access required — every logged-in user must be able to call this
    * so the frontend can load canNavigate/canRead/… flags at login time.
    *
-   * @Roles() is intentionally omitted. The RolesGuard passes when no roles
-   * are required (returns true), so any JWT-authenticated user can reach this
+   * No @RequirePermission here intentionally. The PermissionGuard passes when
+   * no permission metadata is set, so any JWT-authenticated user can reach this
    * endpoint. @Public() is NOT used because we still need JWT auth to extract
    * the caller's roleId via @CurrentUser('roleId').
    *
@@ -85,7 +82,6 @@ export class RolesController {
   }
 
   @Get(':id/permissions')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'read')
   @ApiOperation({ summary: 'Get role permissions (admin only)' })
   getPermissions(@Param('id', ParseUUIDPipe) id: string) {
@@ -93,9 +89,8 @@ export class RolesController {
   }
 
   @Post(':id/permissions')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'update')
-  @ApiOperation({ summary: 'Set role permissions (Super_Admin only)' })
+  @ApiOperation({ summary: 'Set role permissions' })
   setPermissions(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SetPermissionsDto,

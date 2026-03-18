@@ -7,7 +7,6 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   Req,
   Res,
@@ -41,12 +40,10 @@ import {
 import { CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
 import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
-import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Accounts')
 @ApiBearerAuth()
 @Controller('accounts')
-@UseGuards(PermissionGuard)
 export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 

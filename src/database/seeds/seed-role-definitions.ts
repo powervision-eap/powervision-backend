@@ -312,6 +312,7 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     assessments: 'write',
     feedbacks: 'read',
     dashboard: 'read',
+    mobile_client_portal: 'write',
   }),
 
   EAPCounseling_Counselor: defaultPerms({
@@ -323,6 +324,7 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     critical_case: 'write',
     assessments: 'write',
     dashboard: 'navigate',
+    mobile_client_portal: 'write',
   }),
 
   EAPIntakeSupport_Manager: defaultPerms({

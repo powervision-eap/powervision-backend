@@ -30,7 +30,7 @@ import {
   ResendOtpDto,
   UpdateSelfDto,
 } from './dto';
-import { Public, CurrentUser, NoCache, Roles } from '@/common/decorators';
+import { Public, CurrentUser, NoCache } from '@/common/decorators';
 import { resolveIp } from '@/common/utils';
 import { User } from '@/database/entities';
 
@@ -144,7 +144,6 @@ export class AuthController {
 
   @Post('change-password')
   @ApiBearerAuth()
-  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Change password (authenticated)' })
   changePassword(
     @Body() dto: ChangePasswordDto,
@@ -203,7 +202,6 @@ export class AuthController {
 
   @Post('logout')
   @ApiBearerAuth()
-  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Logout and revoke sessions' })
   logout(
     @CurrentUser('sub') userId: string,
@@ -217,7 +215,6 @@ export class AuthController {
   @Get('profile')
   @ApiBearerAuth()
   @NoCache() // user-specific endpoint — shared URL-based cache key would leak User A's profile to User B
-  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Get current user profile' })
   getProfile(@CurrentUser('sub') userId: string) {
     return this.authService.getProfile(userId);
@@ -226,7 +223,6 @@ export class AuthController {
   @Get('login-history')
   @ApiBearerAuth()
   @Throttle({ default: { limit: 30, ttl: 60000 } })
-  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Get login history for current user' })
   getLoginHistory(
     @CurrentUser('sub') userId: string,
@@ -239,7 +235,6 @@ export class AuthController {
   @Patch('profile')
   @ApiBearerAuth()
   @Throttle({ default: { limit: 10, ttl: 60000 } })
-  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Update own profile (self-service)' })
   updateProfile(
     @Body() dto: UpdateSelfDto,
@@ -254,7 +249,6 @@ export class AuthController {
   @Post('profile/photo')
   @ApiBearerAuth()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
-  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Upload profile photo (multipart/form-data, field: "file")' })
   async uploadProfilePhoto(
     @CurrentUser('sub') userId: string,
@@ -281,7 +275,6 @@ export class AuthController {
   @Delete('profile/photo')
   @ApiBearerAuth()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
-  @Roles() // any authenticated user
   @ApiOperation({ summary: 'Delete profile photo' })
   deleteProfilePhoto(
     @CurrentUser('sub') userId: string,

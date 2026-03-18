@@ -20,7 +20,7 @@ import {
   ReviewCriticalCaseDto,
   ResolveCriticalCaseDto,
 } from './dto';
-import { Roles, RequirePermission } from '@/common/decorators';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
@@ -34,16 +34,6 @@ export class CriticalCasesController {
   constructor(private readonly criticalCasesService: CriticalCasesService) {}
 
   @Post()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'create')
   @ApiOperation({ summary: 'Create critical case screening' })
   async create(@Body() dto: CreateCriticalCaseDto, @CurrentUser('sub') actorId: string) {
@@ -51,16 +41,6 @@ export class CriticalCasesController {
   }
 
   @Get()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get all critical cases (paginated)' })
   @ApiPaginated(CriticalCase)
@@ -72,16 +52,6 @@ export class CriticalCasesController {
   }
 
   @Get('dashboard')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get critical cases dashboard stats' })
   async getDashboard() {
@@ -89,16 +59,6 @@ export class CriticalCasesController {
   }
 
   @Get('risk/:riskLevel')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get critical cases by risk level (paginated)' })
   @ApiPaginated(CriticalCase)
@@ -111,16 +71,6 @@ export class CriticalCasesController {
   }
 
   @Get('case/:caseId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get critical cases by case ID' })
   async findByCase(@Param('caseId', ParseUuidPipe) caseId: string) {
@@ -128,16 +78,6 @@ export class CriticalCasesController {
   }
 
   @Get(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get critical case by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
@@ -145,16 +85,6 @@ export class CriticalCasesController {
   }
 
   @Get(':id/risk-factors')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get risk/protective factors for a critical case' })
   async getRiskFactors(@Param('id', ParseUuidPipe) id: string) {
@@ -162,16 +92,6 @@ export class CriticalCasesController {
   }
 
   @Post(':id/risk-factors')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'create')
   @ApiOperation({ summary: 'Add a risk or protective factor' })
   async addRiskFactor(
@@ -183,16 +103,6 @@ export class CriticalCasesController {
   }
 
   @Get(':id/safety-plan')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'read')
   @ApiOperation({ summary: 'Get safety plan for a critical case' })
   async getSafetyPlan(@Param('id', ParseUuidPipe) id: string) {
@@ -200,16 +110,6 @@ export class CriticalCasesController {
   }
 
   @Post(':id/safety-plan')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'create')
   @ApiOperation({ summary: 'Create safety plan for a critical case' })
   async createSafetyPlan(
@@ -221,16 +121,6 @@ export class CriticalCasesController {
   }
 
   @Post(':id/notify')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'update')
   @ApiOperation({ summary: 'Send notification for a critical case' })
   async notify(
@@ -242,16 +132,6 @@ export class CriticalCasesController {
   }
 
   @Patch(':id/review')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'update')
   @ApiOperation({ summary: 'Mark critical case as reviewed' })
   async review(
@@ -263,16 +143,6 @@ export class CriticalCasesController {
   }
 
   @Patch(':id/resolve')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'update')
   @ApiOperation({ summary: 'Resolve a critical case' })
   async resolve(
@@ -284,16 +154,6 @@ export class CriticalCasesController {
   }
 
   @Patch(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'update')
   @ApiOperation({ summary: 'Update critical case' })
   async update(
@@ -305,16 +165,6 @@ export class CriticalCasesController {
   }
 
   @Delete(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPCounseling_Manager',
-    'EAPCounseling_Counselor',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('critical_case', 'delete')
   @ApiOperation({ summary: 'Soft delete critical case' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

@@ -1,15 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  Query,
-  UseGuards,
-  HttpCode,
-} from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, HttpCode } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { SourceTriggersService } from './source-triggers.service';
 import {
@@ -18,20 +7,17 @@ import {
   CreateSourceTriggerSubcategoryDto,
   UpdateSourceTriggerSubcategoryDto,
 } from './dto';
-import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
+import { CurrentUser, RequirePermission } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
 import { AdminPaginationDto } from '@/common/dto';
-import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Source Triggers')
 @ApiBearerAuth()
 @Controller('source-triggers')
-@UseGuards(PermissionGuard)
 export class SourceTriggersController {
   constructor(private readonly sourceTriggersService: SourceTriggersService) {}
 
   @Get()
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get all source/trigger categories' })
   findAll(@Query() pagination: AdminPaginationDto) {
@@ -39,7 +25,6 @@ export class SourceTriggersController {
   }
 
   @Get(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get source/trigger category by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
@@ -47,7 +32,6 @@ export class SourceTriggersController {
   }
 
   @Post()
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'create')
   @ApiOperation({ summary: 'Create source/trigger category' })
   create(@Body() dto: CreateSourceTriggerDto, @CurrentUser('sub') actorId: string) {
@@ -55,7 +39,6 @@ export class SourceTriggersController {
   }
 
   @Patch(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'update')
   @ApiOperation({ summary: 'Update source/trigger category' })
   update(
@@ -68,7 +51,6 @@ export class SourceTriggersController {
 
   @Delete(':id')
   @HttpCode(204)
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'delete')
   @ApiOperation({ summary: 'Archive source/trigger category' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
@@ -76,7 +58,6 @@ export class SourceTriggersController {
   }
 
   @Get(':id/subcategories')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get sub-options for a source/trigger category' })
   getSubcategories(@Param('id', ParseUuidPipe) id: string) {
@@ -84,7 +65,6 @@ export class SourceTriggersController {
   }
 
   @Post(':id/subcategories')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'create')
   @ApiOperation({ summary: 'Create sub-option for a source/trigger category' })
   createSubcategory(
@@ -96,7 +76,6 @@ export class SourceTriggersController {
   }
 
   @Patch('subcategories/:subId')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'update')
   @ApiOperation({ summary: 'Update source/trigger sub-option' })
   updateSubcategory(
@@ -109,7 +88,6 @@ export class SourceTriggersController {
 
   @Delete('subcategories/:subId')
   @HttpCode(204)
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'delete')
   @ApiOperation({ summary: 'Delete source/trigger sub-option' })
   deleteSubcategory(

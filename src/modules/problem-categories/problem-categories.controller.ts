@@ -1,15 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  Query,
-  UseGuards,
-  HttpCode,
-} from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, HttpCode } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { ProblemCategoriesService } from './problem-categories.service';
 import {
@@ -18,20 +7,17 @@ import {
   CreateProblemSubcategoryDto,
   UpdateProblemSubcategoryDto,
 } from './dto';
-import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
+import { CurrentUser, RequirePermission } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
 import { AdminPaginationDto } from '@/common/dto';
-import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Presenting Problems')
 @ApiBearerAuth()
 @Controller('problem-categories')
-@UseGuards(PermissionGuard)
 export class ProblemCategoriesController {
   constructor(private readonly problemCategoriesService: ProblemCategoriesService) {}
 
   @Get()
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get all primary presenting issues' })
   findAll(@Query() pagination: AdminPaginationDto) {
@@ -39,7 +25,6 @@ export class ProblemCategoriesController {
   }
 
   @Get(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get primary presenting issue by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
@@ -47,7 +32,6 @@ export class ProblemCategoriesController {
   }
 
   @Post()
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'create')
   @ApiOperation({ summary: 'Create primary presenting issue' })
   create(@Body() dto: CreateProblemCategoryDto, @CurrentUser('sub') actorId: string) {
@@ -55,7 +39,6 @@ export class ProblemCategoriesController {
   }
 
   @Patch(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'update')
   @ApiOperation({ summary: 'Update primary presenting issue' })
   update(
@@ -68,7 +51,6 @@ export class ProblemCategoriesController {
 
   @Delete(':id')
   @HttpCode(204)
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'delete')
   @ApiOperation({ summary: 'Archive primary presenting issue' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
@@ -76,7 +58,6 @@ export class ProblemCategoriesController {
   }
 
   @Get(':id/subcategories')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get sub-issues for a primary presenting issue' })
   getSubcategories(@Param('id', ParseUuidPipe) id: string) {
@@ -84,7 +65,6 @@ export class ProblemCategoriesController {
   }
 
   @Post(':id/subcategories')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'create')
   @ApiOperation({ summary: 'Create sub-issue for a primary presenting issue' })
   createSubcategory(
@@ -96,7 +76,6 @@ export class ProblemCategoriesController {
   }
 
   @Patch('subcategories/:subId')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'update')
   @ApiOperation({ summary: 'Update primary presenting sub-issue' })
   updateSubcategory(
@@ -109,7 +88,6 @@ export class ProblemCategoriesController {
 
   @Delete('subcategories/:subId')
   @HttpCode(204)
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('settings_management', 'delete')
   @ApiOperation({ summary: 'Delete primary presenting sub-issue' })
   deleteSubcategory(

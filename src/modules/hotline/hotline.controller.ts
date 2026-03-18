@@ -18,7 +18,6 @@ import {
   BookSessionDto,
   LinkCaseDto,
 } from './dto';
-import { Roles } from '@/common/decorators/roles.decorator';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
@@ -33,14 +32,6 @@ export class HotlineController {
   constructor(private readonly hotlineService: HotlineService) {}
 
   @Post()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'create')
   @ApiOperation({ summary: 'Create hotline call log' })
   async create(@Body() dto: CreateHotlineLogDto, @CurrentUser('sub') actorId: string) {
@@ -48,14 +39,6 @@ export class HotlineController {
   }
 
   @Get()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get all hotline logs (paginated)' })
   @ApiPaginated(HotlineLog)
@@ -67,14 +50,6 @@ export class HotlineController {
   }
 
   @Get('lookup-employee')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Search employees by name, ID, or company code' })
   async lookupEmployee(@Query('search') search: string) {
@@ -82,14 +57,6 @@ export class HotlineController {
   }
 
   @Get('late-logs')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get late log entries (exception report)' })
   @ApiPaginated(HotlineLog)
@@ -101,14 +68,6 @@ export class HotlineController {
   }
 
   @Get('call-history/:employeeId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get call history for an employee' })
   @ApiPaginated(HotlineLog)
@@ -121,14 +80,6 @@ export class HotlineController {
   }
 
   @Get('account/:accountId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get hotline logs by account (paginated)' })
   @ApiPaginated(HotlineLog)
@@ -141,14 +92,6 @@ export class HotlineController {
   }
 
   @Get(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get hotline log by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
@@ -156,14 +99,6 @@ export class HotlineController {
   }
 
   @Post(':id/quick-register')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'create')
   @ApiOperation({ summary: 'Quick-register a new employee during a hotline call' })
   async quickRegister(@Body() dto: QuickRegisterDto, @CurrentUser('sub') actorId: string) {
@@ -171,14 +106,6 @@ export class HotlineController {
   }
 
   @Post(':id/link-case')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'update')
   @ApiOperation({ summary: 'Link hotline log to an existing case' })
   async linkCase(
@@ -190,14 +117,6 @@ export class HotlineController {
   }
 
   @Post(':id/book-session')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'create')
   @ApiOperation({ summary: 'Book a session from a hotline call' })
   async bookSession(
@@ -209,14 +128,6 @@ export class HotlineController {
   }
 
   @Patch(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'update')
   @ApiOperation({ summary: 'Update hotline log' })
   async update(
@@ -228,14 +139,6 @@ export class HotlineController {
   }
 
   @Delete(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'EAPIntakeSupport_Manager',
-    'EAPIntakeSupport_Staff',
-  )
   @RequirePermission('hotline_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete hotline log' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

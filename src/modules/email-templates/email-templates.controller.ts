@@ -1,54 +1,41 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  ParseUUIDPipe,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
+import { CurrentUser, RequirePermission } from '@/common/decorators';
 import { EmailTemplatesService } from './email-templates.service';
 import { CreateEmailTemplateDto, UpdateEmailTemplateDto } from './dto';
-import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Email Templates')
 @Controller('email-templates')
 @ApiBearerAuth()
-@UseGuards(PermissionGuard)
 export class EmailTemplatesController {
   constructor(private readonly emailTemplatesService: EmailTemplatesService) {}
 
+  // Email templates are system content, not user/role entities.
+  // Gated on settings_management to prevent roles with user_role_security access
+  // (e.g. future HR admin roles) from inadvertently inheriting template CRUD.
   @Get()
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('user_role_security', 'read')
+  @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'List all email templates' })
   findAll() {
     return this.emailTemplatesService.findAll();
   }
 
   @Get(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('user_role_security', 'read')
+  @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get email template by ID' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.emailTemplatesService.findById(id);
   }
 
   @Post()
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('user_role_security', 'create')
+  @RequirePermission('settings_management', 'create')
   @ApiOperation({ summary: 'Create email template' })
   create(@Body() dto: CreateEmailTemplateDto, @CurrentUser('sub') actorId: string) {
     return this.emailTemplatesService.create(dto, actorId);
   }
 
   @Patch(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('user_role_security', 'update')
+  @RequirePermission('settings_management', 'update')
   @ApiOperation({ summary: 'Update email template' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -59,8 +46,7 @@ export class EmailTemplatesController {
   }
 
   @Delete(':id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
-  @RequirePermission('user_role_security', 'delete')
+  @RequirePermission('settings_management', 'delete')
   @ApiOperation({ summary: 'Delete email template' })
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.emailTemplatesService.remove(id, actorId);

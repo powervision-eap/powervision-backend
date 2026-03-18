@@ -7,28 +7,21 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   ParseIntPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
-import { Roles, CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
+import { CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
-import { PermissionGuard } from '@/common/guards';
 
 @ApiTags('Users')
 @ApiBearerAuth()
 @Controller('users')
-@UseGuards(PermissionGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
-  // RolesGuard grants access to ANY role with adminAccess=true,
-  // not exclusively Super_Admin. Service-layer adminAccess check
-  // provides defense-in-depth validation.
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'create')
   @ApiOperation({
     summary: 'Create user (Super_Admin, InformationSystems_Admin, SystemsMaintenance_Admin)',
@@ -39,13 +32,6 @@ export class UsersController {
   }
 
   @Get()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-    'AccountManagement_Manager',
-  )
   @RequirePermission('user_role_security', 'read')
   @NoCache() // paginated + filtered — cache key varies by query params, manual invalidation is unreliable
   @ApiOperation({ summary: 'Get all users' })
@@ -80,13 +66,6 @@ export class UsersController {
   }
 
   @Get(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'EAPCounseling_Manager',
-    'AccountManagement_Manager',
-  )
   @RequirePermission('user_role_security', 'read')
   @NoCache() // user-specific — same concern as /auth/profile
   @ApiOperation({ summary: 'Get user by ID' })
@@ -95,10 +74,6 @@ export class UsersController {
   }
 
   @Patch(':id')
-  // RolesGuard grants access to ANY role with adminAccess=true,
-  // not exclusively Super_Admin. Service-layer adminAccess check
-  // provides defense-in-depth validation.
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'update')
   @ApiOperation({
     summary: 'Update user (Super_Admin, InformationSystems_Admin, SystemsMaintenance_Admin)',
@@ -113,10 +88,6 @@ export class UsersController {
   }
 
   @Post(':id/unlock')
-  // RolesGuard grants access to ANY role with adminAccess=true,
-  // not exclusively Super_Admin. Service-layer adminAccess check
-  // provides defense-in-depth validation.
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'update')
   @ApiOperation({
     summary:
@@ -129,10 +100,6 @@ export class UsersController {
   }
 
   @Delete(':id')
-  // RolesGuard grants access to ANY role with adminAccess=true,
-  // not exclusively Super_Admin. Service-layer adminAccess check
-  // provides defense-in-depth validation.
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('user_role_security', 'delete')
   @ApiOperation({
     summary: 'Delete user (Super_Admin, InformationSystems_Admin, SystemsMaintenance_Admin)',

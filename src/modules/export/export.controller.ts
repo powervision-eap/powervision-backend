@@ -1,7 +1,6 @@
 import { Controller, Get, Post, Query, Res, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { FastifyReply } from 'fastify';
-import { Roles } from '@/common/decorators';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { ExportService } from './export.service';
 import { QueueExportDto } from './dto';
@@ -13,20 +12,6 @@ export class ExportController {
   constructor(private readonly exportService: ExportService) {}
 
   @Get('employees')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Export employees as CSV or XLSX' })
   @ApiQuery({ name: 'accountId', required: true, type: String })
@@ -45,20 +30,6 @@ export class ExportController {
   }
 
   @Get('cases')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Export cases as CSV or XLSX' })
   @ApiQuery({ name: 'accountId', required: false, type: String })
@@ -77,20 +48,6 @@ export class ExportController {
   }
 
   @Post('queue')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Queue large export for background processing' })
   async queueExport(@Body() dto: QueueExportDto) {

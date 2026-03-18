@@ -12,7 +12,7 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { EmployeesService } from './employees.service';
 import { CreateEmployeeDto, UpdateEmployeeDto, EmployeeCountsByStatusDto } from './dto';
-import { Roles, RequirePermission, NoCache } from '@/common/decorators';
+import { RequirePermission, NoCache } from '@/common/decorators';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
@@ -26,17 +26,6 @@ export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
 
   @Post()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'create')
   @ApiOperation({ summary: 'Create new employee' })
   async create(@Body() dto: CreateEmployeeDto, @CurrentUser('sub') actorId: string) {
@@ -45,17 +34,6 @@ export class EmployeesController {
 
   @Get()
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all employees (paginated)' })
   @ApiPaginated(Employee)
@@ -68,17 +46,6 @@ export class EmployeesController {
 
   @Get('pending')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get pending employees (paginated)' })
   @ApiPaginated(Employee)
@@ -91,17 +58,6 @@ export class EmployeesController {
 
   @Get('account/:accountId')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get employees by account (paginated)' })
   @ApiPaginated(Employee)
@@ -115,17 +71,6 @@ export class EmployeesController {
 
   @Get('account/:accountId/counts')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get employee status counts for an account' })
   @ApiResponse({ status: 200, type: EmployeeCountsByStatusDto })
@@ -137,17 +82,6 @@ export class EmployeesController {
 
   @Get(':id')
   @NoCache()
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get employee by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
@@ -155,17 +89,6 @@ export class EmployeesController {
   }
 
   @Patch(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update employee' })
   async update(
@@ -177,17 +100,6 @@ export class EmployeesController {
   }
 
   @Patch(':id/approve')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Approve pending employee' })
   async approve(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
@@ -195,17 +107,6 @@ export class EmployeesController {
   }
 
   @Delete(':id')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'Regular_User_Admin',
-  )
   @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Soft delete employee' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {

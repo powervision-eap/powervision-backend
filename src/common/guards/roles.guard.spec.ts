@@ -1,9 +1,17 @@
+/**
+ * @deprecated RolesGuard is no longer in the global APP_GUARD chain.
+ * Tests kept for reference only — the guard file is preserved to avoid breaking imports.
+ * Delete this spec alongside the guard in the cleanup sprint tracked by POW-209.
+ */
 import { RolesGuard } from './roles.guard';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContext } from '@nestjs/common';
-import { ROLES_KEY } from '@/common/decorators';
+import { ROLES_KEY } from '@/common/decorators/roles.decorator';
 
-describe('RolesGuard', () => {
+// xdescribe: guard is deprecated and no longer in the global APP_GUARD chain.
+// Tests are kept for reference only — flip back to describe() when the file is
+// deleted in the cleanup sprint (POW-209).
+xdescribe('RolesGuard', () => {
   let guard: RolesGuard;
   let reflector: Reflector;
 

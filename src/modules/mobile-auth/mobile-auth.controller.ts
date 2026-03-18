@@ -3,7 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Public } from '@/common/decorators/public.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
-import { Roles } from '@/common/decorators';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { resolveIp } from '@/common/utils';
 import { MobileAuthService } from './mobile-auth.service';
 import {
@@ -73,7 +73,7 @@ export class MobileAuthController {
   }
 
   @Post('consent')
-  @Roles('Regular_User', 'Regular_User_Admin')
+  @RequirePermission('mobile_client_portal', 'create')
   @ApiOperation({ summary: 'Accept data privacy consent' })
   async acceptConsent(
     @CurrentUser('sub') employeeId: string,
@@ -92,14 +92,14 @@ export class MobileAuthController {
   }
 
   @Get('consent')
-  @Roles('Regular_User', 'Regular_User_Admin')
+  @RequirePermission('mobile_client_portal', 'read')
   @ApiOperation({ summary: 'Get consent history' })
   async getConsent(@CurrentUser('sub') employeeId: string) {
     return this.mobileAuthService.getConsent(employeeId);
   }
 
   @Post('register-dependent')
-  @Roles('Regular_User', 'Regular_User_Admin')
+  @RequirePermission('mobile_client_portal', 'create')
   @ApiOperation({ summary: 'Register a dependent using time-limited code' })
   async registerDependent(
     @CurrentUser('sub') employeeId: string,

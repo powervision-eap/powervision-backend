@@ -3,7 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ContentService } from './content.service';
 import { CreateFaqDto, UpdateFaqDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
-import { Roles, RequirePermission } from '@/common/decorators';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { Public } from '@/common/decorators/public.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 
@@ -28,7 +28,6 @@ export class ContentController {
   }
 
   @Post('faqs')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('content_pages', 'update')
   @ApiOperation({ summary: 'Create a FAQ' })
   async createFaq(@Body() dto: CreateFaqDto, @CurrentUser('sub') actorId: string) {
@@ -36,7 +35,6 @@ export class ContentController {
   }
 
   @Patch('faqs/:id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('content_pages', 'update')
   @ApiOperation({ summary: 'Update a FAQ' })
   async updateFaq(
@@ -48,7 +46,6 @@ export class ContentController {
   }
 
   @Delete('faqs/:id')
-  @Roles('Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin')
   @RequirePermission('content_pages', 'update')
   @ApiOperation({ summary: 'Delete a FAQ' })
   async deleteFaq(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
@@ -56,7 +53,6 @@ export class ContentController {
   }
 
   @Get('eap-scope/:accountId')
-  @Roles() // any authenticated user — no role restriction
   @ApiOperation({ summary: 'Get EAP scope info for an account' })
   async getEapScope(@Param('accountId', ParseUuidPipe) accountId: string) {
     return this.contentService.getEapScope(accountId);

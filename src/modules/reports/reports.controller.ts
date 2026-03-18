@@ -2,7 +2,6 @@ import { Controller, Get, Post, Param, Query, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
 import { QueueReportExportDto } from './dto';
-import { Roles } from '@/common/decorators/roles.decorator';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
@@ -14,20 +13,6 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Get('dashboard')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get dashboard summary (overall stats)' })
   async getDashboardSummary() {
@@ -35,20 +20,6 @@ export class ReportsController {
   }
 
   @Get('utilization')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('utilization_reports', 'read')
   @ApiOperation({ summary: 'Get utilization report (sessions completed vs contract limits)' })
   @ApiQuery({ name: 'startDate', required: false, type: String })
@@ -63,20 +34,6 @@ export class ReportsController {
   }
 
   @Get('utilization/detailed')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('utilization_reports', 'read')
   @ApiOperation({ summary: 'Get detailed utilization report with demographics and trends' })
   @ApiQuery({ name: 'accountId', required: true, type: String })
@@ -95,20 +52,6 @@ export class ReportsController {
   }
 
   @Get('accounts/listing')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({
     summary: 'Get all accounts listing with contracts, utilization, employee counts',
@@ -118,20 +61,6 @@ export class ReportsController {
   }
 
   @Get('account/:accountId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get account report (cases, sessions, employees)' })
   async getAccountReport(@Param('accountId', ParseUuidPipe) accountId: string) {
@@ -139,20 +68,6 @@ export class ReportsController {
   }
 
   @Get('hr-dashboard/:accountId')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get HR POC read-only dashboard for a company' })
   async getHrDashboard(@Param('accountId', ParseUuidPipe) accountId: string) {
@@ -160,20 +75,6 @@ export class ReportsController {
   }
 
   @Get('engagement')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get engagement report (cases, sessions, cancellation/no-show rates)' })
   @ApiQuery({ name: 'startDate', required: true, type: String })
@@ -186,20 +87,6 @@ export class ReportsController {
   }
 
   @Post('export')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Queue a report export (PDF/CSV/XLSX)' })
   async queueExport(@Body() dto: QueueReportExportDto, @CurrentUser('sub') actorId: string) {
@@ -207,20 +94,6 @@ export class ReportsController {
   }
 
   @Get('user-summary')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get user/employee summary report' })
   async getUserSummaryReport() {
@@ -228,20 +101,6 @@ export class ReportsController {
   }
 
   @Get('account-summary')
-  @Roles(
-    'Super_Admin',
-    'InformationSystems_Admin',
-    'SystemsMaintenance_Admin',
-    'AccountManagement_Admin',
-    'AccountManagement_Manager',
-    'AccountManagement_Staff',
-    'Accounting_Manager',
-    'Accounting_Staff',
-    'EAPCounseling_Manager',
-    'EAPIntakeSupport_Manager',
-    'TrainingServices_Manager',
-    'Regular_User_Admin',
-  )
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Get account summary report' })
   @ApiQuery({ name: 'search', required: false, type: String })
