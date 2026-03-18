@@ -73,7 +73,7 @@ export class MobileAuthController {
   }
 
   @Post('consent')
-  @Roles('Regular_User')
+  @Roles('Regular_User', 'Regular_User_Admin')
   @ApiOperation({ summary: 'Accept data privacy consent' })
   async acceptConsent(
     @CurrentUser('sub') employeeId: string,
@@ -92,14 +92,14 @@ export class MobileAuthController {
   }
 
   @Get('consent')
-  @Roles('Regular_User')
+  @Roles('Regular_User', 'Regular_User_Admin')
   @ApiOperation({ summary: 'Get consent history' })
   async getConsent(@CurrentUser('sub') employeeId: string) {
     return this.mobileAuthService.getConsent(employeeId);
   }
 
   @Post('register-dependent')
-  @Roles('Regular_User')
+  @Roles('Regular_User', 'Regular_User_Admin')
   @ApiOperation({ summary: 'Register a dependent using time-limited code' })
   async registerDependent(
     @CurrentUser('sub') employeeId: string,

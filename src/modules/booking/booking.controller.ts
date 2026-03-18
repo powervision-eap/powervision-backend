@@ -9,7 +9,7 @@ import { Roles } from '@/common/decorators/roles.decorator';
 @ApiTags('Booking')
 @ApiBearerAuth()
 @Controller('mobile/booking')
-@Roles('Regular_User')
+@Roles('Regular_User', 'Regular_User_Admin')
 export class BookingController {
   constructor(private readonly bookingService: BookingService) {}
 

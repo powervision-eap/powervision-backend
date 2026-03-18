@@ -21,6 +21,7 @@ function getSenderType(user: JwtPayload): string {
 @Controller('mobile/chat')
 @Roles(
   'Regular_User',
+  'Regular_User_Admin',
   'EAPCounseling_Counselor',
   'EAPCounseling_Manager',
   'Super_Admin',

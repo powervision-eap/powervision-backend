@@ -290,14 +290,23 @@ async function seed() {
       cmsAccess: true,
       mobileAccess: false,
     },
-    // ── Client users (mobile app) ────────────────────────────────────────────
+    // ── Client users ─────────────────────────────────────────────────────────
     {
       name: 'Regular_User',
-      displayName: 'Client User',
-      description: 'Client HR, People Leader, Employee, and Employee Dependents.',
+      displayName: 'Client Employee and Dependent',
+      description: 'Mobile-only client user (employee or dependent).',
       isSystem: true,
       adminAccess: false,
       cmsAccess: false,
+      mobileAccess: true,
+    },
+    {
+      name: 'Regular_User_Admin',
+      displayName: 'Client HR and People Leader',
+      description: 'Client HR and People Leaders with CMS and mobile access.',
+      isSystem: true,
+      adminAccess: false,
+      cmsAccess: true,
       mobileAccess: true,
     },
   ];
@@ -569,6 +578,23 @@ async function seed() {
       mobile_dashboard: 'read',
       mobile_reports: 'read',
     }),
+
+    // Client HR and People Leader — CMS read access to accounts/employees + mobile
+    Regular_User_Admin: defaultPerms({
+      user_profile: 'read',
+      account_management: 'read',
+      eap_contract: 'read',
+      employee_bulk_upload: 'write',
+      utilization_reports: 'read',
+      regular_reports: 'read',
+      dashboard: 'read',
+      mobile_client_portal: 'write',
+      mobile_scheduler: 'write',
+      mobile_client_history: 'read',
+      mobile_feedback: 'create',
+      mobile_dashboard: 'read',
+      mobile_reports: 'read',
+    }),
   };
 
   for (const [roleName, modulePerms] of Object.entries(rolePermissions)) {
@@ -591,7 +617,7 @@ async function seed() {
 
     if (perms.length > 0) await permissionRepo.save(perms);
   }
-  console.log('Seeded role permissions (15 roles × 30 modules)');
+  console.log('Seeded role permissions (16 roles × 30 modules)');
 
   // 3. Create super admin user via secure admin setup
   // NOTE: Initial admin account must be created via secure admin-setup script or environment variable.

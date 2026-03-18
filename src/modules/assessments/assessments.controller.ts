@@ -54,6 +54,7 @@ export class AssessmentsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'create')
   @ApiOperation({ summary: 'Start a new screening (creates draft)' })
@@ -69,6 +70,7 @@ export class AssessmentsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'update')
   @ApiOperation({ summary: 'Save draft progress (partial answers)' })
@@ -88,6 +90,7 @@ export class AssessmentsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Check for incomplete screening of given type' })
@@ -103,6 +106,7 @@ export class AssessmentsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'delete')
   @ApiOperation({ summary: 'Cancel a draft screening (soft delete)' })
@@ -136,6 +140,7 @@ export class AssessmentsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: 'Get a specific screening result by ID' })
@@ -151,6 +156,7 @@ export class AssessmentsController {
     'EAPCounseling_Manager',
     'EAPCounseling_Counselor',
     'Regular_User',
+    'Regular_User_Admin',
   )
   @RequirePermission('assessments', 'read')
   @ApiOperation({ summary: "Get current user's completed screening history" })

@@ -45,6 +45,7 @@ export class EmployeesController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Manager',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all employees (paginated)' })
@@ -63,6 +64,7 @@ export class EmployeesController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Manager',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get pending employees (paginated)' })
@@ -81,6 +83,7 @@ export class EmployeesController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Manager',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get employees by account (paginated)' })
@@ -100,6 +103,7 @@ export class EmployeesController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Manager',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get employee status counts for an account' })
@@ -117,6 +121,7 @@ export class EmployeesController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Manager',
+    'Regular_User_Admin',
   )
   @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get employee by ID' })

@@ -8,7 +8,7 @@ import { Roles } from '@/common/decorators/roles.decorator';
 @ApiTags('Notifications')
 @ApiBearerAuth()
 @Controller('mobile/notifications')
-@Roles('Regular_User')
+@Roles('Regular_User', 'Regular_User_Admin')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 

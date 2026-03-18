@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Param, Body, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles, CurrentUser } from '@/common/decorators';
+import { Roles, CurrentUser, RequirePermission } from '@/common/decorators';
 import { ImportService } from './import.service';
 import { IsString, IsUUID, IsInt, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
@@ -36,7 +36,10 @@ export class ImportController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'Regular_User_Admin',
   )
+  @RequirePermission('employee_bulk_upload', 'create')
   @ApiOperation({ summary: 'Start employee bulk import' })
   createImport(@Body() dto: CreateImportJobDto, @CurrentUser('sub') actorId: string) {
     return this.importService.createJob(
@@ -55,7 +58,10 @@ export class ImportController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'Regular_User_Admin',
   )
+  @RequirePermission('employee_bulk_upload', 'read')
   @ApiOperation({ summary: 'List import jobs by account' })
   getJobs(@Param('accountId') accountId: string) {
     return this.importService.findByAccount(accountId);
@@ -67,7 +73,10 @@ export class ImportController {
     'InformationSystems_Admin',
     'SystemsMaintenance_Admin',
     'AccountManagement_Admin',
+    'AccountManagement_Manager',
+    'Regular_User_Admin',
   )
+  @RequirePermission('employee_bulk_upload', 'read')
   @ApiOperation({ summary: 'Get import job status' })
   getJob(@Param('id', ParseUUIDPipe) id: string) {
     return this.importService.findById(id);

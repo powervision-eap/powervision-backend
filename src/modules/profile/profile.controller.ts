@@ -14,7 +14,7 @@ import { Roles } from '@/common/decorators/roles.decorator';
 @ApiTags('Profile')
 @ApiBearerAuth()
 @Controller('mobile/profile')
-@Roles('Regular_User')
+@Roles('Regular_User', 'Regular_User_Admin')
 export class ProfileController {
   constructor(private readonly profileService: ProfileService) {}
 
