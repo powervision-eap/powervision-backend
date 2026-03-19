@@ -24,7 +24,10 @@ metadata:
   name: backend-config
 data:
   # ── Environment ──────────────────────────────────────────────────────────────
-  NODE_ENV: "development"
+  # Must be "production" even in the dev AKS cluster so that Azure services
+  # (Blob Storage, SignalR, etc.) are used instead of local filesystem fallbacks.
+  # "development" is only correct when running the backend locally on a dev machine.
+  NODE_ENV: "production"
 
   # ── Redis ────────────────────────────────────────────────────────────────────
   # TLS must be enabled in production (enforced at startup)
