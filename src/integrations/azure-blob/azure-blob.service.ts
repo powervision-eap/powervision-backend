@@ -84,7 +84,12 @@ export class AzureBlobService implements OnModuleInit {
     containerName = 'default',
     contentType?: string,
   ): Promise<string> {
-    const safeName = path.basename(fileName);
+    // Local filesystem: strip to basename only (prevent path traversal on disk).
+    // Azure Blob: preserve the full key (e.g. accountId/uuid.ext) — it's a string
+    // key inside a private container, not a real filesystem path, so subfolders are safe.
+    const safeName = this.isDevelopment
+      ? path.basename(fileName)
+      : fileName.replace(/\.\./g, '').replace(/^\/+/, '');
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
@@ -121,7 +126,9 @@ export class AzureBlobService implements OnModuleInit {
     containerName: string,
     expiresInMinutes = 60,
   ): Promise<string> {
-    const safeName = path.basename(fileName);
+    const safeName = this.isDevelopment
+      ? path.basename(fileName)
+      : fileName.replace(/\.\./g, '').replace(/^\/+/, '');
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
@@ -164,7 +171,9 @@ export class AzureBlobService implements OnModuleInit {
    * Download file from blob storage
    */
   async downloadFile(fileName: string, containerName = 'default'): Promise<Buffer | null> {
-    const safeName = path.basename(fileName);
+    const safeName = this.isDevelopment
+      ? path.basename(fileName)
+      : fileName.replace(/\.\./g, '').replace(/^\/+/, '');
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
@@ -220,7 +229,9 @@ export class AzureBlobService implements OnModuleInit {
    * Delete file from blob storage
    */
   async deleteFile(fileName: string, containerName = 'default'): Promise<void> {
-    const safeName = path.basename(fileName);
+    const safeName = this.isDevelopment
+      ? path.basename(fileName)
+      : fileName.replace(/\.\./g, '').replace(/^\/+/, '');
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
