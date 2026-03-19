@@ -24,10 +24,7 @@ metadata:
   name: backend-config
 data:
   # ── Environment ──────────────────────────────────────────────────────────────
-  # Must be "production" even in the dev AKS cluster so that Azure services
-  # (Blob Storage, SignalR, etc.) are used instead of local filesystem fallbacks.
-  # "development" is only correct when running the backend locally on a dev machine.
-  NODE_ENV: "production"
+  NODE_ENV: "development"
 
   # ── Redis ────────────────────────────────────────────────────────────────────
   # TLS must be enabled in production (enforced at startup)
@@ -88,7 +85,3 @@ data:
   # and email is unavailable — so this key MUST be declared in the dev manifest.
   # ⚠️  NEVER set this in staging or prod overlays.
   SKIP_OTP: "true"
-  # Required alongside SKIP_OTP — decoupled from NODE_ENV so the dev AKS cluster
-  # can run NODE_ENV=production (for Azure services) while still bypassing OTP.
-  # ⚠️  NEVER set this in staging or prod overlays.
-  OTP_BYPASS_ALLOWED: "true"

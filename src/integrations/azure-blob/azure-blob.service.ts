@@ -28,19 +28,20 @@ export class AzureBlobService implements OnModuleInit {
   private blobServiceClient: BlobServiceClient | null = null;
 
   constructor(private readonly configService: ConfigService) {
-    this.isDevelopment = this.configService.get<string>('app.nodeEnv') !== 'production';
     this.localUploadDir = path.join(process.cwd(), 'uploads');
 
-    if (!this.isDevelopment) {
-      const accountUrl = this.configService.get<string>('azure.blob.accountUrl');
-      if (accountUrl) {
-        this.blobServiceClient = new BlobServiceClient(accountUrl, new DefaultAzureCredential());
-        this.logger.log('Connected to Azure Blob Storage via Managed Identity');
-      } else {
-        this.logger.warn('AZURE_STORAGE_ACCOUNT_URL not set — Blob Storage disabled');
-      }
+    // Use Azure Blob whenever AZURE_STORAGE_ACCOUNT_URL is configured —
+    // regardless of NODE_ENV. This lets the dev AKS cluster (NODE_ENV=development)
+    // use real Azure Blob Storage while local developer machines without the
+    // env var automatically fall back to the local filesystem.
+    const accountUrl = this.configService.get<string>('azure.blob.accountUrl');
+    if (accountUrl) {
+      this.isDevelopment = false;
+      this.blobServiceClient = new BlobServiceClient(accountUrl, new DefaultAzureCredential());
+      this.logger.log('Connected to Azure Blob Storage via Managed Identity');
     } else {
-      this.logger.log('Running in development mode (local filesystem)');
+      this.isDevelopment = true;
+      this.logger.log('AZURE_STORAGE_ACCOUNT_URL not set — using local filesystem');
     }
   }
 
@@ -48,6 +49,7 @@ export class AzureBlobService implements OnModuleInit {
     if (this.isDevelopment) {
       try {
         await this.ensureUploadDirectory();
+        this.logger.log(`Local upload directory ready: ${this.localUploadDir}`);
       } catch (error) {
         /* istanbul ignore next */
         this.logger.error(`Failed to create upload directory: ${(error as Error).message}`);
