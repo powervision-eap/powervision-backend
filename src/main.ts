@@ -81,16 +81,18 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ logger: true, bodyLimit: 10 * 1024 * 1024, trustProxy: true }), // 10MB limit; trustProxy required for correct client IP behind Azure App Gateway
+    new FastifyAdapter({ logger: true, bodyLimit: 30 * 1024 * 1024, trustProxy: true }), // 30MB limit (covers 25MB docs + multipart overhead); trustProxy required for correct client IP behind Azure App Gateway
   );
 
-  // Multipart file uploads (for profile photo and future file endpoints)
+  // Multipart file uploads (for profile photo and account document endpoints).
   // Must be registered BEFORE any routes that accept file uploads.
-  // Limits are enforced here as a first line of defence; AuthService validates again.
+  // fileSize is set to 25 MB to match AccountsService.MAX_DOC_SIZE.
+  // Profile-photo uploads enforce their own 2 MB cap in AuthService after
+  // toBuffer() — the global limit just prevents OOM on clearly oversized requests.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   await app.register(require('@fastify/multipart') as Parameters<typeof app.register>[0], {
     limits: {
-      fileSize: 2 * 1024 * 1024, // 2MB
+      fileSize: 25 * 1024 * 1024, // 25MB — matches AccountsService.MAX_DOC_SIZE
       files: 1,
     },
   });
