@@ -452,3 +452,11 @@ else
     && ok "Kustomization committed and pushed" \
     || warn "Auto-commit failed — commit k8s/overlays/${TARGET_ENV}/kustomization.yaml manually"
 fi
+
+# ---------------------------------------------------------------------------
+# Post-deploy reminder
+# ---------------------------------------------------------------------------
+echo ""
+echo -e "${BOLD}💡 Post-deploy verification:${NC}"
+echo -e "   Run ${GREEN}pi \"verify deploy\"${NC} to check Azure resources, costs, and pod health"
+echo ""
