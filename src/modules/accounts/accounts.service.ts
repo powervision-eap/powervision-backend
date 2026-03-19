@@ -13,7 +13,9 @@ import {
   AccountPoc,
   ProgramScope,
   AccountDocument,
+  Role,
 } from '@/database/entities';
+import { UsersService } from '../users/users.service';
 import {
   CreateAccountDto,
   UpdateAccountDto,
@@ -47,8 +49,11 @@ export class AccountsService {
     private readonly programScopeRepository: Repository<ProgramScope>,
     @InjectRepository(AccountDocument)
     private readonly documentRepository: Repository<AccountDocument>,
+    @InjectRepository(Role)
+    private readonly roleRepository: Repository<Role>,
     private readonly auditService: AuditService,
     private readonly azureBlobService: AzureBlobService,
+    private readonly usersService: UsersService,
   ) {}
 
   // --- Document Management ---
@@ -566,11 +571,50 @@ export class AccountsService {
   ): Promise<AccountPoc> {
     const account = await this.findById(accountId);
 
+    // 1. Look up the HR role
+    const hrRole = await this.roleRepository.findOne({
+      where: { name: 'Regular_User_Admin', deletedAt: IsNull() },
+    });
+    if (!hrRole) {
+      throw new BadRequestException(
+        'HR role (Regular_User_Admin) not found — please ensure the database is seeded.',
+      );
+    }
+
+    // 2. Create a linked system user with the HR role and isHrPoc=true.
+    //    UsersService.create() handles: email uniqueness check, password hashing,
+    //    invitation email (when no password provided), role sync, audit log, and
+    //    cache invalidation. No password is passed so a secure temp password is
+    //    auto-generated and emailed to the POC.
+    let user: { id: string };
+    try {
+      user = await this.usersService.create(
+        {
+          email: dto.email,
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          roleId: hrRole.id,
+          isHrPoc: true,
+          isActive: dto.isActive ?? true,
+        },
+        actorId,
+      );
+    } catch (err) {
+      if (err instanceof ConflictException) {
+        throw new ConflictException(
+          `A user with this email already exists. Each POC must have a unique email address.`,
+        );
+      }
+      throw err;
+    }
+
+    // 3. Generate POC code and create the POC record linked to the user
     const code = await this.generatePocCode(account);
     const poc = this.pocRepository.create({
       ...dto,
       code,
       accountId,
+      userId: user.id,
       createdBy: actorId,
     });
 
@@ -579,7 +623,15 @@ export class AccountsService {
       saved = await this.pocRepository.save(poc);
     } catch (err) {
       if ((err as { code?: string }).code === '23505') {
-        throw new ConflictException('POC code collision — please retry');
+        // NOTE: At this point usersService.create() has already succeeded and an
+        // invitation email has been sent. The operation is NOT self-recoverable —
+        // a plain retry will fail with "email already exists". The linked user
+        // account must be removed from User Management before the operator can
+        // retry with the same email address.
+        throw new ConflictException(
+          'POC code collision during save. A linked user account was created — ' +
+            'please delete it from User Management before retrying.',
+        );
       }
       throw err;
     }
@@ -921,7 +973,8 @@ export class AccountsService {
    * KNOWN LIMITATION: race condition in concurrent requests — two calls may read
    * the same count and generate the same code. Mitigated by the DB unique constraint
    * on `account_pocs.code` (PostgreSQL error 23505), caught in `createPoc()` which
-   * throws ConflictException('POC code collision — please retry').
+   * throws ConflictException with a message explaining that the linked user account
+   * must be removed before retrying (the user row is already created by that point).
    * Acceptable for current low-frequency POC creation. Future fix: use a DB sequence
    * or UUID-based suffix (e.g. POC-ABC-<nanoid>).
    *

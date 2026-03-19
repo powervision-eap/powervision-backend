@@ -10,12 +10,14 @@ import {
   AccountPoc,
   ProgramScope,
   AccountDocument,
+  Role,
 } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createAccount } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
+import { UsersService } from '../users/users.service';
 
 describe('AccountsService', () => {
   let service: AccountsService;
@@ -25,9 +27,11 @@ describe('AccountsService', () => {
   let pocRepo: ReturnType<typeof createMockRepository>;
   let programScopeRepo: ReturnType<typeof createMockRepository>;
   let documentRepo: ReturnType<typeof createMockRepository>;
+  let roleRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
   // Transactional entity manager mock — used by update() which wraps saves in a transaction
   let mockManager: { save: jest.Mock; find: jest.Mock };
+  let mockUsersService: { create: jest.Mock };
 
   beforeEach(async () => {
     accountRepo = createMockRepository();
@@ -36,7 +40,9 @@ describe('AccountsService', () => {
     pocRepo = createMockRepository();
     programScopeRepo = createMockRepository();
     documentRepo = createMockRepository();
+    roleRepo = createMockRepository();
     auditService = createMockAuditService();
+    mockUsersService = { create: jest.fn() };
 
     // Wire the transactional manager so update() calls execute synchronously in tests.
     // Cast required because createMockRepository() type doesn't declare `manager`.
@@ -58,6 +64,7 @@ describe('AccountsService', () => {
         { provide: getRepositoryToken(AccountPoc), useValue: pocRepo },
         { provide: getRepositoryToken(ProgramScope), useValue: programScopeRepo },
         { provide: getRepositoryToken(AccountDocument), useValue: documentRepo },
+        { provide: getRepositoryToken(Role), useValue: roleRepo },
         {
           provide: AzureBlobService,
           useValue: {
@@ -67,6 +74,7 @@ describe('AccountsService', () => {
           },
         },
         { provide: AuditService, useValue: auditService },
+        { provide: UsersService, useValue: mockUsersService },
       ],
     }).compile();
 
@@ -502,6 +510,8 @@ describe('AccountsService', () => {
     it('should create POC and log audit', async () => {
       const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
       accountRepo.findOne.mockResolvedValue(account);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'john@test.com' });
       pocRepo.count.mockResolvedValue(0);
       const dto = {
         firstName: 'John',
@@ -513,17 +523,29 @@ describe('AccountsService', () => {
         id: 'poc-id',
         accountId: 'acc-id',
         code: 'POC-ACME01-001',
+        userId: 'user-id',
         ...dto,
       });
 
       const result = await service.createPoc('acc-id', dto as any, 'actor-uuid');
 
+      expect(mockUsersService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'john@test.com',
+          firstName: 'John',
+          lastName: 'Doe',
+          roleId: 'hr-role-id',
+          isHrPoc: true,
+        }),
+        'actor-uuid',
+      );
       expect(pocRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({
           accountId: 'acc-id',
           firstName: 'John',
           code: 'POC-ACME01-001',
           createdBy: 'actor-uuid',
+          userId: 'user-id',
         }),
       );
       expect(pocRepo.save).toHaveBeenCalled();
@@ -541,6 +563,8 @@ describe('AccountsService', () => {
     it('should generate sequential POC codes (second POC gets -002)', async () => {
       const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
       accountRepo.findOne.mockResolvedValue(account);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'jane@test.com' });
       pocRepo.count.mockResolvedValue(1); // already 1 existing POC
       const dto = {
         firstName: 'Jane',
@@ -553,6 +577,7 @@ describe('AccountsService', () => {
         id: 'poc-id-2',
         accountId: 'acc-id',
         code: 'POC-ACME01-002',
+        userId: 'user-id',
         ...dto,
       });
 
@@ -567,6 +592,8 @@ describe('AccountsService', () => {
     it('should use GEN prefix when companyCode is null', async () => {
       const account = createAccount({ id: 'acc-id', companyCode: null });
       accountRepo.findOne.mockResolvedValue(account);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'test@test.com' });
       pocRepo.count.mockResolvedValue(0);
       const dto = {
         firstName: 'Test',
@@ -579,6 +606,7 @@ describe('AccountsService', () => {
         id: 'poc-id-3',
         accountId: 'acc-id',
         code: 'POC-GEN-001',
+        userId: 'user-id',
         ...dto,
       });
 
@@ -598,6 +626,8 @@ describe('AccountsService', () => {
     it('should throw ConflictException on unique constraint violation (POC code collision)', async () => {
       const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
       accountRepo.findOne.mockResolvedValue(account);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'john@test.com' });
       pocRepo.count.mockResolvedValue(0);
       const dto = {
         firstName: 'John',
@@ -610,11 +640,18 @@ describe('AccountsService', () => {
       await expect(service.createPoc('acc-id', dto as any, 'actor-uuid')).rejects.toThrow(
         ConflictException,
       );
+      // usersService.create() succeeds before pocRepository.save() throws — the
+      // linked user (and invitation email) are already committed at this point.
+      // This assertion is intentional: it documents the known orphan-creation
+      // side effect so that any future compensating cleanup is reflected here.
+      expect(mockUsersService.create).toHaveBeenCalledTimes(1);
     });
 
     it('should re-throw unexpected errors from pocRepository.save', async () => {
       const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
       accountRepo.findOne.mockResolvedValue(account);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'john@test.com' });
       pocRepo.count.mockResolvedValue(0);
       const dto = {
         firstName: 'John',
@@ -628,6 +665,168 @@ describe('AccountsService', () => {
       await expect(service.createPoc('acc-id', dto as any, 'actor-uuid')).rejects.toThrow(
         'DB connection lost',
       );
+    });
+
+    // ── New tests for POC→User auto-creation flow ──────────────────────────
+
+    it('should throw BadRequestException if HR role is not found', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      roleRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.createPoc(
+          'acc-id',
+          {
+            firstName: 'John',
+            lastName: 'Doe',
+            email: 'john@test.com',
+            phone: '+639170000001',
+            designation: 'HR Manager',
+          } as any,
+          'actor-uuid',
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockUsersService.create).not.toHaveBeenCalled();
+    });
+
+    it('should throw ConflictException if user email already exists', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockRejectedValue(new ConflictException('Email already exists'));
+
+      await expect(
+        service.createPoc(
+          'acc-id',
+          {
+            firstName: 'John',
+            lastName: 'Doe',
+            email: 'existing@test.com',
+            phone: '+639170000001',
+            designation: 'HR Manager',
+          } as any,
+          'actor-uuid',
+        ),
+      ).rejects.toThrow(ConflictException);
+      expect(pocRepo.create).not.toHaveBeenCalled();
+      expect(pocRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('should create user with isHrPoc=true and Regular_User_Admin role', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.count.mockResolvedValue(0);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'hr@test.com' });
+      pocRepo.save.mockResolvedValue({
+        id: 'poc-id',
+        accountId: 'acc-id',
+        userId: 'user-id',
+        code: 'POC-ACME01-001',
+      });
+
+      const result = await service.createPoc(
+        'acc-id',
+        {
+          firstName: 'HR',
+          lastName: 'Admin',
+          email: 'hr@test.com',
+          phone: '+639170000001',
+          designation: 'HR Manager',
+        } as any,
+        'actor-uuid',
+      );
+
+      expect(mockUsersService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'hr@test.com',
+          firstName: 'HR',
+          lastName: 'Admin',
+          roleId: 'hr-role-id',
+          isHrPoc: true,
+          isActive: true,
+        }),
+        'actor-uuid',
+      );
+      expect(result.userId).toBe('user-id');
+    });
+
+    it('should pass isActive=false to user creation when POC is inactive', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.count.mockResolvedValue(0);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'hr@test.com' });
+      pocRepo.save.mockResolvedValue({
+        id: 'poc-id',
+        accountId: 'acc-id',
+        userId: 'user-id',
+        code: 'POC-ACME01-001',
+      });
+
+      await service.createPoc(
+        'acc-id',
+        {
+          firstName: 'HR',
+          lastName: 'Admin',
+          email: 'hr@test.com',
+          phone: '+639170000001',
+          designation: 'HR Manager',
+          isActive: false,
+        } as any,
+        'actor-uuid',
+      );
+
+      expect(mockUsersService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ isActive: false }),
+        'actor-uuid',
+      );
+    });
+
+    it('should not provide password to UsersService (auto-generate + email)', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      pocRepo.count.mockResolvedValue(0);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'hr@test.com' });
+      pocRepo.save.mockResolvedValue({ id: 'poc-id', userId: 'user-id' });
+
+      await service.createPoc(
+        'acc-id',
+        {
+          firstName: 'HR',
+          lastName: 'Admin',
+          email: 'hr@test.com',
+          phone: '+639170000001',
+          designation: 'HR Manager',
+        } as any,
+        'actor-uuid',
+      );
+
+      const createCall = mockUsersService.create.mock.calls[0][0] as Record<string, unknown>;
+      expect(createCall.password).toBeUndefined();
+    });
+
+    it('should re-throw non-ConflictException errors from UsersService', async () => {
+      const account = createAccount({ id: 'acc-id', companyCode: 'ACME01' });
+      accountRepo.findOne.mockResolvedValue(account);
+      roleRepo.findOne.mockResolvedValue({ id: 'hr-role-id', name: 'Regular_User_Admin' });
+      mockUsersService.create.mockRejectedValue(new Error('DB connection lost'));
+
+      await expect(
+        service.createPoc(
+          'acc-id',
+          {
+            firstName: 'John',
+            lastName: 'Doe',
+            email: 'john@test.com',
+            phone: '+639170000001',
+            designation: 'HR Manager',
+          } as any,
+          'actor-uuid',
+        ),
+      ).rejects.toThrow('DB connection lost');
     });
   });
 

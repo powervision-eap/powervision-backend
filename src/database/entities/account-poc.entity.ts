@@ -1,6 +1,7 @@
 import { Entity, Column, ManyToOne, JoinColumn } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { Account } from './account.entity';
+import { User } from './user.entity';
 
 /**
  * Account POC entity - Client company contacts (HR, Ops, etc.)
@@ -13,6 +14,13 @@ export class AccountPoc extends BaseEntity {
   @ManyToOne(() => Account, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'account_id' })
   account: Account;
+
+  @Column({ name: 'user_id', type: 'uuid', nullable: true })
+  userId: string | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'user_id' })
+  user: User | null;
 
   @Column({ type: 'varchar', length: 20, unique: true })
   code: string;

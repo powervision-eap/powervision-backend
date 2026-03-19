@@ -439,11 +439,9 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     // cmsAccess is currently false for Regular_User, so this DB row has no runtime
     // effect today. Practical enforcement is frontend-only: the users/invite page
     // filters selectable roles to cmsAccess=true, so Regular_User accounts are
-    // never provisioned with a CMS password. There is no server-side throw in
-    // AuthService.validateUser() / login() for cmsAccess=false roles — this is a
-    // known gap.
-    // TODO(POW-208): add cmsAccess guard in AuthService so roles with cmsAccess=false
-    // are rejected at the auth layer rather than relying solely on the invite-page filter.
+    // never provisioned with a CMS password.
+    // cmsAccess enforcement: AuthService.assertCmsAccess() rejects roles with
+    // cmsAccess=false at login. See POW-208 (completed).
     dashboard: 'navigate',
     mobile_client_portal: 'write',
     mobile_scheduler: 'write',
