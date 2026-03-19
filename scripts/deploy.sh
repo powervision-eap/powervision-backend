@@ -405,17 +405,21 @@ else
   KV_NAME="powervision-prod-kv"
 fi
 
-DB_ADMIN_PASS=$(az keyvault secret show \
+# Retrieve the app DB password (app_dev user) — the data-source.js connects
+# as DB_USER (app_dev), so we supply that user's password, not pgadmin's.
+# Secret name: DATABASE-PASSWORD holds the app_dev password; the pgadmin
+# password is in postgres-admin-password (used only for DDL migrations).
+DB_APP_PASS=$(az keyvault secret show \
   --vault-name "$KV_NAME" \
   --name "DATABASE-PASSWORD" \
   --query value -o tsv 2>/dev/null || true)
 
-if [ -z "$DB_ADMIN_PASS" ]; then
-  warn "Could not retrieve DB admin password from Key Vault — skipping migrations"
+if [ -z "$DB_APP_PASS" ]; then
+  warn "Could not retrieve DB password from Key Vault — skipping migrations"
   warn "Run manually: kubectl exec <backend-pod> -n $NAMESPACE -- npm run migration:run:prod"
 else
   kubectl exec "$POD" --namespace="$NAMESPACE" -- \
-    sh -c "DB_USER=pgadmin DB_PASSWORD='$DB_ADMIN_PASS' node_modules/.bin/typeorm migration:run -d dist/database/data-source.js 2>&1" \
+    sh -c "DB_PASSWORD='$DB_APP_PASS' node_modules/.bin/typeorm migration:run -d dist/database/data-source.js 2>&1" \
     && ok "Migrations complete" \
     || warn "Migration step failed — check logs and run manually if needed"
 fi
