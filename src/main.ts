@@ -73,9 +73,13 @@ async function bootstrap() {
   // Validate environment before starting the app
   validateEnvironmentVariables();
 
-  // Prevent SKIP_OTP outside development
-  if (process.env.SKIP_OTP === 'true' && process.env.NODE_ENV !== 'development') {
-    console.error('❌ SKIP_OTP=true is only allowed when NODE_ENV=development');
+  // Prevent SKIP_OTP unless explicitly permitted via OTP_BYPASS_ALLOWED=true.
+  // NODE_ENV is intentionally decoupled from this guard: the dev AKS cluster
+  // runs NODE_ENV=production (so Azure services work) but may still need OTP
+  // bypass while the ACS custom domain / email subdomain is pending.
+  // ⚠️  OTP_BYPASS_ALLOWED must NEVER be set in staging or prod overlays.
+  if (process.env.SKIP_OTP === 'true' && process.env.OTP_BYPASS_ALLOWED !== 'true') {
+    console.error('❌ SKIP_OTP=true is only allowed when OTP_BYPASS_ALLOWED=true');
     process.exit(1);
   }
 

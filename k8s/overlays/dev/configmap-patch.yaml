@@ -88,3 +88,7 @@ data:
   # and email is unavailable — so this key MUST be declared in the dev manifest.
   # ⚠️  NEVER set this in staging or prod overlays.
   SKIP_OTP: "true"
+  # Required alongside SKIP_OTP — decoupled from NODE_ENV so the dev AKS cluster
+  # can run NODE_ENV=production (for Azure services) while still bypassing OTP.
+  # ⚠️  NEVER set this in staging or prod overlays.
+  OTP_BYPASS_ALLOWED: "true"
