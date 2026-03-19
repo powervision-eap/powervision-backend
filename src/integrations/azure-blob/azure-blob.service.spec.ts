@@ -117,7 +117,7 @@ describe('AzureBlobService', () => {
 
   describe('constructor', () => {
     it('should initialize in development mode', async () => {
-      expect(mockConfigService.get).toHaveBeenCalledWith('app.nodeEnv');
+      expect(mockConfigService.get).toHaveBeenCalledWith('azure.blob.accountUrl');
       await service.onModuleInit();
       expect(fs.mkdir).toHaveBeenCalled();
       expect(BlobServiceClient).not.toHaveBeenCalled();

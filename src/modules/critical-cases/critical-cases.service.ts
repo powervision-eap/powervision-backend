@@ -30,6 +30,7 @@ export class CriticalCasesService {
   async create(dto: CreateCriticalCaseDto, actorId: string): Promise<CriticalCase> {
     const criticalCase = this.criticalCaseRepository.create({
       ...dto,
+      assessedBy: actorId,
       createdBy: actorId,
     });
 

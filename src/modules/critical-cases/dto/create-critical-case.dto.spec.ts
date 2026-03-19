@@ -8,9 +8,6 @@ function makeDto(overrides: Record<string, unknown> = {}): CreateCriticalCaseDto
     caseId: 'case-001',
     riskLevel: 'high',
     riskType: 'suicidal ideation',
-    assessmentNotes: 'Employee expressed passive suicidal ideation.',
-    actionTaken: 'Referred to crisis counselor immediately.',
-    assessedBy: 'user-001',
     ...overrides,
   });
 }
@@ -22,7 +19,13 @@ describe('CreateCriticalCaseDto', () => {
   });
 
   it('should pass with all optional fields populated', async () => {
-    const errors = await validate(makeDto({ status: 'active' }));
+    const errors = await validate(
+      makeDto({
+        assessmentNotes: 'Employee expressed passive suicidal ideation.',
+        actionTaken: 'Referred to crisis counselor immediately.',
+        status: 'active',
+      }),
+    );
     expect(errors).toHaveLength(0);
   });
 
@@ -60,23 +63,16 @@ describe('CreateCriticalCaseDto', () => {
   });
 
   describe('assessmentNotes', () => {
-    it('should fail when assessmentNotes is missing', async () => {
+    it('should be optional', async () => {
       const errors = await validate(makeDto({ assessmentNotes: undefined }));
-      expect(errors.filter((e) => e.property === 'assessmentNotes').length).toBeGreaterThan(0);
+      expect(errors.filter((e) => e.property === 'assessmentNotes')).toHaveLength(0);
     });
   });
 
   describe('actionTaken', () => {
-    it('should fail when actionTaken is missing', async () => {
+    it('should be optional', async () => {
       const errors = await validate(makeDto({ actionTaken: undefined }));
-      expect(errors.filter((e) => e.property === 'actionTaken').length).toBeGreaterThan(0);
-    });
-  });
-
-  describe('assessedBy', () => {
-    it('should fail when assessedBy is missing', async () => {
-      const errors = await validate(makeDto({ assessedBy: undefined }));
-      expect(errors.filter((e) => e.property === 'assessedBy').length).toBeGreaterThan(0);
+      expect(errors.filter((e) => e.property === 'actionTaken')).toHaveLength(0);
     });
   });
 
@@ -84,6 +80,11 @@ describe('CreateCriticalCaseDto', () => {
     it('should be optional', async () => {
       const errors = await validate(makeDto());
       expect(errors.filter((e) => e.property === 'status')).toHaveLength(0);
+    });
+
+    it('should reject an invalid status value', async () => {
+      const errors = await validate(makeDto({ status: 'garbage' }));
+      expect(errors.filter((e) => e.property === 'status').length).toBeGreaterThan(0);
     });
   });
 });

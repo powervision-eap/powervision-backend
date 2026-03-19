@@ -98,7 +98,6 @@ describe('CriticalCasesController', () => {
         riskType: 'suicidal_ideation',
         assessmentNotes: 'Patient expressed suicidal thoughts',
         actionTaken: 'Immediate intervention scheduled',
-        assessedBy: 'counselor-uuid',
         status: 'active',
       };
 

@@ -15,20 +15,18 @@ export class CreateCriticalCaseDto {
   @IsString()
   riskType: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
   @IsString()
-  assessmentNotes: string;
+  @IsOptional()
+  assessmentNotes?: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
   @IsString()
-  actionTaken: string;
-
-  @ApiProperty()
-  @IsString()
-  assessedBy: string;
+  @IsOptional()
+  actionTaken?: string;
 
   @ApiPropertyOptional({ default: 'active' })
-  @IsString()
+  @IsIn(['active', 'under_review', 'resolved', 'escalated'])
   @IsOptional()
   status?: string = 'active';
 }

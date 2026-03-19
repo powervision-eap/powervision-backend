@@ -7,7 +7,6 @@ function makeDto(overrides: Record<string, unknown> = {}): CreateCaseDto {
   return plainToInstance(CreateCaseDto, {
     employeeId: 'emp-001',
     accountId: 'acc-001',
-    problemCategoryId: 'cat-001',
     ...overrides,
   });
 }
@@ -46,9 +45,9 @@ describe('CreateCaseDto', () => {
   });
 
   describe('problemCategoryId', () => {
-    it('should fail when problemCategoryId is missing', async () => {
+    it('should be optional', async () => {
       const errors = await validate(makeDto({ problemCategoryId: undefined }));
-      expect(errors.filter((e) => e.property === 'problemCategoryId').length).toBeGreaterThan(0);
+      expect(errors.filter((e) => e.property === 'problemCategoryId')).toHaveLength(0);
     });
   });
 
