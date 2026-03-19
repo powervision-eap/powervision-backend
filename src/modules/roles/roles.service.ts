@@ -21,8 +21,11 @@ import { CreateRoleDto, UpdateRoleDto, SetPermissionsDto } from './dto';
 
 @Injectable()
 export class RolesService {
+  // TODO (POW-209): Migrate to CACHE_MANAGER (Redis) for cross-pod consistency
+  // when scaling beyond 1 replica. Current in-process Map means each pod has its
+  // own cache, creating a stale window of up to CACHE_TTL after permission changes.
   private permissionCache = new Map<string, { data: RolePermission[]; expiresAt: number }>();
-  private readonly CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+  private readonly CACHE_TTL = 30 * 1000; // 30 seconds — short TTL to reduce stale window in multi-pod
 
   /** Cache key used by the global CacheInterceptor for GET /roles */
   private readonly ROLES_LIST_CACHE_KEY = '/roles';

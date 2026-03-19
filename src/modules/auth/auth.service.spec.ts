@@ -358,6 +358,58 @@ describe('AuthService', () => {
 
       cfgService.get.mockImplementation(original);
     });
+
+    it('should throw UnauthorizedException and log cms_access_denied when role has cmsAccess=false', async () => {
+      const mobileOnlyUser = createUser({
+        id: 'user-mobile',
+        roleId: 'role-mobile-only',
+        roleEntity: { adminAccess: false, cmsAccess: false, name: 'Regular_User' },
+      });
+
+      // Override getRepository to return a role with cmsAccess: false
+      const mobileRoleRepo = {
+        findOne: jest.fn().mockResolvedValue({ cmsAccess: false }),
+      };
+      dataSource.getRepository.mockReturnValue(mobileRoleRepo);
+
+      await expect(service.login(mobileOnlyUser as any, mockIp, mockUserAgent)).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN_FAILED',
+          entityId: 'user-mobile',
+          newValue: { reason: 'cms_access_denied' },
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
+    });
+
+    it('should allow login when role has cmsAccess=true', async () => {
+      const cmsUser = createUser({
+        id: 'user-cms',
+        roleId: 'role-cms',
+        roleEntity: { adminAccess: false, cmsAccess: true, name: 'EAPCounseling_Counselor' },
+      });
+
+      const cmsRoleRepo = {
+        findOne: jest.fn().mockResolvedValue({ cmsAccess: true }),
+      };
+      dataSource.getRepository.mockReturnValue(cmsRoleRepo);
+
+      const result = await service.login(cmsUser as any, mockIp, mockUserAgent);
+
+      // Should proceed to MFA step (not throw)
+      expect(result).toHaveProperty('requiresMfa', true);
+    });
+
+    it('should allow login when user has no roleId (pre-RBAC backward compat)', async () => {
+      // testUser has roleId: null — assertCmsAccess should pass through without blocking
+      const result = await service.login(testUser as any, mockIp, mockUserAgent);
+      expect(result).toHaveProperty('requiresMfa', true);
+    });
   });
 
   describe('changePassword', () => {
@@ -1194,6 +1246,32 @@ describe('AuthService', () => {
         expect.anything(),
         expect.objectContaining({ entraId: expect.anything() }),
         expect.anything(),
+      );
+    });
+
+    it('should throw UnauthorizedException when Entra user role has cmsAccess=false', async () => {
+      const entraUser = {
+        oid: 'entra-123',
+        email: 'test@test.com',
+        name: 'Test',
+        preferred_username: 'test',
+      };
+      const mobileOnlyUser = { ...testUser, roleId: 'role-mobile' };
+      (entraIdStrategy.exchangeCode as jest.Mock).mockResolvedValue(entraUser);
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(mobileOnlyUser);
+      dataSource.getRepository.mockReturnValue({
+        findOne: jest.fn().mockResolvedValue({ cmsAccess: false }),
+      });
+
+      await expect(service.handleEntraCallback('auth-code', mockIp, mockUserAgent)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN_FAILED',
+          entityId: 'user-1',
+          newValue: { reason: 'cms_access_denied' },
+        }),
       );
     });
   });

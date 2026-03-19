@@ -182,6 +182,10 @@ export class AuthService {
   }
 
   async login(user: User, ipAddress?: string, userAgent?: string) {
+    // Gate: only users whose role grants cmsAccess may log into the web CMS.
+    // Mobile-only roles (e.g. Regular_User with cmsAccess=false) must use the mobile app.
+    await this.assertCmsAccess(user, ipAddress, userAgent);
+
     // Skip OTP when SKIP_OTP=true — opt-in flag for local dev without email service.
     // Never set this in staging or prod ConfigMaps.
     if (this.configService.get<boolean>('app.skipOtp')) {
@@ -943,6 +947,9 @@ export class AuthService {
       await this.usersService.update(user.id, { entraId: entraUser.oid }, user.id);
     }
 
+    // Gate: SSO-provisioned users must also have cmsAccess to reach the web portal.
+    await this.assertCmsAccess(user, ipAddress, userAgent);
+
     await this.auditService.log({
       action: 'LOGIN_ENTRA_ID',
       entityType: 'user',
@@ -1162,6 +1169,40 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired OAuth state');
     }
     await this.cacheManager.del(cacheKey);
+  }
+
+  /**
+   * CMS access gate — throws UnauthorizedException if the user's role has
+   * cmsAccess=false (mobile-only roles must use the mobile app, not the web portal).
+   *
+   * Only blocks when a roleEntity is found AND cmsAccess is explicitly false.
+   * Users with no roleId (pre-RBAC legacy accounts) pass through for backward
+   * compatibility — those accounts should be migrated to a role with cmsAccess=true.
+   *
+   * Called from both login() (password auth) and handleEntraCallback() (SSO auth).
+   */
+  private async assertCmsAccess(user: User, ipAddress?: string, userAgent?: string): Promise<void> {
+    const roleEntity = user.roleId
+      ? await this.dataSource.getRepository(Role).findOne({
+          where: { id: user.roleId },
+          select: ['cmsAccess'],
+        })
+      : null;
+
+    if (roleEntity !== null && roleEntity.cmsAccess === false) {
+      await this.auditService.log({
+        action: 'LOGIN_FAILED',
+        entityType: 'user',
+        entityId: user.id,
+        actorId: user.id,
+        ipAddress,
+        userAgent,
+        newValue: { reason: 'cms_access_denied' },
+      });
+      throw new UnauthorizedException(
+        'Your account does not have access to the web portal. Please use the mobile app.',
+      );
+    }
   }
 
   /**
