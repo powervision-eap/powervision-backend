@@ -1,5 +1,5 @@
 # PowerVision — Azure Infrastructure Reference
-> **Last verified: 2026-03-06 11:06 GMT+8** · Subscription `b121dda3-db22-439a-9471-7dc1e9b9d56d` · Tenant `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a`
+> **Last verified: 2026-03-19 22:58 GMT+8** · Subscription `b121dda3-db22-439a-9471-7dc1e9b9d56d` · Tenant `a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a`
 >
 > This is the **single source of truth** for Azure infrastructure across all environments.
 > All other infra docs have been archived — do not create parallel references.
@@ -493,6 +493,7 @@ kubectl exec deployment/backend -n powervision -- \
 | 2026-03-04 | kube-audit disabled | $77/mo (estimated) |
 | 2026-03-05 | Monitoring addon + all diagnostics off | $36/mo |
 | 2026-03-05 | OS disk 128 GB → 64 GB | $5/mo |
+| 2026-03-19 | Removed dev auto-stop workflow (`auto-stop.yml`) | $0 net — reverted ~$23/mo AKS savings | PG free tier until Feb 2027 meant stopping it saved $0 but caused a 71-min backend outage. Risk > reward at $53/mo (well under $100 budget). See POW-210 to re-evaluate when free tier expires. |
 
 ---
 
