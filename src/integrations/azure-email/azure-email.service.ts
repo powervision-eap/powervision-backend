@@ -80,15 +80,29 @@ export class AzureEmailService {
   }
 
   /**
+   * Mask an email address for safe logging — never log PII in plaintext.
+   * e.g. "john.doe@example.com" → "j***@e***.com"
+   */
+  private maskEmail(email: string): string {
+    const [local, domain] = email.split('@');
+    if (!domain) return '***';
+    const [domainName, ...tldParts] = domain.split('.');
+    const maskedLocal = local.charAt(0) + '***';
+    const maskedDomain = (domainName.charAt(0) || '') + '***';
+    return `${maskedLocal}@${maskedDomain}.${tldParts.join('.')}`;
+  }
+
+  /**
    * Send email via Azure Communication Services.
    * Falls back to console logging when no connection string is configured.
    */
   async sendEmail(options: SendEmailOptions): Promise<void> {
     const recipients = Array.isArray(options.to) ? options.to : [options.to];
+    const maskedRecipients = recipients.map((r) => this.maskEmail(r));
 
     if (!this.emailClient) {
       this.logger.log('=== EMAIL (CONSOLE FALLBACK — no connection string) ===');
-      this.logger.log(`To: ${recipients.join(', ')}`);
+      this.logger.log(`To: ${maskedRecipients.join(', ')}`);
       this.logger.log(`From: ${options.from || this.defaultSender}`);
       this.logger.log(`Subject: ${options.subject}`);
       if (options.plainText && options.isHtml) {
@@ -142,7 +156,7 @@ export class AzureEmailService {
 
       const result = await Promise.race([poller.pollUntilDone(), pollTimeout]);
 
-      this.logger.log(`Email sent to ${recipients.join(', ')} — status: ${result.status}`);
+      this.logger.log(`Email sent to ${maskedRecipients.join(', ')} — status: ${result.status}`);
     } catch (error) {
       this.logger.error(`Failed to send email: ${(error as Error).message}`);
       throw error;
