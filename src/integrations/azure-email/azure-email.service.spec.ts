@@ -188,7 +188,7 @@ describe('AzureEmailService', () => {
       expect(loggerSpy).toHaveBeenCalledWith(
         '=== EMAIL (CONSOLE FALLBACK — no connection string) ===',
       );
-      expect(loggerSpy).toHaveBeenCalledWith('To: user@example.com');
+      expect(loggerSpy).toHaveBeenCalledWith('To: u***@e***.com');
       expect(loggerSpy).toHaveBeenCalledWith('From: DoNotReply@powervision.com');
       expect(loggerSpy).toHaveBeenCalledWith('Subject: Test Subject');
       expect(loggerSpy).toHaveBeenCalledWith('Body (TEXT):');
@@ -216,7 +216,7 @@ describe('AzureEmailService', () => {
         body: 'Test Body',
       });
 
-      expect(loggerSpy).toHaveBeenCalledWith('To: user1@example.com, user2@example.com');
+      expect(loggerSpy).toHaveBeenCalledWith('To: u***@e***.com, u***@e***.com');
     });
 
     it('should use custom sender if provided', async () => {
@@ -559,7 +559,7 @@ describe('AzureEmailService', () => {
       });
 
       expect(loggerSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Email sent to user@example.com — status: Succeeded'),
+        expect.stringContaining('Email sent to u***@e***.com — status: Succeeded'),
       );
     });
 
@@ -575,9 +575,7 @@ describe('AzureEmailService', () => {
       });
 
       expect(loggerSpy).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Email sent to user1@example.com, user2@example.com — status: Queued',
-        ),
+        expect.stringContaining('Email sent to u***@e***.com, u***@e***.com — status: Queued'),
       );
     });
 
