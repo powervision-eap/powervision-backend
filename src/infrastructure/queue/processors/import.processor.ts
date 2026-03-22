@@ -7,6 +7,8 @@ import { DeadLetterService } from '../dead-letter.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { ImportJob, Employee, ImportJobError } from '@/database/entities';
 import { isSubaddressAllowed } from '@/common/validators';
+import { AuditService } from '@/modules/audit/audit.service';
+import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
 export interface ImportJobData {
   importJobId: string;
@@ -49,6 +51,7 @@ export class ImportProcessor extends WorkerHost {
     private readonly importJobRepo: Repository<ImportJob>,
     @InjectRepository(Employee)
     private readonly employeeRepo: Repository<Employee>,
+    private readonly auditService: AuditService,
   ) {
     super();
   }
@@ -181,14 +184,37 @@ export class ImportProcessor extends WorkerHost {
         // Individual updates (still needed because each has different data)
         for (const { existing, row, rowNumber } of toUpdate) {
           try {
-            await this.employeeRepo.update(existing.id, {
+            // Capture old values for audit trail before mutation
+            const oldValues = {
+              firstName: existing.firstName,
+              lastName: existing.lastName,
+              email: existing.email,
+              phone: existing.phone,
+              department: existing.department,
+              position: existing.position,
+            };
+
+            const newValues = {
               firstName: row.firstName,
               lastName: row.lastName,
               email: row.email ? row.email.toLowerCase().trim() : existing.email,
               phone: row.phone || existing.phone,
               department: row.department || existing.department,
               position: row.position || existing.position,
+            };
+
+            await this.employeeRepo.update(existing.id, newValues);
+
+            // Audit log the bulk-import update (SYSTEM actor — no human initiator)
+            await this.auditService.log({
+              action: 'UPDATE',
+              entityType: 'employee',
+              entityId: existing.id,
+              actorId: SYSTEM_ACTOR_ID,
+              oldValue: oldValues,
+              newValue: { ...newValues, source: 'bulk_import' },
             });
+
             successCount++;
           } catch (err) {
             errorCount++;

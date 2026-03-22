@@ -1,8 +1,17 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { IsObject, IsOptional } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 import { CurrentUser, RequirePermission } from '@/common/decorators';
 import { EmailTemplatesService } from './email-templates.service';
 import { CreateEmailTemplateDto, UpdateEmailTemplateDto } from './dto';
+
+class PreviewTemplateDto {
+  @ApiProperty({ description: 'Key-value map of template variables', required: false })
+  @IsOptional()
+  @IsObject()
+  variables?: Record<string, string>;
+}
 
 @ApiTags('Email Templates')
 @Controller('email-templates')
@@ -50,5 +59,14 @@ export class EmailTemplatesController {
   @ApiOperation({ summary: 'Delete email template' })
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.emailTemplatesService.remove(id, actorId);
+  }
+
+  @Post(':id/preview')
+  @RequirePermission('settings_management', 'read')
+  @ApiOperation({ summary: 'Render template HTML with sample variables' })
+  async preview(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PreviewTemplateDto) {
+    const template = await this.emailTemplatesService.findById(id);
+    const html = this.emailTemplatesService.renderTemplate(template.bodyHtml, dto.variables ?? {});
+    return { data: { html } };
   }
 }

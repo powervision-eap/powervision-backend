@@ -11,7 +11,13 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ProvidersService } from './providers.service';
-import { CreateProviderDto, UpdateProviderDto } from './dto';
+import {
+  CreateProviderDto,
+  UpdateProviderDto,
+  CreateProviderAvailabilityDto,
+  UpdateProviderAvailabilityDto,
+  CreateServiceAssignmentDto,
+} from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { NoCache } from '@/common/decorators/no-cache.decorator';
@@ -124,5 +130,79 @@ export class ProvidersController {
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.providersService.softDelete(id, actorId);
     return { message: 'Provider deleted successfully' };
+  }
+
+  // --- Availability endpoints ---
+
+  @Get(':id/availabilities')
+  @NoCache()
+  @RequirePermission('counselor_availability', 'read')
+  @ApiOperation({ summary: 'Get availability slots for a provider' })
+  async getAvailabilities(@Param('id', ParseUuidPipe) id: string) {
+    return this.providersService.getAvailabilities(id);
+  }
+
+  @Post(':id/availabilities')
+  @RequirePermission('counselor_availability', 'create')
+  @ApiOperation({ summary: 'Add an availability slot for a provider' })
+  async createAvailability(
+    @Param('id', ParseUuidPipe) id: string,
+    @Body() dto: CreateProviderAvailabilityDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.providersService.createAvailability(id, dto, actorId);
+  }
+
+  @Patch('availabilities/:id')
+  @RequirePermission('counselor_availability', 'update')
+  @ApiOperation({ summary: 'Update an availability slot' })
+  async updateAvailability(
+    @Param('id', ParseUuidPipe) id: string,
+    @Body() dto: UpdateProviderAvailabilityDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.providersService.updateAvailability(id, dto, actorId);
+  }
+
+  @Delete('availabilities/:id')
+  @RequirePermission('counselor_availability', 'delete')
+  @ApiOperation({ summary: 'Delete an availability slot (soft)' })
+  async deleteAvailability(
+    @Param('id', ParseUuidPipe) id: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    await this.providersService.deleteAvailability(id, actorId);
+    return { message: 'Availability slot removed' };
+  }
+
+  // --- Service Assignment endpoints ---
+
+  @Get(':id/service-assignments')
+  @NoCache()
+  @RequirePermission('provider_portal', 'read')
+  @ApiOperation({ summary: 'Get service assignments for a provider' })
+  async getServiceAssignments(@Param('id', ParseUuidPipe) id: string) {
+    return this.providersService.getServiceAssignments(id);
+  }
+
+  @Post('service-assignments')
+  @RequirePermission('provider_portal', 'create')
+  @ApiOperation({ summary: 'Create a service assignment' })
+  async createServiceAssignment(
+    @Body() dto: CreateServiceAssignmentDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.providersService.createServiceAssignment(dto, actorId);
+  }
+
+  @Delete('service-assignments/:id')
+  @RequirePermission('provider_portal', 'delete')
+  @ApiOperation({ summary: 'Delete a service assignment (soft)' })
+  async deleteServiceAssignment(
+    @Param('id', ParseUuidPipe) id: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    await this.providersService.deleteServiceAssignment(id, actorId);
+    return { message: 'Service assignment removed' };
   }
 }

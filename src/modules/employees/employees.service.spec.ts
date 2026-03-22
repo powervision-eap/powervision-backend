@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
+import { NotFoundException, ConflictException } from '@nestjs/common';
 import { EmployeesService } from './employees.service';
 import { Employee } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
@@ -20,6 +21,7 @@ describe('EmployeesService', () => {
       providers: [
         EmployeesService,
         { provide: getRepositoryToken(Employee), useValue: employeeRepo },
+        { provide: getQueueToken('email'), useValue: { add: jest.fn() } },
         { provide: AuditService, useValue: auditService },
       ],
     }).compile();
@@ -93,6 +95,73 @@ describe('EmployeesService', () => {
       );
       expect(result.id).toBe('separated-emp-id');
       expect(auditService.log).toHaveBeenCalled();
+    });
+
+    it('should throw ConflictException when email already exists (active employee)', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP003',
+        firstName: 'Alice',
+        lastName: 'Test',
+        email: 'duplicate@example.com',
+      };
+
+      // First findOne call (email check) returns an existing employee
+      employeeRepo.findOne.mockResolvedValueOnce({
+        id: 'existing-id',
+        email: 'duplicate@example.com',
+      });
+
+      await expect(service.create(dto as any, 'actor-uuid')).rejects.toThrow(
+        new ConflictException('An employee with this email address already exists'),
+      );
+
+      expect(employeeRepo.save).not.toHaveBeenCalled();
+      expect(auditService.log).not.toHaveBeenCalled();
+    });
+
+    it('should throw ConflictException when employeeNumber already exists in same account', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP001',
+        firstName: 'Bob',
+        lastName: 'Dup',
+        email: 'bob.dup@example.com',
+      };
+
+      // First findOne call (email check) → null (no email conflict)
+      employeeRepo.findOne.mockResolvedValueOnce(null);
+      // Second findOne call (employeeNumber+accountId check) → existing employee
+      employeeRepo.findOne.mockResolvedValueOnce({
+        id: 'existing-id',
+        employeeNumber: 'EMP001',
+        accountId: 'acc-id',
+      });
+
+      await expect(service.create(dto as any, 'actor-uuid')).rejects.toThrow(
+        new ConflictException('This employee ID is already used in this company'),
+      );
+
+      expect(employeeRepo.save).not.toHaveBeenCalled();
+      expect(auditService.log).not.toHaveBeenCalled();
+    });
+
+    it('should skip email duplicate check when email is not provided', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP004',
+        firstName: 'No',
+        lastName: 'Email',
+      };
+      const saved = { id: 'no-email-id', ...dto };
+
+      employeeRepo.save.mockResolvedValue(saved);
+
+      const result = await service.create(dto as any, 'actor-uuid');
+
+      // Only the employee number findOne should be called (once), not email check
+      expect(employeeRepo.findOne).toHaveBeenCalledTimes(1);
+      expect(result.id).toBe('no-email-id');
     });
   });
 
@@ -308,6 +377,32 @@ describe('EmployeesService', () => {
       expect(employeeRepo.save).toHaveBeenCalledWith(
         expect.objectContaining({ email: 'new@test.com', updatedBy: 'actor-uuid' }),
       );
+    });
+
+    it('should throw ConflictException when another employee holds the same email', async () => {
+      const target = createEmployee({ id: 'update-id', email: 'old@test.com' });
+      const other = createEmployee({ id: 'other-id', email: 'taken@test.com' });
+      // findById (1st findOne) → target employee
+      employeeRepo.findOne.mockResolvedValueOnce(target);
+      // email conflict check (2nd findOne) → a *different* employee owns that email
+      employeeRepo.findOne.mockResolvedValueOnce(other);
+
+      await expect(
+        service.update('update-id', { email: 'taken@test.com' } as any, 'actor-uuid'),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('should not throw when updating to own email (self-exclusion)', async () => {
+      const target = createEmployee({ id: 'update-id', email: 'same@test.com' });
+      // findById (1st findOne) → target employee
+      employeeRepo.findOne.mockResolvedValueOnce(target);
+      // email conflict check (2nd findOne) → same employee (same id) — self-exclusion applies
+      employeeRepo.findOne.mockResolvedValueOnce(target);
+      employeeRepo.save.mockResolvedValueOnce({ ...target, updatedBy: 'actor-uuid' });
+
+      await expect(
+        service.update('update-id', { email: 'same@test.com' } as any, 'actor-uuid'),
+      ).resolves.not.toThrow();
     });
   });
 

@@ -6,8 +6,14 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, Raw, ILike, FindOptionsWhere } from 'typeorm';
-import { Provider, ProviderAvailability } from '@/database/entities';
-import { CreateProviderDto, UpdateProviderDto } from './dto';
+import { Provider, ProviderAvailability, ServiceAssignment } from '@/database/entities';
+import {
+  CreateProviderDto,
+  UpdateProviderDto,
+  CreateProviderAvailabilityDto,
+  UpdateProviderAvailabilityDto,
+  CreateServiceAssignmentDto,
+} from './dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
 
@@ -18,6 +24,8 @@ export class ProvidersService {
     private readonly providerRepository: Repository<Provider>,
     @InjectRepository(ProviderAvailability)
     private readonly availabilityRepository: Repository<ProviderAvailability>,
+    @InjectRepository(ServiceAssignment)
+    private readonly assignmentRepository: Repository<ServiceAssignment>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -280,5 +288,144 @@ export class ProvidersService {
     });
 
     return this.availabilityRepository.save(blocked);
+  }
+
+  // --- Individual Availability CRUD ---
+
+  async createAvailability(
+    providerId: string,
+    dto: CreateProviderAvailabilityDto,
+    actorId: string,
+  ): Promise<ProviderAvailability> {
+    await this.findById(providerId);
+
+    const slot = this.availabilityRepository.create({
+      ...dto,
+      specificDate: dto.specificDate ? new Date(dto.specificDate) : null,
+      providerId,
+      createdBy: actorId,
+    });
+    const saved = await this.availabilityRepository.save(slot);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'provider_availability',
+      entityId: saved.id,
+      actorId,
+      newValue: { providerId, dayOfWeek: dto.dayOfWeek, startTime: dto.startTime },
+    });
+
+    return saved;
+  }
+
+  async getAvailabilities(providerId: string): Promise<ProviderAvailability[]> {
+    await this.findById(providerId);
+    return this.availabilityRepository.find({
+      where: { providerId, deletedAt: IsNull() },
+      order: { dayOfWeek: 'ASC', startTime: 'ASC' },
+    });
+  }
+
+  async updateAvailability(
+    id: string,
+    dto: UpdateProviderAvailabilityDto,
+    actorId: string,
+  ): Promise<ProviderAvailability> {
+    const slot = await this.availabilityRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+    if (!slot) {
+      throw new NotFoundException(`Availability slot ${id} not found`);
+    }
+    const oldValue = structuredClone(slot);
+
+    const updateData: Partial<ProviderAvailability> = {
+      ...dto,
+      specificDate: dto.specificDate ? new Date(dto.specificDate) : slot.specificDate,
+      updatedBy: actorId,
+    };
+    Object.assign(slot, updateData);
+    const updated = await this.availabilityRepository.save(slot);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'provider_availability',
+      entityId: id,
+      actorId,
+      oldValue,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  async deleteAvailability(id: string, actorId: string): Promise<void> {
+    const slot = await this.availabilityRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+    if (!slot) {
+      throw new NotFoundException(`Availability slot ${id} not found`);
+    }
+    await this.availabilityRepository.softDelete(id);
+
+    await this.auditService.log({
+      action: 'DELETE',
+      entityType: 'provider_availability',
+      entityId: id,
+      actorId,
+      oldValue: slot,
+    });
+  }
+
+  // --- Service Assignments ---
+
+  async getServiceAssignments(providerId: string): Promise<ServiceAssignment[]> {
+    await this.findById(providerId);
+    return this.assignmentRepository.find({
+      where: { providerId, deletedAt: IsNull() },
+      order: { startDate: 'DESC' },
+    });
+  }
+
+  async createServiceAssignment(
+    dto: CreateServiceAssignmentDto,
+    actorId: string,
+  ): Promise<ServiceAssignment> {
+    const assignment = this.assignmentRepository.create({
+      ...dto,
+      serviceCodeId: dto.serviceCodeId ?? null,
+      isPrimary: dto.isPrimary ?? false,
+      endDate: dto.endDate ?? null,
+      createdBy: actorId,
+    });
+    const saved = await this.assignmentRepository.save(assignment);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'service_assignment',
+      entityId: saved.id,
+      actorId,
+      newValue: { providerId: dto.providerId, accountId: dto.accountId },
+    });
+
+    return saved;
+  }
+
+  async deleteServiceAssignment(id: string, actorId: string): Promise<void> {
+    const assignment = await this.assignmentRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+    if (!assignment) {
+      throw new NotFoundException(`Service assignment ${id} not found`);
+    }
+    await this.assignmentRepository.softDelete(id);
+
+    await this.auditService.log({
+      action: 'DELETE',
+      entityType: 'service_assignment',
+      entityId: id,
+      actorId,
+      oldValue: { providerId: assignment.providerId, accountId: assignment.accountId },
+    });
   }
 }

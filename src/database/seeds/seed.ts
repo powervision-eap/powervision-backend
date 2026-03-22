@@ -975,6 +975,50 @@ async function seed() {
       isActive: true,
     },
     {
+      code: 'APPOINTMENT_CONFIRMATION',
+      name: 'Appointment Confirmation',
+      subject: 'Your Screening Session is Confirmed',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>Your screening session with <strong>{{providerName}}</strong> has been confirmed.</p>' +
+        '<p><strong>Date &amp; Time:</strong> {{scheduledAt}}<br>' +
+        '<strong>Session Type:</strong> {{sessionType}}</p>' +
+        '<p>If you need to reschedule or cancel, please contact your HR team at least 24 hours in advance.</p>',
+      bodyText:
+        'Dear {{firstName}}, your screening session with {{providerName}} is confirmed for {{scheduledAt}} ({{sessionType}}).',
+      variables: ['firstName', 'providerName', 'scheduledAt', 'sessionType', 'location'],
+      isActive: true,
+    },
+    {
+      code: 'APPOINTMENT_REMINDER',
+      name: 'Appointment Reminder',
+      subject: 'Reminder: Your Upcoming Session',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>This is a reminder about your upcoming session with <strong>{{providerName}}</strong> scheduled for <strong>{{scheduledAt}}</strong>.</p>' +
+        '<p>Please be available and on time. If you need to cancel, contact your HR team as soon as possible.</p>',
+      bodyText:
+        'Reminder: Your session with {{providerName}} is scheduled for {{scheduledAt}}. Please be available on time.',
+      variables: ['firstName', 'providerName', 'scheduledAt', 'reminderType'],
+      isActive: true,
+    },
+    {
+      // Shell built now — activated Sprint 6 (per Q3.1/Q3.2 workshop decision)
+      code: 'CRITICAL_CASE_ALERT',
+      name: 'Critical Case Alert',
+      subject: '⚠️ Critical Case Alert — Immediate Attention Required',
+      bodyHtml:
+        '<p><strong>⚠️ CRITICAL CASE ALERT</strong></p>' +
+        '<p>Case <strong>{{caseNumber}}</strong> has been flagged as <strong>{{riskLevel}}</strong> risk and requires immediate attention.</p>' +
+        '<p><strong>Assigned Counselor:</strong> {{assignedCounselor}}<br>' +
+        '<strong>Escalated By:</strong> {{escalatedBy}}</p>' +
+        '<p>Please log into PowerVision EAP and review this case immediately.</p>',
+      bodyText:
+        'CRITICAL CASE ALERT: Case {{caseNumber}} ({{riskLevel}} risk) requires immediate attention. Assigned to {{assignedCounselor}}. Escalated by {{escalatedBy}}.',
+      variables: ['caseNumber', 'riskLevel', 'assignedCounselor', 'escalatedBy'],
+      isActive: false, // Shell only — activated in Sprint 6
+    },
+    {
       code: 'ACCOUNT_LOCKED',
       name: 'Account Locked',
       subject: 'Your PowerVision Account Has Been Locked',

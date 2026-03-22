@@ -7,6 +7,8 @@ import { ImportProcessor, ImportJobData } from './import.processor';
 import { DeadLetterService } from '../dead-letter.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { ImportJob, Employee } from '@/database/entities';
+import { AuditService } from '@/modules/audit/audit.service';
+import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
 describe('ImportProcessor', () => {
   let processor: ImportProcessor;
@@ -25,6 +27,10 @@ describe('ImportProcessor', () => {
     update: jest.fn(),
     save: jest.fn(),
     create: jest.fn((data) => data),
+  };
+
+  const mockAuditService = {
+    log: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -46,6 +52,10 @@ describe('ImportProcessor', () => {
         {
           provide: getRepositoryToken(Employee),
           useValue: mockEmployeeRepo,
+        },
+        {
+          provide: AuditService,
+          useValue: mockAuditService,
         },
       ],
     }).compile();
@@ -156,6 +166,27 @@ EMP001,John,Doe,john.updated@example.com,555-0102,Engineering,Senior Dev`;
         position: 'Senior Dev',
       });
       expect(employeeRepo.save).not.toHaveBeenCalled();
+      // GAP-S3-07: audit log must be written for bulk-import updates (SYSTEM actor)
+      expect(mockAuditService.log).toHaveBeenCalledWith({
+        action: 'UPDATE',
+        entityType: 'employee',
+        entityId: 'emp-1',
+        actorId: SYSTEM_ACTOR_ID,
+        oldValue: {
+          firstName: existingEmployee.firstName,
+          lastName: existingEmployee.lastName,
+          email: 'john@example.com',
+          phone: '555-0100',
+          department: 'IT',
+          position: 'Developer',
+        },
+        newValue: expect.objectContaining({
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john.updated@example.com',
+          source: 'bulk_import',
+        }),
+      });
     });
 
     it('should validate required fields and track errors', async () => {

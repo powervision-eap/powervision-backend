@@ -15,6 +15,7 @@ import { PdfReportGenerator } from '@/modules/reports/generators/pdf-report.gene
 import { AzureBlobModule } from '@/integrations/azure-blob/azure-blob.module';
 import { AzureEmailModule } from '@/integrations/azure-email/azure-email.module';
 import { AzureNotificationHubsModule } from '@/integrations/azure-notification-hubs/azure-notification-hubs.module';
+import { AuditModule } from '@/modules/audit/audit.module';
 import {
   UserSession,
   Otp,
@@ -30,6 +31,7 @@ import {
   ImportJob,
   Contract,
   AccountPoc,
+  Provider,
 } from '@/database/entities';
 
 const ENTITIES = [
@@ -47,6 +49,7 @@ const ENTITIES = [
   ImportJob,
   Contract,
   AccountPoc,
+  Provider,
 ];
 
 /**
@@ -62,6 +65,7 @@ const ENTITIES = [
     AzureBlobModule,
     AzureEmailModule,
     AzureNotificationHubsModule,
+    AuditModule,
   ],
   // Only register processors when Redis is available (they create Workers that need Redis)
   providers: [
@@ -140,6 +144,7 @@ export class QueueModule implements OnModuleInit, OnModuleDestroy {
       { name: 'appointment-reminder-24h', pattern: '0 * * * *' },
       { name: 'appointment-reminder-1h', pattern: '*/15 * * * *' },
       { name: 'contract-expiry-check', pattern: '0 1 * * 1' }, // Weekly Monday 9am PH time (UTC+8 → 01:00 UTC)
+      { name: 'license-expiry-check', pattern: '0 2 * * *' }, // Daily 2am UTC — provider license expiry alerts
     ];
 
     const currentJobNames = new Set(repeatableJobs.map((j) => j.name));

@@ -6,6 +6,9 @@ import { User } from './user.entity';
 @Index(['accountId'])
 @Index(['employeeNumber', 'accountId'])
 @Index(['status'])
+// Partial unique index — enforced by migration 1776300000000.
+// Documents the DB constraint for TypeORM introspection; the migration is authoritative.
+@Index(['email'], { unique: true, where: '"email" IS NOT NULL AND "deleted_at" IS NULL' })
 @Entity('employees')
 export class Employee extends BaseEntity {
   @Column({ name: 'account_id', type: 'uuid' })

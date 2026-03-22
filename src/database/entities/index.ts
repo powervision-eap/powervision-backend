@@ -30,6 +30,7 @@ export { CategorySet } from './category-set.entity';
 
 // Phase 4 entities
 export { ProviderAvailability } from './provider-availability.entity';
+export { ServiceAssignment } from './service-assignment.entity';
 export { EmailTemplate } from './email-template.entity';
 export { ImportJob } from './import-job.entity';
 export { Dependent } from './dependent.entity';
@@ -92,6 +93,7 @@ import { AccountPoc } from './account-poc.entity';
 import { ProgramScope } from './program-scope.entity';
 import { CategorySet } from './category-set.entity';
 import { ProviderAvailability } from './provider-availability.entity';
+import { ServiceAssignment } from './service-assignment.entity';
 import { EmailTemplate } from './email-template.entity';
 import { ImportJob } from './import-job.entity';
 import { Dependent } from './dependent.entity';
@@ -142,6 +144,7 @@ export const ALL_ENTITIES = [
   ProgramScope,
   CategorySet,
   ProviderAvailability,
+  ServiceAssignment,
   EmailTemplate,
   ImportJob,
   Dependent,

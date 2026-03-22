@@ -17,6 +17,7 @@ import {
   PushNotificationToken,
   Contract,
   AccountPoc,
+  Provider,
 } from '@/database/entities';
 import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
@@ -54,6 +55,8 @@ export class ScheduledProcessor extends WorkerHost {
     private readonly contractRepo: Repository<Contract>,
     @InjectRepository(AccountPoc)
     private readonly pocRepo: Repository<AccountPoc>,
+    @InjectRepository(Provider)
+    private readonly providerRepo: Repository<Provider>,
     @InjectQueue('email')
     private readonly emailQueue: Queue,
     @InjectQueue('notification')
@@ -90,6 +93,9 @@ export class ScheduledProcessor extends WorkerHost {
           break;
         case 'contract-expiry-check':
           await this.handleContractExpiryCheck();
+          break;
+        case 'license-expiry-check':
+          await this.handleLicenseExpiryCheck();
           break;
         default:
           this.logger.warn(`Unknown scheduled job type: ${type}`);
@@ -461,6 +467,115 @@ export class ScheduledProcessor extends WorkerHost {
 
     this.logger.log(
       `Contract expiry check: found ${expiringContracts.length} expiring contracts, sent ${alertsSent} alerts`,
+    );
+  }
+
+  /**
+   * Check provider license expirations.
+   * - Within 90 days → notify admin
+   * - Within 30 days → notify admin + provider's linked user
+   * - Past expiry   → log warning for manual review
+   *
+   * Runs daily at 2am UTC (see queue.module.ts).
+   * Uses cache-based idempotency to avoid duplicate alerts within the same window.
+   *
+   * NOTE: Shell implemented in Sprint 3. Full alert routing (provider email lookup)
+   * is deferred to Sprint 4 once provider-user linkage is confirmed.
+   */
+  private async handleLicenseExpiryCheck(): Promise<void> {
+    const providers = await this.providerRepo.find({
+      where: { providerStatus: 'active', deletedAt: IsNull() },
+    });
+
+    const now = new Date();
+    const in90Days = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+    const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    let alertsSent = 0;
+    let pastExpiryCount = 0;
+
+    for (const provider of providers) {
+      if (!Array.isArray(provider.licenses) || provider.licenses.length === 0) continue;
+
+      for (const license of provider.licenses) {
+        if (!license.licenseExpiration) continue;
+
+        let expirationDate: Date;
+        try {
+          expirationDate = new Date(license.licenseExpiration);
+          if (isNaN(expirationDate.getTime())) {
+            this.logger.warn(
+              `Provider ${provider.id}: invalid licenseExpiration value "${license.licenseExpiration}" — skipping`,
+            );
+            continue;
+          }
+        } catch {
+          this.logger.warn(
+            `Provider ${provider.id}: failed to parse licenseExpiration "${license.licenseExpiration}" — skipping`,
+          );
+          continue;
+        }
+
+        const licenseKey = `${provider.id}:${license.licenseNumber ?? 'unknown'}`;
+
+        if (expirationDate <= now) {
+          // Past expiry — log for manual review
+          this.logger.warn(
+            `Provider ${provider.id} license "${license.licenseNumber ?? 'unknown'}" ` +
+              `(type: ${license.licenseType ?? 'unknown'}) expired on ${expirationDate.toISOString()}`,
+          );
+          pastExpiryCount++;
+          continue;
+        }
+
+        const isWithin30Days = expirationDate <= in30Days;
+        const isWithin90Days = expirationDate <= in90Days;
+
+        if (isWithin30Days) {
+          const cacheKey = `license-expiry:30d:${licenseKey}`;
+          const alreadyAlerted = await this.cacheManager.get(cacheKey);
+          if (!alreadyAlerted) {
+            await this.emailQueue.add(
+              'send-license-expiry-alert',
+              {
+                providerId: provider.id,
+                providerName: `${provider.firstName} ${provider.lastName}`,
+                licenseNumber: license.licenseNumber ?? 'unknown',
+                licenseType: license.licenseType ?? 'unknown',
+                expirationDate: expirationDate.toISOString(),
+                alertWindow: 30,
+              },
+              { jobId: `license-expiry-30d-${licenseKey}` },
+            );
+            await this.cacheManager.set(cacheKey, true, 8 * 24 * 60 * 60 * 1000);
+            alertsSent++;
+          }
+        } else if (isWithin90Days) {
+          const cacheKey = `license-expiry:90d:${licenseKey}`;
+          const alreadyAlerted = await this.cacheManager.get(cacheKey);
+          if (!alreadyAlerted) {
+            await this.emailQueue.add(
+              'send-license-expiry-alert',
+              {
+                providerId: provider.id,
+                providerName: `${provider.firstName} ${provider.lastName}`,
+                licenseNumber: license.licenseNumber ?? 'unknown',
+                licenseType: license.licenseType ?? 'unknown',
+                expirationDate: expirationDate.toISOString(),
+                alertWindow: 90,
+              },
+              { jobId: `license-expiry-90d-${licenseKey}` },
+            );
+            await this.cacheManager.set(cacheKey, true, 8 * 24 * 60 * 60 * 1000);
+            alertsSent++;
+          }
+        }
+      }
+    }
+
+    this.logger.log(
+      `License expiry check: scanned ${providers.length} providers, ` +
+        `sent ${alertsSent} alerts, ${pastExpiryCount} past-expiry licenses flagged`,
     );
   }
 }

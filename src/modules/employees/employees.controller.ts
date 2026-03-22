@@ -113,4 +113,14 @@ export class EmployeesController {
     await this.employeesService.softDelete(id, actorId);
     return { message: 'Employee deleted successfully' };
   }
+
+  @Post(':id/send-credentials')
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Queue welcome/credential email for employee' })
+  async sendCredentials(
+    @Param('id', ParseUuidPipe) id: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.employeesService.triggerCredentialEmail(id, actorId);
+  }
 }

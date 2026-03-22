@@ -1,5 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { Repository, IsNull } from 'typeorm';
 import { Employee } from '@/database/entities';
 import { CreateEmployeeDto, UpdateEmployeeDto, EmployeeCountsByStatusDto } from './dto';
@@ -11,10 +13,31 @@ export class EmployeesService {
   constructor(
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
+    @InjectQueue('email')
+    private readonly emailQueue: Queue,
     private readonly auditService: AuditService,
   ) {}
 
   async create(dto: CreateEmployeeDto, actorId: string): Promise<Employee> {
+    // Duplicate email guard (partial unique index: email IS NOT NULL AND deleted_at IS NULL)
+    if (dto.email) {
+      const normalizedEmail = dto.email.toLowerCase().trim();
+      const emailExists = await this.employeeRepository.findOne({
+        where: { email: normalizedEmail, deletedAt: IsNull() },
+      });
+      if (emailExists) {
+        throw new ConflictException('An employee with this email address already exists');
+      }
+    }
+
+    // Duplicate employee number guard (scoped to same account)
+    const empNumExists = await this.employeeRepository.findOne({
+      where: { employeeNumber: dto.employeeNumber, accountId: dto.accountId, deletedAt: IsNull() },
+    });
+    if (empNumExists) {
+      throw new ConflictException('This employee ID is already used in this company');
+    }
+
     const employee = this.employeeRepository.create({
       ...dto,
       email: dto.email?.toLowerCase().trim(),
@@ -86,6 +109,20 @@ export class EmployeesService {
   async update(id: string, dto: UpdateEmployeeDto, actorId: string): Promise<Employee> {
     const employee = await this.findById(id);
 
+    // Email conflict guard — exclude self so a no-op email update does not self-conflict
+    if (dto.email) {
+      const normalizedEmail = dto.email.toLowerCase().trim();
+      const emailConflict = await this.employeeRepository.findOne({
+        where: { email: normalizedEmail, deletedAt: IsNull() },
+      });
+      if (emailConflict && emailConflict.id !== id) {
+        throw new ConflictException('An employee with this email address already exists');
+      }
+    }
+
+    // Clone before mutation so audit oldValue reflects pre-update state
+    const oldEmployee = { ...employee };
+
     const updateData = { ...dto };
     if (updateData.email) updateData.email = updateData.email.toLowerCase().trim();
     Object.assign(employee, updateData, { updatedBy: actorId });
@@ -96,7 +133,7 @@ export class EmployeesService {
       entityType: 'employee',
       entityId: id,
       actorId,
-      oldValue: employee,
+      oldValue: oldEmployee,
       newValue: updated,
     });
 
@@ -166,5 +203,26 @@ export class EmployeesService {
       actorId,
       oldValue: employee,
     });
+  }
+
+  /**
+   * Queue a welcome/credential email for the employee via BullMQ.
+   * Uses the 'welcome_email' template code. PII is NOT included in the job payload;
+   * the email worker resolves the employee details server-side by employeeId.
+   */
+  async triggerCredentialEmail(id: string, actorId: string): Promise<{ queued: boolean }> {
+    await this.findById(id); // throws 404 if not found
+
+    await this.emailQueue.add('send_employee_credentials', { employeeId: id });
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'employee',
+      entityId: id,
+      actorId,
+      newValue: { action: 'credentials_email_queued' },
+    });
+
+    return { queued: true };
   }
 }

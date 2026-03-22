@@ -14,14 +14,24 @@ export class ExportController {
   @Get('employees')
   @RequirePermission('regular_reports', 'read')
   @ApiOperation({ summary: 'Export employees as CSV or XLSX' })
-  @ApiQuery({ name: 'accountId', required: true, type: String })
+  @ApiQuery({ name: 'accountId', required: false, type: String })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['active', 'pending', 'inactive', 'separated'],
+  })
   @ApiQuery({ name: 'format', required: false, enum: ['csv', 'xlsx'], example: 'csv' })
   async exportEmployees(
     @Query('accountId') accountId: string,
+    @Query('status') status: string | undefined,
     @Query('format') format: string = 'csv',
     @Res() reply: FastifyReply,
   ) {
-    const result = await this.exportService.exportEmployees(accountId, format as 'csv' | 'xlsx');
+    const result = await this.exportService.exportEmployees(
+      accountId,
+      format as 'csv' | 'xlsx',
+      status,
+    );
 
     await reply
       .header('Content-Type', result.contentType)

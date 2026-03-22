@@ -45,9 +45,9 @@ describe('ExportController', () => {
         send: jest.fn(),
       };
 
-      await controller.exportEmployees(accountId, format, mockReply as any);
+      await controller.exportEmployees(accountId, undefined, format, mockReply as any);
 
-      expect(service.exportEmployees).toHaveBeenCalledWith(accountId, 'csv');
+      expect(service.exportEmployees).toHaveBeenCalledWith(accountId, 'csv', undefined);
       expect(mockReply.header).toHaveBeenCalledWith('Content-Type', result.contentType);
       expect(mockReply.header).toHaveBeenCalledWith(
         'Content-Disposition',
@@ -71,9 +71,9 @@ describe('ExportController', () => {
         send: jest.fn(),
       };
 
-      await controller.exportEmployees(accountId, format, mockReply as any);
+      await controller.exportEmployees(accountId, undefined, format, mockReply as any);
 
-      expect(service.exportEmployees).toHaveBeenCalledWith(accountId, 'xlsx');
+      expect(service.exportEmployees).toHaveBeenCalledWith(accountId, 'xlsx', undefined);
       expect(mockReply.header).toHaveBeenCalledWith('Content-Type', result.contentType);
     });
 
@@ -91,9 +91,28 @@ describe('ExportController', () => {
         send: jest.fn(),
       };
 
-      await controller.exportEmployees(accountId, undefined, mockReply as any);
+      await controller.exportEmployees(accountId, undefined, undefined, mockReply as any);
 
-      expect(service.exportEmployees).toHaveBeenCalledWith(accountId, 'csv');
+      expect(service.exportEmployees).toHaveBeenCalledWith(accountId, 'csv', undefined);
+    });
+
+    it('should filter by status when provided', async () => {
+      const accountId = 'account-uuid';
+      const result = {
+        buffer: Buffer.from('data'),
+        contentType: 'text/csv',
+        filename: 'employees.csv',
+      };
+      service.exportEmployees.mockResolvedValue(result);
+
+      const mockReply = {
+        header: jest.fn().mockReturnThis(),
+        send: jest.fn(),
+      };
+
+      await controller.exportEmployees(accountId, 'active', undefined, mockReply as any);
+
+      expect(service.exportEmployees).toHaveBeenCalledWith(accountId, 'csv', 'active');
     });
   });
 

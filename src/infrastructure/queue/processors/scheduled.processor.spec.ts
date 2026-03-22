@@ -17,6 +17,7 @@ import {
   PushNotificationToken,
   Contract,
   AccountPoc,
+  Provider,
 } from '@/database/entities';
 
 describe('ScheduledProcessor', () => {
@@ -30,6 +31,7 @@ describe('ScheduledProcessor', () => {
   let pushTokenRepo: jest.Mocked<Repository<PushNotificationToken>>;
   let contractRepo: jest.Mocked<Repository<Contract>>;
   let pocRepo: jest.Mocked<Repository<AccountPoc>>;
+  let providerRepo: jest.Mocked<Repository<Provider>>;
   let emailQueue: jest.Mocked<Queue>;
   let notificationQueue: jest.Mocked<Queue>;
   let cacheManager: jest.Mocked<Cache>;
@@ -89,6 +91,10 @@ describe('ScheduledProcessor', () => {
           useValue: { findOne: jest.fn() },
         },
         {
+          provide: getRepositoryToken(Provider),
+          useValue: { find: jest.fn() },
+        },
+        {
           provide: getQueueToken('email'),
           useValue: { add: jest.fn() },
         },
@@ -113,6 +119,7 @@ describe('ScheduledProcessor', () => {
     pushTokenRepo = module.get(getRepositoryToken(PushNotificationToken));
     contractRepo = module.get(getRepositoryToken(Contract));
     pocRepo = module.get(getRepositoryToken(AccountPoc));
+    providerRepo = module.get(getRepositoryToken(Provider));
     emailQueue = module.get(getQueueToken('email'));
     notificationQueue = module.get(getQueueToken('notification'));
     cacheManager = module.get(CACHE_MANAGER);
@@ -712,6 +719,187 @@ describe('ScheduledProcessor', () => {
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining('No active HR POC found for account account-no-poc'),
       );
+      expect(emailQueue.add).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('process - license-expiry-check', () => {
+    const makeJob = () => ({ id: 'job-lic', data: { type: 'license-expiry-check' } }) as Job;
+
+    it('should log summary and send no alerts when no active providers exist', async () => {
+      providerRepo.find.mockResolvedValue([]);
+      const logSpy = jest.spyOn(Logger.prototype, 'log');
+
+      await processor.process(makeJob());
+
+      expect(emailQueue.add).not.toHaveBeenCalled();
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('scanned 0 providers'));
+    });
+
+    it('should send 30-day alert when license expires within 30 days', async () => {
+      const in20Days = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+      const provider = {
+        id: 'prov-1',
+        firstName: 'Alice',
+        lastName: 'Walker',
+        providerStatus: 'active',
+        licenses: [
+          {
+            licenseNumber: 'LIC-001',
+            licenseType: 'LCSW',
+            licenseExpiration: in20Days.toISOString(),
+          },
+        ],
+      } as any;
+
+      providerRepo.find.mockResolvedValue([provider]);
+      cacheManager.get.mockResolvedValue(null);
+      cacheManager.set.mockResolvedValue(undefined as any);
+      emailQueue.add.mockResolvedValue(undefined as any);
+
+      await processor.process(makeJob());
+
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'send-license-expiry-alert',
+        expect.objectContaining({
+          providerId: 'prov-1',
+          providerName: 'Alice Walker',
+          licenseNumber: 'LIC-001',
+          licenseType: 'LCSW',
+          alertWindow: 30,
+        }),
+        expect.objectContaining({ jobId: 'license-expiry-30d-prov-1:LIC-001' }),
+      );
+      expect(cacheManager.set).toHaveBeenCalledWith(
+        'license-expiry:30d:prov-1:LIC-001',
+        true,
+        8 * 24 * 60 * 60 * 1000,
+      );
+    });
+
+    it('should send 90-day alert (else branch) when license expires in 31–90 days', async () => {
+      const in60Days = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+      const provider = {
+        id: 'prov-2',
+        firstName: 'Bob',
+        lastName: 'Martin',
+        providerStatus: 'active',
+        licenses: [
+          {
+            licenseNumber: 'LIC-002',
+            licenseType: 'LPC',
+            licenseExpiration: in60Days.toISOString(),
+          },
+        ],
+      } as any;
+
+      providerRepo.find.mockResolvedValue([provider]);
+      cacheManager.get.mockResolvedValue(null);
+      cacheManager.set.mockResolvedValue(undefined as any);
+      emailQueue.add.mockResolvedValue(undefined as any);
+
+      await processor.process(makeJob());
+
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'send-license-expiry-alert',
+        expect.objectContaining({
+          providerId: 'prov-2',
+          alertWindow: 90,
+        }),
+        expect.objectContaining({ jobId: 'license-expiry-90d-prov-2:LIC-002' }),
+      );
+    });
+
+    it('should log warning and skip when license is already past expiry', async () => {
+      const pastDate = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+      const provider = {
+        id: 'prov-3',
+        firstName: 'Carol',
+        lastName: 'Danvers',
+        providerStatus: 'active',
+        licenses: [
+          {
+            licenseNumber: 'LIC-003',
+            licenseType: 'LCSW',
+            licenseExpiration: pastDate.toISOString(),
+          },
+        ],
+      } as any;
+
+      providerRepo.find.mockResolvedValue([provider]);
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
+
+      await processor.process(makeJob());
+
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('prov-3'));
+      expect(emailQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('should skip license with invalid/malformed date and log warning', async () => {
+      const provider = {
+        id: 'prov-4',
+        firstName: 'Dave',
+        lastName: 'Grohl',
+        providerStatus: 'active',
+        licenses: [
+          {
+            licenseNumber: 'LIC-004',
+            licenseType: 'LPC',
+            licenseExpiration: 'not-a-date',
+          },
+        ],
+      } as any;
+
+      providerRepo.find.mockResolvedValue([provider]);
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
+
+      await processor.process(makeJob());
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('invalid licenseExpiration value'),
+      );
+      expect(emailQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('should skip alert when cache already has a hit (idempotency)', async () => {
+      const in20Days = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+      const provider = {
+        id: 'prov-5',
+        firstName: 'Eve',
+        lastName: 'Online',
+        providerStatus: 'active',
+        licenses: [
+          {
+            licenseNumber: 'LIC-005',
+            licenseType: 'LCSW',
+            licenseExpiration: in20Days.toISOString(),
+          },
+        ],
+      } as any;
+
+      providerRepo.find.mockResolvedValue([provider]);
+      // Cache already set — should skip
+      cacheManager.get.mockResolvedValue(true);
+
+      await processor.process(makeJob());
+
+      expect(emailQueue.add).not.toHaveBeenCalled();
+      expect(cacheManager.set).not.toHaveBeenCalled();
+    });
+
+    it('should skip licenses with no licenseExpiration field', async () => {
+      const provider = {
+        id: 'prov-6',
+        firstName: 'Frank',
+        lastName: 'Castle',
+        providerStatus: 'active',
+        licenses: [{ licenseNumber: 'LIC-006', licenseType: 'LPC', licenseExpiration: null }],
+      } as any;
+
+      providerRepo.find.mockResolvedValue([provider]);
+
+      await processor.process(makeJob());
+
       expect(emailQueue.add).not.toHaveBeenCalled();
     });
   });

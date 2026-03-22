@@ -3,7 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { ProvidersService } from './providers.service';
-import { Provider, ProviderAvailability } from '@/database/entities';
+import { Provider, ProviderAvailability, ServiceAssignment } from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 
@@ -11,6 +11,7 @@ describe('ProvidersService', () => {
   let service: ProvidersService;
   let providerRepository: ReturnType<typeof createMockRepository>;
   let availabilityRepository: ReturnType<typeof createMockRepository>;
+  let assignmentRepository: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
 
   const mockProvider = {
@@ -48,6 +49,7 @@ describe('ProvidersService', () => {
   beforeEach(async () => {
     providerRepository = createMockRepository();
     availabilityRepository = createMockRepository();
+    assignmentRepository = createMockRepository();
     auditService = createMockAuditService();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -55,6 +57,7 @@ describe('ProvidersService', () => {
         ProvidersService,
         { provide: getRepositoryToken(Provider), useValue: providerRepository },
         { provide: getRepositoryToken(ProviderAvailability), useValue: availabilityRepository },
+        { provide: getRepositoryToken(ServiceAssignment), useValue: assignmentRepository },
         { provide: AuditService, useValue: auditService },
       ],
     }).compile();
@@ -807,6 +810,313 @@ describe('ProvidersService', () => {
       await expect(
         service.addBlockedDate('invalid-uuid', new Date(), 'reason', actorId),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  // ─── createAvailability ─────────────────────────────────────────────────────
+
+  describe('createAvailability', () => {
+    it('should create slot via availabilityRepository.create/save and log audit', async () => {
+      const dto = {
+        startTime: '09:00',
+        endTime: '17:00',
+        dayOfWeek: 1,
+        isRecurring: true,
+        isBlocked: false,
+      };
+
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.save.mockResolvedValue({
+        id: 'new-av-uuid',
+        providerId: 'provider-uuid',
+        ...dto,
+        specificDate: null,
+        reason: null,
+        createdBy: actorId,
+      });
+
+      const result = await service.createAvailability('provider-uuid', dto as any, actorId);
+
+      expect(availabilityRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerId: 'provider-uuid',
+          startTime: '09:00',
+          endTime: '17:00',
+          dayOfWeek: 1,
+          createdBy: actorId,
+        }),
+      );
+      expect(availabilityRepository.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'CREATE',
+        entityType: 'provider_availability',
+        entityId: 'new-av-uuid',
+        actorId,
+        newValue: { providerId: 'provider-uuid', dayOfWeek: 1, startTime: '09:00' },
+      });
+      expect(result.id).toBe('new-av-uuid');
+    });
+
+    it('should convert specificDate string to Date object', async () => {
+      const dto = {
+        startTime: '09:00',
+        endTime: '17:00',
+        specificDate: '2026-04-15',
+        isRecurring: false,
+        isBlocked: false,
+      };
+
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.save.mockResolvedValue({
+        id: 'new-av-uuid',
+        providerId: 'provider-uuid',
+        ...dto,
+        specificDate: new Date('2026-04-15'),
+        createdBy: actorId,
+      });
+
+      await service.createAvailability('provider-uuid', dto as any, actorId);
+
+      expect(availabilityRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          specificDate: new Date('2026-04-15'),
+        }),
+      );
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.createAvailability(
+          'invalid-uuid',
+          { startTime: '09:00', endTime: '17:00' } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  // ─── getAvailabilities ──────────────────────────────────────────────────────
+
+  describe('getAvailabilities', () => {
+    it('should return availabilityRepository.find result with correct where/order', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.find.mockResolvedValue([mockAvailability]);
+
+      const result = await service.getAvailabilities('provider-uuid');
+
+      expect(availabilityRepository.find).toHaveBeenCalledWith({
+        where: { providerId: 'provider-uuid', deletedAt: IsNull() },
+        order: { dayOfWeek: 'ASC', startTime: 'ASC' },
+      });
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual(mockAvailability);
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.getAvailabilities('invalid-uuid')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should return empty array if no availability slots', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.find.mockResolvedValue([]);
+
+      const result = await service.getAvailabilities('provider-uuid');
+
+      expect(result).toHaveLength(0);
+    });
+  });
+
+  // ─── getServiceAssignments ──────────────────────────────────────────────────
+
+  describe('getServiceAssignments', () => {
+    it('should return assignmentRepository.find result with correct where/order', async () => {
+      const mockAssignment = {
+        id: 'assign-uuid',
+        providerId: 'provider-uuid',
+        accountId: 'account-uuid',
+        startDate: '2026-01-01',
+        isActive: true,
+      };
+
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      assignmentRepository.find.mockResolvedValue([mockAssignment]);
+
+      const result = await service.getServiceAssignments('provider-uuid');
+
+      expect(assignmentRepository.find).toHaveBeenCalledWith({
+        where: { providerId: 'provider-uuid', deletedAt: IsNull() },
+        order: { startDate: 'DESC' },
+      });
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual(mockAssignment);
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.getServiceAssignments('invalid-uuid')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should return empty array if no assignments', async () => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      assignmentRepository.find.mockResolvedValue([]);
+
+      const result = await service.getServiceAssignments('provider-uuid');
+
+      expect(result).toHaveLength(0);
+    });
+  });
+
+  // ─── createServiceAssignment ────────────────────────────────────────────────
+
+  describe('createServiceAssignment', () => {
+    it('should create via assignmentRepository.create/save and log audit', async () => {
+      const dto = {
+        providerId: 'provider-uuid',
+        accountId: 'account-uuid',
+        startDate: '2026-04-01',
+      };
+
+      assignmentRepository.save.mockResolvedValue({
+        id: 'assign-uuid',
+        ...dto,
+        serviceCodeId: null,
+        isPrimary: false,
+        endDate: null,
+        createdBy: actorId,
+      });
+
+      const result = await service.createServiceAssignment(dto as any, actorId);
+
+      expect(assignmentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerId: 'provider-uuid',
+          accountId: 'account-uuid',
+          serviceCodeId: null,
+          isPrimary: false,
+          endDate: null,
+          createdBy: actorId,
+        }),
+      );
+      expect(assignmentRepository.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'CREATE',
+        entityType: 'service_assignment',
+        entityId: 'assign-uuid',
+        actorId,
+        newValue: { providerId: 'provider-uuid', accountId: 'account-uuid' },
+      });
+      expect(result.id).toBe('assign-uuid');
+    });
+
+    it('should default serviceCodeId to null when not provided', async () => {
+      const dto = {
+        providerId: 'provider-uuid',
+        accountId: 'account-uuid',
+        startDate: '2026-04-01',
+      };
+
+      assignmentRepository.save.mockResolvedValue({
+        id: 'assign-uuid',
+        ...dto,
+        serviceCodeId: null,
+        isPrimary: false,
+        endDate: null,
+        createdBy: actorId,
+      });
+
+      await service.createServiceAssignment(dto as any, actorId);
+
+      expect(assignmentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ serviceCodeId: null }),
+      );
+    });
+
+    it('should default isPrimary to false when not provided', async () => {
+      const dto = {
+        providerId: 'provider-uuid',
+        accountId: 'account-uuid',
+        startDate: '2026-04-01',
+      };
+
+      assignmentRepository.save.mockResolvedValue({
+        id: 'assign-uuid',
+        ...dto,
+        serviceCodeId: null,
+        isPrimary: false,
+        endDate: null,
+        createdBy: actorId,
+      });
+
+      await service.createServiceAssignment(dto as any, actorId);
+
+      expect(assignmentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ isPrimary: false }),
+      );
+    });
+
+    it('should default endDate to null when not provided', async () => {
+      const dto = {
+        providerId: 'provider-uuid',
+        accountId: 'account-uuid',
+        startDate: '2026-04-01',
+      };
+
+      assignmentRepository.save.mockResolvedValue({
+        id: 'assign-uuid',
+        ...dto,
+        serviceCodeId: null,
+        isPrimary: false,
+        endDate: null,
+        createdBy: actorId,
+      });
+
+      await service.createServiceAssignment(dto as any, actorId);
+
+      expect(assignmentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ endDate: null }),
+      );
+    });
+  });
+
+  // ─── deleteServiceAssignment ────────────────────────────────────────────────
+
+  describe('deleteServiceAssignment', () => {
+    it('should call assignmentRepository.softDelete and log audit', async () => {
+      const mockAssignment = {
+        id: 'assign-uuid',
+        providerId: 'provider-uuid',
+        accountId: 'account-uuid',
+        startDate: '2026-01-01',
+        deletedAt: null,
+      };
+
+      assignmentRepository.findOne.mockResolvedValue(mockAssignment);
+
+      await service.deleteServiceAssignment('assign-uuid', actorId);
+
+      expect(assignmentRepository.softDelete).toHaveBeenCalledWith('assign-uuid');
+      expect(auditService.log).toHaveBeenCalledWith({
+        action: 'DELETE',
+        entityType: 'service_assignment',
+        entityId: 'assign-uuid',
+        actorId,
+        oldValue: { providerId: 'provider-uuid', accountId: 'account-uuid' },
+      });
+    });
+
+    it('should throw NotFoundException if assignment not found', async () => {
+      assignmentRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.deleteServiceAssignment('invalid-uuid', actorId)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 });
