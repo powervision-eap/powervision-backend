@@ -11,8 +11,13 @@ import { ParseUuidPipe } from '@/common/pipes';
 export class ServiceCodesController {
   constructor(private readonly serviceCodesService: ServiceCodesService) {}
 
+  /**
+   * Any authenticated user — service codes are reference/lookup data used by
+   * form dropdowns across many modules (contracts, providers, program scope).
+   * Follows the same pattern as GET /reference-data/category/:category.
+   * No @RequirePermission — PermissionGuard passes when no metadata is set.
+   */
   @Get()
-  @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'List all service types' })
   findAll(@Query() query: ServiceCodesQueryDto) {
     const categories = query.categories
@@ -24,8 +29,8 @@ export class ServiceCodesController {
     return this.serviceCodesService.findAll(query.page, query.limit, query.search, categories);
   }
 
+  /** Any authenticated user — needed to resolve service type names in views. */
   @Get(':id')
-  @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get service type by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
     return this.serviceCodesService.findById(id);
