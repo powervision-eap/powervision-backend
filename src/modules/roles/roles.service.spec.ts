@@ -63,8 +63,6 @@ describe('RolesService', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
-    // Clear permission cache between tests
-    (service as any).permissionCache.clear();
   });
 
   describe('findAll', () => {
@@ -489,10 +487,7 @@ describe('RolesService', () => {
       expect(result).toBe(false);
     });
 
-    it('should use cache on second call (cache miss path)', async () => {
-      // Clear cache before test
-      (service as any).permissionCache.clear();
-
+    it('should use CACHE_MANAGER on second call (cache hit path)', async () => {
       const permission = {
         module: 'provider_portal',
         canRead: true,
@@ -502,14 +497,20 @@ describe('RolesService', () => {
         canUpdate: false,
         canDelete: false,
       };
+
+      // First call — cache miss (get returns null), loads from DB
+      (service as any).cacheManager.get = jest
+        .fn()
+        .mockResolvedValueOnce(null) // first call: miss
+        .mockResolvedValueOnce([permission]); // second call: hit
+      (service as any).cacheManager.set = jest.fn().mockResolvedValue(undefined);
       permissionRepo.find.mockResolvedValue([permission]);
 
-      // First call - cache miss, loads from DB
       const result1 = await service.isRestricted('role-1', 'provider_portal');
       expect(result1).toBe(true);
       expect(permissionRepo.find).toHaveBeenCalledTimes(1);
 
-      // Second call - cache hit, no DB query
+      // Second call — cache hit, no DB query
       const result2 = await service.isRestricted('role-1', 'provider_portal');
       expect(result2).toBe(true);
       expect(permissionRepo.find).toHaveBeenCalledTimes(1); // Still 1, not 2

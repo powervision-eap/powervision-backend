@@ -11,8 +11,14 @@ import { QueueExportDto } from './dto';
 export class ExportController {
   constructor(private readonly exportService: ExportService) {}
 
+  /**
+   * Employee export — gated by employee_bulk_upload (not regular_reports) because
+   * this endpoint is called from /dashboard/employees/export, which is route-gated
+   * by employee_bulk_upload. Using regular_reports here would cause a latent 403
+   * for any custom role that has employee_bulk_upload but not regular_reports.
+   */
   @Get('employees')
-  @RequirePermission('regular_reports', 'read')
+  @RequirePermission('employee_bulk_upload', 'read')
   @ApiOperation({ summary: 'Export employees as CSV or XLSX' })
   @ApiQuery({ name: 'accountId', required: false, type: String })
   @ApiQuery({

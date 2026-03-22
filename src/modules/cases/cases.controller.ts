@@ -32,8 +32,12 @@ export class CasesController {
     return this.casesService.create(dto, actorId);
   }
 
+  /**
+   * Any authenticated user — case list is used as a lookup dropdown on
+   * scheduling/new and other cross-module pages.
+   * No @RequirePermission — follows reference-data pattern.
+   */
   @Get()
-  @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get all cases (paginated)' })
   @ApiPaginated(Case)
   async findAll(
@@ -43,8 +47,11 @@ export class CasesController {
     return this.casesService.findAll(page, limit);
   }
 
+  /**
+   * Any authenticated user — used by account detail page to show case
+   * summary alongside contracts and POCs.
+   */
   @Get('account/:accountId')
-  @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get cases by account (paginated)' })
   @ApiPaginated(Case)
   async findByAccount(
@@ -55,8 +62,11 @@ export class CasesController {
     return this.casesService.findByAccountId(accountId, page, limit);
   }
 
+  /**
+   * Any authenticated user — used by employee detail page to show case
+   * history tab.
+   */
   @Get('employee/:employeeId')
-  @RequirePermission('session_log', 'read')
   @ApiOperation({ summary: 'Get cases by employee (paginated)' })
   @ApiPaginated(Case)
   async findByEmployee(

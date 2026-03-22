@@ -79,8 +79,12 @@ export class SessionsController {
     return this.sessionsService.checkSessionLimit(caseId);
   }
 
+  /**
+   * Any authenticated user — provider session history is shown on the
+   * provider detail page, accessible to roles with provider_portal:read
+   * (not all of which have scheduler_portal).
+   */
   @Get('provider/:providerId')
-  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get sessions by provider (paginated)' })
   @ApiPaginated(Session)
   async findByProvider(

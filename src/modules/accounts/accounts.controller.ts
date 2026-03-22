@@ -54,9 +54,13 @@ export class AccountsController {
     return this.accountsService.create(dto, actorId);
   }
 
+  /**
+   * Any authenticated user — account list is used as a lookup dropdown across
+   * modules (provider assignments, employee forms, scheduling).
+   * No @RequirePermission — follows reference-data pattern.
+   */
   @Get()
   @NoCache()
-  @RequirePermission('account_management', 'read')
   @ApiOperation({ summary: 'Get all accounts' })
   findAll(@Query() query: ListAccountsQueryDto) {
     return this.accountsService.findAll(query);

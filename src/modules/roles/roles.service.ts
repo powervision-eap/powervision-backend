@@ -4,6 +4,7 @@ import {
   ConflictException,
   BadRequestException,
   Inject,
+  Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
@@ -19,13 +20,26 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { CreateRoleDto, UpdateRoleDto, SetPermissionsDto } from './dto';
 
+/**
+ * Cache key prefix for per-role permission entries stored in CACHE_MANAGER.
+ * Format: `perm:<roleId>` → RolePermission[] (JSON-serialised by cache-manager).
+ */
+const PERM_CACHE_PREFIX = 'perm:';
+
 @Injectable()
 export class RolesService {
-  // TODO (POW-209): Migrate to CACHE_MANAGER (Redis) for cross-pod consistency
-  // when scaling beyond 1 replica. Current in-process Map means each pod has its
-  // own cache, creating a stale window of up to CACHE_TTL after permission changes.
-  private permissionCache = new Map<string, { data: RolePermission[]; expiresAt: number }>();
-  private readonly CACHE_TTL = 30 * 1000; // 30 seconds — short TTL to reduce stale window in multi-pod
+  private readonly logger = new Logger(RolesService.name);
+
+  /**
+   * Permission cache TTL in milliseconds.
+   * Applies to both the CACHE_MANAGER (Redis when available, in-memory fallback)
+   * and controls how long permission lookups are served from cache before
+   * being refreshed from the database.
+   *
+   * 30 s keeps the stale window short after permission changes while avoiding
+   * a DB round-trip on every PermissionGuard invocation.
+   */
+  private readonly PERM_CACHE_TTL_MS = 30 * 1000;
 
   /** Cache key used by the global CacheInterceptor for GET /roles */
   private readonly ROLES_LIST_CACHE_KEY = '/roles';
@@ -52,6 +66,57 @@ export class RolesService {
       await Promise.all(keys.map((k) => this.cacheManager.del(k)));
     } catch {
       // Cache invalidation failure is non-critical; log is sufficient
+    }
+  }
+
+  // ── Permission cache helpers (CACHE_MANAGER — Redis-ready) ─────────────────
+
+  /** Build the cache key for a role's permission set. */
+  private permCacheKey(roleId: string): string {
+    return `${PERM_CACHE_PREFIX}${roleId}`;
+  }
+
+  /**
+   * Load permissions for a role, checking CACHE_MANAGER first.
+   * Falls back to DB on cache miss and populates the cache for subsequent calls.
+   *
+   * Uses CACHE_MANAGER (backed by Redis when REDIS_HOST is set, in-memory otherwise)
+   * so all pods in a multi-replica deployment share the same cache and invalidation
+   * propagates immediately rather than waiting for each pod's local TTL to expire.
+   */
+  private async loadPermissions(roleId: string): Promise<RolePermission[]> {
+    const key = this.permCacheKey(roleId);
+
+    try {
+      const cached = await this.cacheManager.get<RolePermission[]>(key);
+      if (cached) return cached;
+    } catch {
+      // Cache read failure — fall through to DB
+      this.logger.warn(`[loadPermissions] Cache read failed for ${key}, falling through to DB`);
+    }
+
+    // Cache miss or error — load from DB
+    const permissions = await this.permissionRepository.find({ where: { roleId } });
+
+    try {
+      await this.cacheManager.set(key, permissions, this.PERM_CACHE_TTL_MS);
+    } catch {
+      // Cache write failure is non-critical
+      this.logger.warn(`[loadPermissions] Cache write failed for ${key}`);
+    }
+
+    return permissions;
+  }
+
+  /**
+   * Invalidate the cached permission set for a specific role.
+   * Called after permission mutations so the next can() call reads fresh data.
+   */
+  private async invalidatePermCache(roleId: string): Promise<void> {
+    try {
+      await this.cacheManager.del(this.permCacheKey(roleId));
+    } catch {
+      // Non-critical — worst case the old data is served until TTL expires
     }
   }
 
@@ -111,7 +176,7 @@ export class RolesService {
     const updated = await this.roleRepository.save(role);
 
     // Invalidate permission cache for this role and the HTTP response caches
-    this.permissionCache.delete(id);
+    await this.invalidatePermCache(id);
     await this.invalidateCache(this.ROLES_LIST_CACHE_KEY, `/roles/${id}`);
 
     await this.auditService.log({
@@ -212,7 +277,7 @@ export class RolesService {
 
     // Invalidate permission cache and HTTP response caches — outside the transaction
     // since these are non-critical (failures are swallowed, not rolled back)
-    this.permissionCache.delete(roleId);
+    await this.invalidatePermCache(roleId);
     await this.invalidateCache(
       this.ROLES_LIST_CACHE_KEY,
       `/roles/${roleId}`,
@@ -257,7 +322,9 @@ export class RolesService {
 
   /**
    * Check if a role can perform a specific action on a module.
-   * Uses in-memory cache to reduce DB queries.
+   * Uses CACHE_MANAGER (Redis when available) to reduce DB queries and ensure
+   * cross-pod consistency in multi-replica deployments.
+   *
    * @param roleId - Role UUID
    * @param module - Module key (e.g., 'scheduler_portal')
    * @param action - Permission action: 'navigate' | 'read' | 'create' | 'update' | 'delete'
@@ -272,21 +339,7 @@ export class RolesService {
     ownerId?: string,
     userId?: string,
   ): Promise<boolean> {
-    // Check cache with TTL
-    const cached = this.permissionCache.get(roleId);
-    let permissions: RolePermission[];
-
-    if (cached && cached.expiresAt > Date.now()) {
-      permissions = cached.data;
-    } else {
-      // Cache miss or expired — load from DB
-      // TypeORM find() always returns an array (never null/undefined)
-      permissions = await this.permissionRepository.find({ where: { roleId } });
-      this.permissionCache.set(roleId, {
-        data: permissions,
-        expiresAt: Date.now() + this.CACHE_TTL,
-      });
-    }
+    const permissions = await this.loadPermissions(roleId);
 
     const permission = permissions.find((p) => p.module === module);
     if (!permission) return false;
@@ -323,28 +376,13 @@ export class RolesService {
 
   /**
    * Check if a module has restricted scope (own records only) for this role.
-   * Uses in-memory cache to reduce DB queries.
+   * Uses CACHE_MANAGER to reduce DB queries.
    * @param roleId - Role UUID
    * @param module - Module key
    * @returns true if the permission is restricted to own records
    */
   async isRestricted(roleId: string, module: string): Promise<boolean> {
-    // Check cache with TTL
-    const cached = this.permissionCache.get(roleId);
-    let permissions: RolePermission[];
-
-    if (cached && cached.expiresAt > Date.now()) {
-      permissions = cached.data;
-    } else {
-      // Cache miss or expired — load from DB
-      // TypeORM find() always returns an array (never null/undefined)
-      permissions = await this.permissionRepository.find({ where: { roleId } });
-      this.permissionCache.set(roleId, {
-        data: permissions,
-        expiresAt: Date.now() + this.CACHE_TTL,
-      });
-    }
-
+    const permissions = await this.loadPermissions(roleId);
     const permission = permissions.find((p) => p.module === module);
     return permission?.isRestricted ?? false;
   }

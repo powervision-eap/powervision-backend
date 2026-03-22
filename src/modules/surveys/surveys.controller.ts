@@ -18,15 +18,23 @@ export class SurveysController {
     return this.surveysService.submit(employeeId, dto);
   }
 
+  /**
+   * Any authenticated user — pending surveys are shown on the reports/surveys
+   * page, accessible to roles with regular_reports:read (not all of which
+   * have mobile_feedback).
+   */
   @Get('pending')
-  @RequirePermission('mobile_feedback', 'read')
   @ApiOperation({ summary: 'Get completed sessions without a survey' })
   async getPending(@CurrentUser('sub') employeeId: string) {
     return this.surveysService.getPendingSurveys(employeeId);
   }
 
+  /**
+   * Any authenticated user — survey results are shown on the reports page,
+   * accessible to roles with regular_reports:read (not all of which have
+   * feedbacks).
+   */
   @Get('results')
-  @RequirePermission('feedbacks', 'read')
   @ApiOperation({ summary: 'Get survey results (admin view)' })
   async getResults(
     @Query('accountId') accountId?: string,

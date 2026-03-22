@@ -26,7 +26,7 @@ export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
 
   @Post()
-  @RequirePermission('account_management', 'create')
+  @RequirePermission('employee_bulk_upload', 'create')
   @ApiOperation({ summary: 'Create new employee' })
   async create(@Body() dto: CreateEmployeeDto, @CurrentUser('sub') actorId: string) {
     return this.employeesService.create(dto, actorId);
@@ -34,7 +34,7 @@ export class EmployeesController {
 
   @Get()
   @NoCache()
-  @RequirePermission('account_management', 'read')
+  @RequirePermission('employee_bulk_upload', 'read')
   @ApiOperation({ summary: 'Get all employees (paginated)' })
   @ApiPaginated(Employee)
   async findAll(
@@ -46,7 +46,7 @@ export class EmployeesController {
 
   @Get('pending')
   @NoCache()
-  @RequirePermission('account_management', 'read')
+  @RequirePermission('employee_bulk_upload', 'read')
   @ApiOperation({ summary: 'Get pending employees (paginated)' })
   @ApiPaginated(Employee)
   async findPending(
@@ -56,6 +56,12 @@ export class EmployeesController {
     return this.employeesService.findPending(page, limit);
   }
 
+  /**
+   * Account-scoped employee list — used by the Account detail page.
+   * Guards with account_management (not employee_bulk_upload) so roles that
+   * manage accounts (e.g. Accounting_Manager) can view employees under an
+   * account without needing access to the standalone Employees page.
+   */
   @Get('account/:accountId')
   @NoCache()
   @RequirePermission('account_management', 'read')
@@ -69,6 +75,7 @@ export class EmployeesController {
     return this.employeesService.findByAccountId(accountId, page, limit);
   }
 
+  /** Account-scoped counts — same rationale as findByAccount above. */
   @Get('account/:accountId/counts')
   @NoCache()
   @RequirePermission('account_management', 'read')
@@ -82,14 +89,14 @@ export class EmployeesController {
 
   @Get(':id')
   @NoCache()
-  @RequirePermission('account_management', 'read')
+  @RequirePermission('employee_bulk_upload', 'read')
   @ApiOperation({ summary: 'Get employee by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
     return this.employeesService.findById(id);
   }
 
   @Patch(':id')
-  @RequirePermission('account_management', 'update')
+  @RequirePermission('employee_bulk_upload', 'update')
   @ApiOperation({ summary: 'Update employee' })
   async update(
     @Param('id', ParseUuidPipe) id: string,
@@ -100,14 +107,14 @@ export class EmployeesController {
   }
 
   @Patch(':id/approve')
-  @RequirePermission('account_management', 'update')
+  @RequirePermission('employee_bulk_upload', 'update')
   @ApiOperation({ summary: 'Approve pending employee' })
   async approve(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.employeesService.approve(id, actorId);
   }
 
   @Delete(':id')
-  @RequirePermission('account_management', 'delete')
+  @RequirePermission('employee_bulk_upload', 'delete')
   @ApiOperation({ summary: 'Soft delete employee' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.employeesService.softDelete(id, actorId);
@@ -115,7 +122,7 @@ export class EmployeesController {
   }
 
   @Post(':id/send-credentials')
-  @RequirePermission('account_management', 'update')
+  @RequirePermission('employee_bulk_upload', 'update')
   @ApiOperation({ summary: 'Queue welcome/credential email for employee' })
   async sendCredentials(
     @Param('id', ParseUuidPipe) id: string,

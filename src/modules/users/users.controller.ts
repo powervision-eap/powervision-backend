@@ -65,8 +65,13 @@ export class UsersController {
     return this.usersService.findAll({ isProvider: true, unlinked: true, limit });
   }
 
+  /**
+   * Any authenticated user — used by provider edit page to resolve the
+   * linked user account (name, email). Roles with provider_portal access
+   * don't necessarily have user_role_security.
+   * No @RequirePermission — follows reference-data pattern.
+   */
   @Get(':id')
-  @RequirePermission('user_role_security', 'read')
   @NoCache() // user-specific — same concern as /auth/profile
   @ApiOperation({ summary: 'Get user by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {

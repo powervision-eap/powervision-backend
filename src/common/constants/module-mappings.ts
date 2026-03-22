@@ -11,7 +11,7 @@ export const MODULE_CONTROLLER_MAP: Record<string, string> = {
   counselor_availability: 'providers.controller.ts',
   account_management: 'accounts.controller.ts',
   eap_contract: 'accounts.controller.ts',
-  employee_bulk_upload: 'employees.controller.ts',
+  employee_bulk_upload: 'employees.controller.ts, import.controller.ts',
   scheduler_portal: 'booking.controller.ts',
   provider_portal: 'providers.controller.ts',
   session_log: 'sessions.controller.ts',

@@ -88,8 +88,12 @@ export class ProvidersController {
     return this.providersService.suggest(q, Math.min(limit, 20));
   }
 
+  /**
+   * Any authenticated user — active provider list is used as a lookup
+   * dropdown on scheduling, hotline quick-booking, and other cross-module pages.
+   * No @RequirePermission — follows reference-data pattern.
+   */
   @Get('active')
-  @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get active providers (paginated)' })
   @ApiPaginated(Provider)
   async findActive(
