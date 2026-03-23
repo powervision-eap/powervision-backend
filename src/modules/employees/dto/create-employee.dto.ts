@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEmail, IsIn, IsDateString } from 'class-validator';
+import { IsString, IsOptional, IsEmail, IsIn, IsDateString, IsNotEmpty } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EMPLOYEE_STATUS, EmployeeStatus } from '@/database/entities';
@@ -47,10 +47,10 @@ export class CreateEmployeeDto {
   @IsOptional()
   status?: EmployeeStatus = 'pending';
 
-  @ApiPropertyOptional()
+  @ApiProperty()
+  @IsNotEmpty()
   @IsDateString()
-  @IsOptional()
-  hireDate?: string;
+  hireDate: string;
 
   @ApiPropertyOptional()
   @IsDateString()
@@ -86,4 +86,14 @@ export class CreateEmployeeDto {
   @IsString()
   @IsOptional()
   entity?: string;
+
+  /**
+   * Read-only in practice — the service always overrides this from the linked account.
+   * Exposed in the DTO so Swagger documents the field and existing callers that send it
+   * are not rejected by the whitelist pipe.
+   */
+  @ApiPropertyOptional({ description: 'Auto-populated from the linked account on creation' })
+  @IsString()
+  @IsOptional()
+  companyCode?: string;
 }

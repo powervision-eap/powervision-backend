@@ -52,6 +52,7 @@ describe('EmployeesController', () => {
         firstName: 'John',
         lastName: 'Doe',
         email: 'john@example.com',
+        hireDate: '2024-01-15',
       };
       const actorId = 'actor-uuid';
       const result = { id: 'employee-uuid', ...dto };

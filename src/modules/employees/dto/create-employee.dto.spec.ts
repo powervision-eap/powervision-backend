@@ -10,6 +10,7 @@ function makeDto(overrides: Record<string, unknown> = {}): CreateEmployeeDto {
     firstName: 'Juan',
     lastName: 'dela Cruz',
     email: 'juan.delacruz@example.com',
+    hireDate: '2024-01-15',
     ...overrides,
   });
 }
@@ -117,9 +118,9 @@ describe('CreateEmployeeDto', () => {
       expect(errors.filter((e) => e.property === 'hireDate').length).toBeGreaterThan(0);
     });
 
-    it('should be optional', async () => {
-      const errors = await validate(makeDto());
-      expect(errors.filter((e) => e.property === 'hireDate')).toHaveLength(0);
+    it('should be required', async () => {
+      const errors = await validate(makeDto({ hireDate: undefined }));
+      expect(errors.filter((e) => e.property === 'hireDate').length).toBeGreaterThan(0);
     });
   });
 
