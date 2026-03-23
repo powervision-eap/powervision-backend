@@ -61,7 +61,7 @@ describe('ReferenceDataController', () => {
       const result = await controller.findByCategory('license_type');
 
       expect(result).toEqual(items);
-      expect(service.findByCategory).toHaveBeenCalledWith('license_type');
+      expect(service.findByCategory).toHaveBeenCalledWith('license_type', undefined);
     });
 
     it('should return empty array when no items exist', async () => {
@@ -70,7 +70,17 @@ describe('ReferenceDataController', () => {
       const result = await controller.findByCategory('nonexistent');
 
       expect(result).toEqual([]);
-      expect(service.findByCategory).toHaveBeenCalledWith('nonexistent');
+      expect(service.findByCategory).toHaveBeenCalledWith('nonexistent', undefined);
+    });
+
+    it('should pass accountId to the service when provided', async () => {
+      const items = [mockItem] as any;
+      service.findByCategory.mockResolvedValue(items);
+
+      const result = await controller.findByCategory('employee_department', 'acc-uuid');
+
+      expect(result).toEqual(items);
+      expect(service.findByCategory).toHaveBeenCalledWith('employee_department', 'acc-uuid');
     });
   });
 

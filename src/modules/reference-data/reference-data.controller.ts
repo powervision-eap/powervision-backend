@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, HttpCode } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { ReferenceDataService } from './reference-data.service';
 import { CreateReferenceItemDto, UpdateReferenceItemDto, ReorderReferenceItemsDto } from './dto';
 import { CurrentUser, RequirePermission } from '@/common/decorators';
@@ -19,8 +19,16 @@ export class ReferenceDataController {
    */
   @Get('category/:category')
   @ApiOperation({ summary: 'Get active reference items by category' })
-  findByCategory(@Param('category') category: string) {
-    return this.referenceDataService.findByCategory(category);
+  @ApiQuery({
+    name: 'accountId',
+    required: false,
+    type: String,
+    description:
+      'Optional account UUID.  When provided, returns account-scoped + global items merged ' +
+      'so that per-account form dropdowns show both custom and platform values.',
+  })
+  findByCategory(@Param('category') category: string, @Query('accountId') accountId?: string) {
+    return this.referenceDataService.findByCategory(category, accountId);
   }
 
   /**

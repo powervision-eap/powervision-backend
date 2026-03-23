@@ -3,7 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bullmq';
 import { NotFoundException, ConflictException } from '@nestjs/common';
 import { EmployeesService } from './employees.service';
-import { Employee } from '@/database/entities';
+import { Employee, Account } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createEmployee } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
@@ -12,16 +12,28 @@ describe('EmployeesService', () => {
   let service: EmployeesService;
   let module: TestingModule;
   let employeeRepo: ReturnType<typeof createMockRepository>;
+  let accountRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
+
+  const mockAccount = {
+    id: 'acc-id',
+    name: 'Test Corp',
+    companyCode: 'TC001',
+  };
 
   beforeEach(async () => {
     employeeRepo = createMockRepository();
+    accountRepo = createMockRepository();
     auditService = createMockAuditService();
+
+    // Default: account lookup succeeds
+    accountRepo.findOne.mockResolvedValue(mockAccount);
 
     module = await Test.createTestingModule({
       providers: [
         EmployeesService,
         { provide: getRepositoryToken(Employee), useValue: employeeRepo },
+        { provide: getRepositoryToken(Account), useValue: accountRepo },
         { provide: getQueueToken('email'), useValue: { add: jest.fn() } },
         { provide: AuditService, useValue: auditService },
       ],
@@ -46,7 +58,7 @@ describe('EmployeesService', () => {
         department: 'Engineering',
         position: 'Developer',
       };
-      const saved = { id: 'new-emp-id', ...dto };
+      const saved = { id: 'new-emp-id', ...dto, companyCode: 'TC001' };
 
       employeeRepo.save.mockResolvedValue(saved);
 
@@ -57,6 +69,7 @@ describe('EmployeesService', () => {
           accountId: 'acc-id',
           employeeNumber: 'EMP001',
           firstName: 'John',
+          companyCode: 'TC001',
           createdBy: 'actor-uuid',
         }),
       );
@@ -70,6 +83,42 @@ describe('EmployeesService', () => {
         }),
       );
       expect(result.id).toBe('new-emp-id');
+    });
+
+    it('should auto-populate companyCode from linked account on create', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP-CC',
+        firstName: 'Code',
+        lastName: 'Test',
+        email: 'code.test@company.com',
+      };
+      const saved = { id: 'cc-emp-id', ...dto, companyCode: 'TC001' };
+      employeeRepo.save.mockResolvedValue(saved);
+
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(accountRepo.findOne).toHaveBeenCalledWith({ where: { id: 'acc-id' } });
+      expect(employeeRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ companyCode: 'TC001' }),
+      );
+    });
+
+    it('should throw NotFoundException when accountId does not match any account', async () => {
+      const dto = {
+        accountId: 'bad-acc-id',
+        employeeNumber: 'EMP-BAD',
+        firstName: 'No',
+        lastName: 'Account',
+        email: 'no.account@company.com',
+      };
+      // email check passes, employee number check passes, but account lookup fails
+      employeeRepo.findOne.mockResolvedValue(null); // email check
+      // (second findOne for empNum check also null)
+      accountRepo.findOne.mockResolvedValue(null); // account not found
+
+      await expect(service.create(dto as any, 'actor-uuid')).rejects.toThrow(NotFoundException);
+      expect(employeeRepo.save).not.toHaveBeenCalled();
     });
 
     it('should create employee with separated status', async () => {

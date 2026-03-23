@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Repository, IsNull, FindOptionsWhere } from 'typeorm';
-import { Employee } from '@/database/entities';
+import { Employee, Account } from '@/database/entities';
 import { CreateEmployeeDto, UpdateEmployeeDto, EmployeeCountsByStatusDto } from './dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
@@ -13,6 +13,8 @@ export class EmployeesService {
   constructor(
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
+    @InjectRepository(Account)
+    private readonly accountRepository: Repository<Account>,
     @InjectQueue('email')
     private readonly emailQueue: Queue,
     private readonly auditService: AuditService,
@@ -38,9 +40,16 @@ export class EmployeesService {
       throw new ConflictException('This employee ID is already used in this company');
     }
 
+    // Look up account to auto-populate companyCode (always overrides any client-supplied value)
+    const account = await this.accountRepository.findOne({ where: { id: dto.accountId } });
+    if (!account) {
+      throw new NotFoundException(`Account ${dto.accountId} not found`);
+    }
+
     const employee = this.employeeRepository.create({
       ...dto,
       email: dto.email?.toLowerCase().trim(),
+      companyCode: account.companyCode,
       createdBy: actorId,
     });
 
@@ -151,7 +160,27 @@ export class EmployeesService {
 
     const updateData = { ...dto };
     if (updateData.email) updateData.email = updateData.email.toLowerCase().trim();
+
+    // If the employee is being reassigned to a different account, refresh companyCode.
+    // Stored separately (not in updateData) because the DTO type is `string | undefined`
+    // while the entity accepts `string | null`; keeping null intact ensures TypeORM
+    // writes an explicit NULL rather than skipping the column.
+    let resolvedCompanyCode: string | null | undefined;
+    if (updateData.accountId && updateData.accountId !== employee.accountId) {
+      const newAccount = await this.accountRepository.findOne({
+        where: { id: updateData.accountId },
+      });
+      if (!newAccount) {
+        throw new NotFoundException(`Account ${updateData.accountId} not found`);
+      }
+      resolvedCompanyCode = newAccount.companyCode; // may be null — intentional clear
+    }
+
     Object.assign(employee, updateData, { updatedBy: actorId });
+    // Apply after Object.assign so null explicitly clears the field in DB
+    if (resolvedCompanyCode !== undefined) {
+      employee.companyCode = resolvedCompanyCode;
+    }
     const updated = await this.employeeRepository.save(employee);
 
     await this.auditService.log({

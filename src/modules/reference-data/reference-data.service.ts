@@ -36,18 +36,42 @@ export class ReferenceDataService {
   /**
    * Returns active items for a given category, sorted by sort_order ASC, label ASC.
    * Safe for any authenticated user — used by form dropdowns.
-   * Responses are cached in memory per category.
+   * Responses are cached in memory per (category[, accountId]) key.
+   *
+   * @param category  - The category key to filter by
+   * @param accountId - Optional account UUID.  When supplied, returns the union of
+   *                    account-scoped items AND global (accountId IS NULL) items so
+   *                    that per-account dropdowns show both custom + platform values.
+   *                    When omitted, returns ALL active items for the category
+   *                    regardless of accountId (used by the admin management UI).
    */
-  async findByCategory(category: string): Promise<ReferenceItem[]> {
-    const cached = this.cache.get(category);
+  async findByCategory(category: string, accountId?: string): Promise<ReferenceItem[]> {
+    const cacheKey = accountId ? `${category}:${accountId}` : category;
+    const cached = this.cache.get(cacheKey);
     if (cached) return cached;
 
-    const items = await this.referenceItemRepository.find({
-      where: { category, isActive: true, deletedAt: IsNull() },
-      order: { sortOrder: 'ASC', label: 'ASC' },
-    });
+    let items: ReferenceItem[];
 
-    this.cache.set(category, items);
+    if (accountId) {
+      // Return account-scoped + global items merged via OR predicate
+      items = await this.referenceItemRepository
+        .createQueryBuilder('ri')
+        .where('ri.category = :category', { category })
+        .andWhere('ri.isActive = true')
+        .andWhere('ri.deletedAt IS NULL')
+        .andWhere('(ri.accountId = :accountId OR ri.accountId IS NULL)', { accountId })
+        .orderBy('ri.sortOrder', 'ASC')
+        .addOrderBy('ri.label', 'ASC')
+        .getMany();
+    } else {
+      // Backward-compatible path: all active items for the category
+      items = await this.referenceItemRepository.find({
+        where: { category, isActive: true, deletedAt: IsNull() },
+        order: { sortOrder: 'ASC', label: 'ASC' },
+      });
+    }
+
+    this.cache.set(cacheKey, items);
     return items;
   }
 
@@ -78,12 +102,29 @@ export class ReferenceDataService {
   // ---------------------------------------------------------------------- write
 
   async create(dto: CreateReferenceItemDto, actorId: string): Promise<ReferenceItem> {
-    const existing = await this.referenceItemRepository.findOne({
-      where: { category: dto.category, value: dto.value },
-    });
+    // Check uniqueness scoped by accountId (mirrors the two partial indexes in the DB).
+    // Split into two branches to keep TypeORM types strict (no `as any` cast).
+    const existing = dto.accountId
+      ? await this.referenceItemRepository.findOne({
+          where: {
+            category: dto.category,
+            value: dto.value,
+            accountId: dto.accountId,
+            deletedAt: IsNull(),
+          },
+        })
+      : await this.referenceItemRepository.findOne({
+          where: {
+            category: dto.category,
+            value: dto.value,
+            accountId: IsNull(),
+            deletedAt: IsNull(),
+          },
+        });
     if (existing) {
       throw new ConflictException(
-        `Reference item with category "${dto.category}" and value "${dto.value}" already exists`,
+        `Reference item with category "${dto.category}" and value "${dto.value}" already exists` +
+          (dto.accountId ? ` for account ${dto.accountId}` : ' (global)'),
       );
     }
 

@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsInt,
   IsObject,
+  IsUUID,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -55,4 +56,15 @@ export class CreateReferenceItemDto {
   @IsObject()
   @IsOptional()
   metadata?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    description:
+      'Account UUID to scope this item to a specific account. ' +
+      'Omit (or set null) for global items visible to all accounts.',
+    type: String,
+    format: 'uuid',
+  })
+  @IsUUID()
+  @IsOptional()
+  accountId?: string;
 }

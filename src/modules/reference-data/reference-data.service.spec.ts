@@ -90,6 +90,106 @@ describe('ReferenceDataService', () => {
         order: { sortOrder: 'ASC', label: 'ASC' },
       });
     });
+
+    it('should use QueryBuilder with OR predicate when accountId is provided', async () => {
+      const globalItem = {
+        id: 'ri-global',
+        category: 'employee_department',
+        value: 'engineering',
+        label: 'Engineering',
+        accountId: null,
+      };
+      const accountItem = {
+        id: 'ri-scoped',
+        category: 'employee_department',
+        value: 'it_ops',
+        label: 'IT Ops',
+        accountId: 'acc-uuid',
+      };
+
+      // Mock createQueryBuilder to return a controllable qb instance
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([globalItem, accountItem]),
+      };
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+
+      const result = await service.findByCategory('employee_department', 'acc-uuid');
+
+      expect(result).toEqual([globalItem, accountItem]);
+      expect(qb.where).toHaveBeenCalledWith('ri.category = :category', {
+        category: 'employee_department',
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        '(ri.accountId = :accountId OR ri.accountId IS NULL)',
+        { accountId: 'acc-uuid' },
+      );
+      // repository.find should NOT be called — QueryBuilder path is used
+      expect(repository.find).not.toHaveBeenCalled();
+    });
+
+    it('should cache account-scoped results under composite key and not pollute global cache', async () => {
+      const globalItems = [
+        {
+          id: 'ri-1',
+          category: 'employee_department',
+          value: 'eng',
+          label: 'Eng',
+          accountId: null,
+        },
+      ];
+      const scopedItems = [
+        ...globalItems,
+        {
+          id: 'ri-2',
+          category: 'employee_department',
+          value: 'custom',
+          label: 'Custom',
+          accountId: 'acc-uuid',
+        },
+      ];
+
+      // No-accountId call uses repository.find
+      repository.find.mockResolvedValue(globalItems as any);
+      await service.findByCategory('employee_department');
+      expect(repository.find).toHaveBeenCalledTimes(1);
+
+      // Account-scoped call uses QueryBuilder — return same instance so service gets it
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(scopedItems as any),
+      };
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+
+      const scoped = await service.findByCategory('employee_department', 'acc-uuid');
+      expect(scoped).toEqual(scopedItems);
+
+      // Second account-scoped call should hit cache — getMany NOT called again
+      qb.getMany.mockResolvedValue([]);
+      const cached = await service.findByCategory('employee_department', 'acc-uuid');
+      expect(cached).toEqual(scopedItems);
+    });
+
+    it('should return empty array when no account-scoped or global items exist', async () => {
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+      };
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+
+      const result = await service.findByCategory('employee_department', 'acc-uuid');
+
+      expect(result).toEqual([]);
+    });
   });
 
   // --------------------------------------------------------------------------
@@ -277,6 +377,63 @@ describe('ReferenceDataService', () => {
       repository.find.mockResolvedValue(fresh as any);
       await service.findByCategory('license_type');
       expect(repository.find).toHaveBeenCalledTimes(2);
+    });
+
+    it('should create an account-scoped reference item when accountId is provided', async () => {
+      const scopedDto = { ...baseDto, accountId: 'acc-uuid' };
+      const saved = {
+        id: 'ri-scoped',
+        ...scopedDto,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 0,
+        createdBy: actorId,
+      };
+
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockReturnValue(saved as any);
+      repository.save.mockResolvedValue(saved as any);
+
+      const result = await service.create(scopedDto, actorId);
+
+      expect(result.accountId).toBe('acc-uuid');
+      // Duplicate check should include accountId in the where clause
+      expect(repository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ accountId: 'acc-uuid' }),
+        }),
+      );
+    });
+
+    it('should check duplicates scoped by accountId (same value in different scope is allowed)', async () => {
+      // Global item exists (accountId = NULL) but we are creating an account-scoped one
+      // The duplicate check uses accountId in the where clause, so no conflict
+      repository.findOne.mockResolvedValue(null); // no conflict found for this account scope
+      const saved = {
+        id: 'ri-scoped-new',
+        ...baseDto,
+        accountId: 'acc-uuid',
+        isActive: true,
+        isSystem: false,
+        sortOrder: 0,
+        createdBy: actorId,
+      };
+      repository.create.mockReturnValue(saved as any);
+      repository.save.mockResolvedValue(saved as any);
+
+      // Should NOT throw — different scope
+      await expect(
+        service.create({ ...baseDto, accountId: 'acc-uuid' }, actorId),
+      ).resolves.not.toThrow();
+    });
+
+    it('should throw ConflictException for duplicate (category, value, accountId) within same scope', async () => {
+      const scopedDto = { ...baseDto, accountId: 'acc-uuid' };
+      const existing = { id: 'existing-uuid', ...scopedDto };
+      repository.findOne.mockResolvedValue(existing as any);
+
+      await expect(service.create(scopedDto, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.create).not.toHaveBeenCalled();
     });
   });
 
