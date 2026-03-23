@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { Repository, IsNull, Between } from 'typeorm';
 import { Session, Contract } from '@/database/entities';
 import { CreateSessionDto, UpdateSessionDto, CompleteSessionDto, RecordAttendanceDto } from './dto';
@@ -13,6 +15,8 @@ export class SessionsService {
     private readonly sessionRepository: Repository<Session>,
     @InjectRepository(Contract)
     private readonly contractRepository: Repository<Contract>,
+    @InjectQueue('notification')
+    private readonly notificationQueue: Queue,
     private readonly auditService: AuditService,
   ) {}
 
@@ -160,6 +164,14 @@ export class SessionsService {
       },
     });
 
+    // S3 — Queue survey invitation after session completion (PII-safe: ID only).
+    if (session.case?.employeeId) {
+      await this.notificationQueue.add('survey-invitation', {
+        employeeId: session.case.employeeId,
+        sessionId: id,
+      });
+    }
+
     return updated;
   }
 
@@ -256,6 +268,38 @@ export class SessionsService {
     return new PaginatedResponseDto(data, total, page, limit);
   }
 
+  /**
+   * Reschedule a session. Requires at least 24 hours notice before the current scheduled time.
+   */
+  async reschedule(id: string, newScheduledAt: string, actorId: string): Promise<Session> {
+    const session = await this.findById(id);
+    const now = new Date();
+    const sessionTime = new Date(session.scheduledAt);
+    const hoursUntilSession = (sessionTime.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+    if (hoursUntilSession < 24) {
+      throw new BadRequestException(
+        'Rescheduling requires at least 24 hours notice before the session',
+      );
+    }
+
+    const oldScheduledAt = session.scheduledAt;
+    session.scheduledAt = new Date(newScheduledAt);
+    session.updatedBy = actorId;
+    const updated = await this.sessionRepository.save(session);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'session',
+      entityId: id,
+      actorId,
+      oldValue: { scheduledAt: oldScheduledAt },
+      newValue: { scheduledAt: updated.scheduledAt, action: 'rescheduled' },
+    });
+
+    return updated;
+  }
+
   async assignProvider(
     id: string,
     providerId: string,
@@ -263,6 +307,10 @@ export class SessionsService {
     actorId: string,
   ): Promise<Session> {
     const session = await this.findById(id);
+
+    // TODO: S3 — Wire conflict detection before provider assignment.
+    // const conflicts = await this.conflictService.detectConflicts(providerId, session.scheduledAt, 60);
+    // if (conflicts.hasConflict) { throw new ConflictException({ message: 'Scheduling conflict', conflicts }); }
 
     session.providerId = providerId;
     if (scheduledAt) {

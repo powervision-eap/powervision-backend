@@ -10,6 +10,7 @@ import { AuditService } from '../audit/audit.service';
 
 describe('EmployeesService', () => {
   let service: EmployeesService;
+  let module: TestingModule;
   let employeeRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
 
@@ -17,7 +18,7 @@ describe('EmployeesService', () => {
     employeeRepo = createMockRepository();
     auditService = createMockAuditService();
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         EmployeesService,
         { provide: getRepositoryToken(Employee), useValue: employeeRepo },
@@ -163,6 +164,41 @@ describe('EmployeesService', () => {
       expect(employeeRepo.findOne).toHaveBeenCalledTimes(1);
       expect(result.id).toBe('no-email-id');
     });
+
+    it('should queue send_employee_credentials email when employee has email', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP005',
+        firstName: 'Cred',
+        lastName: 'Test',
+        email: 'cred.test@example.com',
+      };
+      const saved = { id: 'cred-emp-id', ...dto };
+      employeeRepo.save.mockResolvedValue(saved);
+
+      const emailQueue = module.get(getQueueToken('email'));
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(emailQueue.add).toHaveBeenCalledWith('send_employee_credentials', {
+        employeeId: 'cred-emp-id',
+      });
+    });
+
+    it('should NOT queue credential email when employee has no email', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP006',
+        firstName: 'No',
+        lastName: 'Email',
+      };
+      const saved = { id: 'no-email-id-2', ...dto };
+      employeeRepo.save.mockResolvedValue(saved);
+
+      const emailQueue = module.get(getQueueToken('email'));
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(emailQueue.add).not.toHaveBeenCalled();
+    });
   });
 
   describe('findAll', () => {
@@ -207,6 +243,69 @@ describe('EmployeesService', () => {
         expect.objectContaining({
           skip: 0,
           take: 20,
+        }),
+      );
+    });
+
+    it('should filter by accountId when provided (no search)', async () => {
+      const employees = [createEmployee({ accountId: 'acc-xyz' })];
+      employeeRepo.findAndCount.mockResolvedValue([employees, 1]);
+
+      const result = await service.findAll(1, 20, undefined, 'acc-xyz');
+
+      expect(result.data).toHaveLength(1);
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ accountId: 'acc-xyz' }),
+        }),
+      );
+    });
+
+    it('should use query builder ILIKE search when search term is provided', async () => {
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      };
+      employeeRepo.createQueryBuilder.mockReturnValue(qb as any);
+
+      await service.findAll(1, 20, 'john');
+
+      expect(employeeRepo.createQueryBuilder).toHaveBeenCalledWith('e');
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('ILIKE'),
+        expect.objectContaining({ term: '%john%' }),
+      );
+    });
+
+    it('should apply status filter via andWhere in search path', async () => {
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      };
+      employeeRepo.createQueryBuilder.mockReturnValue(qb as any);
+
+      await service.findAll(1, 20, 'john', undefined, 'active');
+
+      expect(qb.andWhere).toHaveBeenCalledWith('e.status = :status', { status: 'active' });
+    });
+
+    it('should apply status filter via where object in non-search path', async () => {
+      const employees = [createEmployee({ accountId: 'acc-xyz' })];
+      employeeRepo.findAndCount.mockResolvedValue([employees, 1]);
+
+      await service.findAll(1, 20, undefined, 'acc-xyz', 'active');
+
+      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ accountId: 'acc-xyz', status: 'active' }),
         }),
       );
     });
@@ -283,53 +382,6 @@ describe('EmployeesService', () => {
     });
   });
 
-  describe('findPending', () => {
-    it('should return paginated pending employees', async () => {
-      const employees = [
-        createEmployee({ status: 'pending' }),
-        createEmployee({ status: 'pending' }),
-      ];
-      employeeRepo.findAndCount.mockResolvedValue([employees, 2]);
-
-      const result = await service.findPending(1, 20);
-
-      expect(result.data).toHaveLength(2);
-      expect(result.meta.total).toBe(2);
-      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ status: 'pending' }),
-          skip: 0,
-          take: 20,
-        }),
-      );
-    });
-
-    it('should order by createdAt ASC (oldest first)', async () => {
-      employeeRepo.findAndCount.mockResolvedValue([[], 0]);
-
-      await service.findPending();
-
-      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
-        expect.objectContaining({
-          order: { createdAt: 'ASC' },
-        }),
-      );
-    });
-
-    it('should use default pagination if not provided', async () => {
-      employeeRepo.findAndCount.mockResolvedValue([[], 0]);
-
-      await service.findPending();
-
-      expect(employeeRepo.findAndCount).toHaveBeenCalledWith(
-        expect.objectContaining({
-          skip: 0,
-          take: 20,
-        }),
-      );
-    });
-  });
-
   describe('update', () => {
     it('should update employee and log audit', async () => {
       const existing = createEmployee({ id: 'update-id', firstName: 'John' });
@@ -403,73 +455,6 @@ describe('EmployeesService', () => {
       await expect(
         service.update('update-id', { email: 'same@test.com' } as any, 'actor-uuid'),
       ).resolves.not.toThrow();
-    });
-  });
-
-  describe('approve', () => {
-    it('should approve pending employee and log audit', async () => {
-      const pending = createEmployee({ id: 'pending-id', status: 'pending' });
-      employeeRepo.findOne.mockResolvedValue(pending);
-      const approved = {
-        ...pending,
-        status: 'active',
-        approvedAt: new Date(),
-        approvedBy: 'actor-uuid',
-      };
-      employeeRepo.save.mockResolvedValue(approved);
-
-      const result = await service.approve('pending-id', 'actor-uuid');
-
-      expect(result.status).toBe('active');
-      expect(result.approvedAt).toBeDefined();
-      expect(result.approvedBy).toBe('actor-uuid');
-      expect(employeeRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 'active',
-          approvedBy: 'actor-uuid',
-          updatedBy: 'actor-uuid',
-        }),
-      );
-      expect(auditService.log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'UPDATE',
-          entityType: 'employee',
-          entityId: 'pending-id',
-          actorId: 'actor-uuid',
-          oldValue: { status: 'pending' },
-        }),
-      );
-    });
-
-    it('should throw NotFoundException if employee is already approved', async () => {
-      const active = createEmployee({ id: 'active-id', status: 'active' });
-      employeeRepo.findOne.mockResolvedValue(active);
-
-      await expect(service.approve('active-id', 'actor-uuid')).rejects.toThrow(NotFoundException);
-      expect(employeeRepo.save).not.toHaveBeenCalled();
-    });
-
-    it('should throw NotFoundException if employee does not exist', async () => {
-      employeeRepo.findOne.mockResolvedValue(null);
-
-      await expect(service.approve('missing', 'actor')).rejects.toThrow(NotFoundException);
-    });
-
-    it('should set all required approval fields', async () => {
-      const pending = createEmployee({ id: 'pending-id', status: 'pending' });
-      employeeRepo.findOne.mockResolvedValue(pending);
-      employeeRepo.save.mockImplementation((emp) => Promise.resolve(emp));
-
-      await service.approve('pending-id', 'actor-uuid');
-
-      expect(employeeRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 'active',
-          approvedAt: expect.any(Date),
-          approvedBy: 'actor-uuid',
-          updatedBy: 'actor-uuid',
-        }),
-      );
     });
   });
 

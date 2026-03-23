@@ -1003,6 +1003,120 @@ async function seed() {
       isActive: true,
     },
     {
+      code: 'APPOINTMENT_CANCELLATION',
+      name: 'Appointment Cancellation',
+      subject: 'Your Screening Session Has Been Cancelled',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>We regret to inform you that your screening session with <strong>{{providerName}}</strong> scheduled for <strong>{{scheduledAt}}</strong> has been cancelled.</p>' +
+        '<p><strong>Reason:</strong> {{cancellationReason}}</p>' +
+        '<p>Please contact your HR team to reschedule at your earliest convenience.</p>',
+      bodyText:
+        'Dear {{firstName}}, your screening session with {{providerName}} scheduled for {{scheduledAt}} has been cancelled. Reason: {{cancellationReason}}. Please contact HR to reschedule.',
+      variables: ['firstName', 'providerName', 'scheduledAt', 'cancellationReason'],
+      isActive: true,
+    },
+    {
+      code: 'APPOINTMENT_RESCHEDULED',
+      name: 'Appointment Rescheduled',
+      subject: 'Your Screening Session Has Been Rescheduled',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>Your screening session with <strong>{{providerName}}</strong> has been rescheduled.</p>' +
+        '<p><strong>Original Date:</strong> {{originalDate}}<br>' +
+        '<strong>New Date:</strong> {{newDate}}</p>' +
+        '<p>Please update your calendar accordingly. If this change does not work for you, please contact your HR team as soon as possible.</p>',
+      bodyText:
+        'Dear {{firstName}}, your screening session with {{providerName}} has been rescheduled from {{originalDate}} to {{newDate}}. Please update your calendar.',
+      variables: ['firstName', 'providerName', 'originalDate', 'newDate'],
+      isActive: true,
+    },
+    {
+      code: 'NO_SHOW_NOTIFICATION',
+      name: 'No-Show Notification',
+      subject: 'Missed Screening Session — Action Required',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>Our records show that you did not attend your scheduled screening session with <strong>{{providerName}}</strong> on <strong>{{scheduledAt}}</strong>.</p>' +
+        '<p>If you were unable to attend due to an emergency, please contact your HR team to reschedule. Consistent attendance helps ensure you receive the support you need.</p>',
+      bodyText:
+        'Dear {{firstName}}, you missed your screening session with {{providerName}} on {{scheduledAt}}. Please contact HR to reschedule.',
+      variables: ['firstName', 'providerName', 'scheduledAt'],
+      isActive: true,
+    },
+    {
+      code: 'FOLLOWUP_SCHEDULE',
+      name: 'Follow-Up Session Scheduled',
+      subject: 'Your Follow-Up Screening Session is Scheduled',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>A follow-up screening session has been scheduled for you with <strong>{{providerName}}</strong>.</p>' +
+        '<p><strong>Date:</strong> {{followupDate}}<br>' +
+        '<strong>Session Type:</strong> {{sessionType}}</p>' +
+        '<p>Please be available at the scheduled time. If you have any questions, reach out to your HR team.</p>',
+      bodyText:
+        'Dear {{firstName}}, a follow-up screening session ({{sessionType}}) has been scheduled with {{providerName}} on {{followupDate}}.',
+      variables: ['firstName', 'providerName', 'followupDate', 'sessionType'],
+      isActive: true,
+    },
+    {
+      code: 'SESSION_COMPLETION',
+      name: 'Session Completion',
+      subject: 'Your Screening Session is Complete',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>Thank you for attending your screening session with <strong>{{providerName}}</strong> on <strong>{{sessionDate}}</strong>.</p>' +
+        '<p><strong>Session Type:</strong> {{sessionType}}</p>' +
+        '<p>Your participation is an important step in your wellness journey. Our team will follow up if any further sessions are recommended.</p>',
+      bodyText:
+        'Dear {{firstName}}, your screening session ({{sessionType}}) with {{providerName}} on {{sessionDate}} has been marked complete. Thank you for your participation.',
+      variables: ['firstName', 'providerName', 'sessionDate', 'sessionType'],
+      isActive: true,
+    },
+    {
+      code: 'REENGAGEMENT_REMINDER',
+      name: 'Re-engagement Reminder',
+      subject: "We're Here for You — Schedule Your Next Session",
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>It has been a while since your last session on <strong>{{lastSessionDate}}</strong>. {{companyName}} cares about your well-being and wants to ensure you have the support you need.</p>' +
+        '<p>Please contact your HR team or EAP coordinator to schedule your next session. Our counselors are ready to help.</p>',
+      bodyText:
+        'Dear {{firstName}}, we noticed it has been a while since your last session on {{lastSessionDate}}. {{companyName}} encourages you to reconnect with our EAP services. Please contact HR to schedule your next session.',
+      variables: ['firstName', 'lastSessionDate', 'companyName'],
+      isActive: true,
+    },
+    {
+      code: 'NEW_COUNSELOR_ASSIGNED',
+      name: 'New Counselor Assigned',
+      subject: 'Your EAP Counselor Has Been Assigned',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>We are pleased to inform you that a counselor has been assigned to support you through the EAP.</p>' +
+        '<p><strong>Counselor:</strong> {{providerName}}<br>' +
+        '<strong>Specializations:</strong> {{specializations}}<br>' +
+        '<strong>Contact Email:</strong> {{contactEmail}}</p>' +
+        '<p>Your counselor will reach out to schedule your first session. In the meantime, feel free to reach out to them at the email address above.</p>',
+      bodyText:
+        'Dear {{firstName}}, {{providerName}} has been assigned as your EAP counselor (specializations: {{specializations}}). Contact: {{contactEmail}}.',
+      variables: ['firstName', 'providerName', 'specializations', 'contactEmail'],
+      isActive: true,
+    },
+    {
+      code: 'POST_TEST_SCREENING',
+      name: 'Post-Test Screening',
+      subject: 'Your Screening Results Are Ready',
+      bodyHtml:
+        '<p>Dear {{firstName}},</p>' +
+        '<p>Your screening <strong>{{screeningName}}</strong> completed on <strong>{{completionDate}}</strong> has been reviewed.</p>' +
+        '<p><strong>Summary:</strong> {{resultSummary}}</p>' +
+        '<p>Our team will follow up with any recommended next steps. If you have questions about your screening results, please contact your HR team or EAP coordinator.</p>',
+      bodyText:
+        'Dear {{firstName}}, your screening "{{screeningName}}" (completed {{completionDate}}) has been reviewed. Summary: {{resultSummary}}. Our team will follow up with next steps.',
+      variables: ['firstName', 'screeningName', 'completionDate', 'resultSummary'],
+      isActive: true,
+    },
+    {
       // Shell built now — activated Sprint 6 (per Q3.1/Q3.2 workshop decision)
       code: 'CRITICAL_CASE_ALERT',
       name: 'Critical Case Alert',

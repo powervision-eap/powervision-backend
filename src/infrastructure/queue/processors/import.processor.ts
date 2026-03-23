@@ -25,6 +25,12 @@ interface ParsedRow {
   phone?: string;
   department?: string;
   position?: string;
+  hireDate?: string;
+  division?: string;
+  businessUnit?: string;
+  entity?: string;
+  status?: string;
+  separationDate?: string;
 }
 
 /**
@@ -158,7 +164,15 @@ export class ImportProcessor extends WorkerHost {
                 phone: row.phone || null,
                 department: row.department || null,
                 position: row.position || null,
-                status: 'active',
+                hireDate: row.hireDate ? new Date(row.hireDate) : null,
+                division: row.division || null,
+                businessUnit: row.businessUnit || null,
+                entity: row.entity || null,
+                status:
+                  row.status && ['active', 'pending', 'inactive', 'separated'].includes(row.status)
+                    ? (row.status as 'active' | 'pending' | 'inactive' | 'separated')
+                    : 'active',
+                separationDate: row.separationDate ? new Date(row.separationDate) : null,
               }),
               rowNumber,
             });
@@ -192,7 +206,18 @@ export class ImportProcessor extends WorkerHost {
               phone: existing.phone,
               department: existing.department,
               position: existing.position,
+              hireDate: existing.hireDate,
+              division: existing.division,
+              businessUnit: existing.businessUnit,
+              entity: existing.entity,
+              status: existing.status,
+              separationDate: existing.separationDate,
             };
+
+            const resolvedStatus =
+              row.status && ['active', 'pending', 'inactive', 'separated'].includes(row.status)
+                ? (row.status as 'active' | 'pending' | 'inactive' | 'separated')
+                : existing.status;
 
             const newValues = {
               firstName: row.firstName,
@@ -201,6 +226,14 @@ export class ImportProcessor extends WorkerHost {
               phone: row.phone || existing.phone,
               department: row.department || existing.department,
               position: row.position || existing.position,
+              hireDate: row.hireDate ? new Date(row.hireDate) : existing.hireDate,
+              division: row.division || existing.division,
+              businessUnit: row.businessUnit || existing.businessUnit,
+              entity: row.entity || existing.entity,
+              status: resolvedStatus,
+              separationDate: row.separationDate
+                ? new Date(row.separationDate)
+                : existing.separationDate,
             };
 
             await this.employeeRepo.update(existing.id, newValues);
@@ -312,6 +345,12 @@ export class ImportProcessor extends WorkerHost {
         phone: row['phone'] || row['phone_number'] || undefined,
         department: row['department'] || undefined,
         position: row['position'] || row['job_title'] || undefined,
+        hireDate: row['hire_date'] || row['hiredate'] || undefined,
+        division: row['division'] || undefined,
+        businessUnit: row['business_unit'] || row['businessunit'] || undefined,
+        entity: row['entity'] || undefined,
+        status: row['status'] || undefined,
+        separationDate: row['separation_date'] || row['separationdate'] || undefined,
       };
     });
   }
@@ -357,6 +396,11 @@ export class ImportProcessor extends WorkerHost {
     if (row.email && !isSubaddressAllowed(row.email)) {
       return {
         error: `Row ${rowNumber}: Email sub-addressing (+) is only permitted for @powervisioneap.com addresses`,
+      };
+    }
+    if (row.status && !['active', 'pending', 'inactive', 'separated'].includes(row.status)) {
+      return {
+        error: `Row ${rowNumber}: Invalid status "${row.status}". Must be one of: active, pending, inactive, separated`,
       };
     }
     return {};

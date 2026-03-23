@@ -40,20 +40,11 @@ export class EmployeesController {
   async findAll(
     @Query('page', new ParseIntPipe({ optional: true })) page = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit = 20,
+    @Query('search') search?: string,
+    @Query('accountId') accountId?: string,
+    @Query('status') status?: string,
   ): Promise<PaginatedResponseDto<Employee>> {
-    return this.employeesService.findAll(page, limit);
-  }
-
-  @Get('pending')
-  @NoCache()
-  @RequirePermission('employee_bulk_upload', 'read')
-  @ApiOperation({ summary: 'Get pending employees (paginated)' })
-  @ApiPaginated(Employee)
-  async findPending(
-    @Query('page', new ParseIntPipe({ optional: true })) page = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit = 20,
-  ): Promise<PaginatedResponseDto<Employee>> {
-    return this.employeesService.findPending(page, limit);
+    return this.employeesService.findAll(page, limit, search, accountId, status);
   }
 
   /**
@@ -104,13 +95,6 @@ export class EmployeesController {
     @CurrentUser('sub') actorId: string,
   ) {
     return this.employeesService.update(id, dto, actorId);
-  }
-
-  @Patch(':id/approve')
-  @RequirePermission('employee_bulk_upload', 'update')
-  @ApiOperation({ summary: 'Approve pending employee' })
-  async approve(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
-    return this.employeesService.approve(id, actorId);
   }
 
   @Delete(':id')

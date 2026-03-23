@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { getQueueToken } from '@nestjs/bullmq';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { SessionsService } from './sessions.service';
 import { Session, Contract } from '@/database/entities';
@@ -36,6 +37,10 @@ describe('SessionsService', () => {
         {
           provide: AuditService,
           useValue: auditService,
+        },
+        {
+          provide: getQueueToken('notification'),
+          useValue: { add: jest.fn() },
         },
       ],
     }).compile();

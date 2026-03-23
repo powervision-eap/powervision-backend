@@ -282,7 +282,7 @@ describe('OutlookService', () => {
       expect(mockApiGet.query).toHaveBeenCalledWith({
         startDateTime: startDate.toISOString(),
         endDateTime: endDate.toISOString(),
-        $select: 'subject,start,end,isOnlineMeeting',
+        $select: 'subject,start,end,isOnlineMeeting,showAs,categories',
         $orderby: 'start/dateTime',
       });
       expect(result).toEqual(mockEvents);
@@ -317,6 +317,32 @@ describe('OutlookService', () => {
       );
 
       expect(result).toEqual([]);
+    });
+
+    it('should filter out showAs=free and showAs=oof events', async () => {
+      const allEvents = [
+        { subject: 'Work meeting', showAs: 'busy' },
+        { subject: 'Lunch block', showAs: 'free' },
+        { subject: 'Vacation', showAs: 'oof' },
+        { subject: 'Tentative', showAs: 'tentative' },
+      ];
+      const mockApiGet = {
+        query: jest.fn().mockReturnThis(),
+        get: jest.fn().mockResolvedValue({ value: allEvents }),
+      };
+      mockGraphClient.api = jest.fn().mockReturnValue(mockApiGet);
+
+      const result = await service.getProviderCalendar(
+        'provider@example.com',
+        new Date(),
+        new Date(),
+      );
+
+      expect(result).toHaveLength(2);
+      expect((result as Array<{ subject: string }>).map((e) => e.subject)).toEqual([
+        'Work meeting',
+        'Tentative',
+      ]);
     });
   });
 

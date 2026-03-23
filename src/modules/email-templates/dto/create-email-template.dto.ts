@@ -35,6 +35,18 @@ export class CreateEmailTemplateDto {
   @IsOptional()
   variables?: string[];
 
+  @ApiPropertyOptional({ description: 'Custom HTML header override' })
+  @IsString()
+  @IsOptional()
+  headerHtml?: string;
+
+  @ApiPropertyOptional({
+    description: 'Custom HTML footer override (disclaimer, unsubscribe text)',
+  })
+  @IsString()
+  @IsOptional()
+  footerHtml?: string;
+
   @ApiPropertyOptional({ default: true })
   @IsBoolean()
   @IsOptional()

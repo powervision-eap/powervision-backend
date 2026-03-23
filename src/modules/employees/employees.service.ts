@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, ConflictException } from '@nestjs/common
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, FindOptionsWhere } from 'typeorm';
 import { Employee } from '@/database/entities';
 import { CreateEmployeeDto, UpdateEmployeeDto, EmployeeCountsByStatusDto } from './dto';
 import { AuditService } from '../audit/audit.service';
@@ -54,12 +54,49 @@ export class EmployeesService {
       newValue: saved,
     });
 
+    // S3 — Auto-queue welcome/credential email on employee creation.
+    // PII is NOT in the job payload; the email worker resolves details by employeeId.
+    if (saved.email) {
+      await this.emailQueue.add('send_employee_credentials', { employeeId: saved.id });
+    }
+
     return saved;
   }
 
-  async findAll(page = 1, limit = 20): Promise<PaginatedResponseDto<Employee>> {
+  async findAll(
+    page = 1,
+    limit = 20,
+    search?: string,
+    accountId?: string,
+    status?: string,
+  ): Promise<PaginatedResponseDto<Employee>> {
+    if (search) {
+      const term = `%${search}%`;
+      const baseWhere = accountId
+        ? 'e.account_id = :accountId AND e.deleted_at IS NULL'
+        : 'e.deleted_at IS NULL';
+      const qb = this.employeeRepository
+        .createQueryBuilder('e')
+        .where(baseWhere, { accountId })
+        .andWhere(
+          '(e.first_name ILIKE :term OR e.last_name ILIKE :term OR e.email ILIKE :term OR e.employee_number ILIKE :term)',
+          { term },
+        );
+      if (status) qb.andWhere('e.status = :status', { status });
+      const [data, total] = await qb
+        .skip((page - 1) * limit)
+        .take(limit)
+        .orderBy('e.created_at', 'DESC')
+        .getManyAndCount();
+      return new PaginatedResponseDto(data, total, page, limit);
+    }
+
+    const where: FindOptionsWhere<Employee> = { deletedAt: IsNull() };
+    if (accountId) where.accountId = accountId;
+    if (status) where.status = status;
+
     const [data, total] = await this.employeeRepository.findAndCount({
-      where: { deletedAt: IsNull() },
+      where,
       skip: (page - 1) * limit,
       take: limit,
       order: { createdAt: 'DESC' },
@@ -95,17 +132,6 @@ export class EmployeesService {
     return new PaginatedResponseDto(data, total, page, limit);
   }
 
-  async findPending(page = 1, limit = 20): Promise<PaginatedResponseDto<Employee>> {
-    const [data, total] = await this.employeeRepository.findAndCount({
-      where: { status: 'pending', deletedAt: IsNull() },
-      skip: (page - 1) * limit,
-      take: limit,
-      order: { createdAt: 'ASC' },
-    });
-
-    return new PaginatedResponseDto(data, total, page, limit);
-  }
-
   async update(id: string, dto: UpdateEmployeeDto, actorId: string): Promise<Employee> {
     const employee = await this.findById(id);
 
@@ -135,32 +161,6 @@ export class EmployeesService {
       actorId,
       oldValue: oldEmployee,
       newValue: updated,
-    });
-
-    return updated;
-  }
-
-  async approve(id: string, actorId: string): Promise<Employee> {
-    const employee = await this.findById(id);
-
-    if (employee.status === 'active') {
-      throw new NotFoundException(`Employee ${id} is already approved`);
-    }
-
-    employee.status = 'active';
-    employee.approvedAt = new Date();
-    employee.approvedBy = actorId;
-    employee.updatedBy = actorId;
-
-    const updated = await this.employeeRepository.save(employee);
-
-    await this.auditService.log({
-      action: 'UPDATE',
-      entityType: 'employee',
-      entityId: id,
-      actorId,
-      oldValue: { status: 'pending' },
-      newValue: { status: 'active', approvedAt: updated.approvedAt, approvedBy: actorId },
     });
 
     return updated;

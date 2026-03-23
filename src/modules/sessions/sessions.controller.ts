@@ -17,6 +17,7 @@ import {
   CompleteSessionDto,
   RecordAttendanceDto,
   AssignProviderDto,
+  RescheduleSessionDto,
 } from './dto';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
@@ -162,6 +163,17 @@ export class SessionsController {
       dto.scheduledAt || null,
       actorId,
     );
+  }
+
+  @Patch(':id/reschedule')
+  @RequirePermission('scheduler_portal', 'update')
+  @ApiOperation({ summary: 'Reschedule session (requires ≥24 h notice)' })
+  async reschedule(
+    @Param('id', ParseUuidPipe) id: string,
+    @Body() dto: RescheduleSessionDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.sessionsService.reschedule(id, dto.scheduledAt, actorId);
   }
 
   @Delete(':id')

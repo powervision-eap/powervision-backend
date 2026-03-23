@@ -63,10 +63,13 @@ export class EmailTemplatesController {
 
   @Post(':id/preview')
   @RequirePermission('settings_management', 'read')
-  @ApiOperation({ summary: 'Render template HTML with sample variables' })
+  @ApiOperation({
+    summary:
+      'Render template HTML with sample variables (includes header/footer and account branding)',
+  })
   async preview(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PreviewTemplateDto) {
     const template = await this.emailTemplatesService.findById(id);
-    const html = this.emailTemplatesService.renderTemplate(template.bodyHtml, dto.variables ?? {});
+    const html = await this.emailTemplatesService.renderFullTemplate(template, dto.variables ?? {});
     return { data: { html } };
   }
 }

@@ -32,6 +32,12 @@ export class EmailTemplate extends BaseEntity {
   @Column({ type: 'jsonb', nullable: true })
   variables: string[] | null; // e.g. ['firstName', 'companyName', 'resetLink']
 
+  @Column({ name: 'header_html', type: 'text', nullable: true })
+  headerHtml: string | null; // optional custom header override
+
+  @Column({ name: 'footer_html', type: 'text', nullable: true })
+  footerHtml: string | null; // optional custom footer override (disclaimer, unsubscribe text)
+
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
 }

@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, ConflictException } from '@nestjs/common
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import * as Handlebars from 'handlebars';
-import { EmailTemplate } from '@/database/entities';
+import { EmailTemplate, Account } from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
 import { CreateEmailTemplateDto, UpdateEmailTemplateDto } from './dto';
 
@@ -11,6 +11,8 @@ export class EmailTemplatesService {
   constructor(
     @InjectRepository(EmailTemplate)
     private readonly templateRepository: Repository<EmailTemplate>,
+    @InjectRepository(Account)
+    private readonly accountRepository: Repository<Account>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -57,6 +59,8 @@ export class EmailTemplatesService {
     const sanitizedDto = {
       ...dto,
       ...(dto.bodyHtml && { bodyHtml: this.sanitizeHtml(dto.bodyHtml) }),
+      ...(dto.headerHtml && { headerHtml: this.sanitizeHtml(dto.headerHtml) }),
+      ...(dto.footerHtml && { footerHtml: this.sanitizeHtml(dto.footerHtml) }),
     };
     const template = this.templateRepository.create({ ...sanitizedDto, createdBy: actorId });
     const saved = await this.templateRepository.save(template);
@@ -77,6 +81,8 @@ export class EmailTemplatesService {
     const sanitizedDto = {
       ...dto,
       ...(dto.bodyHtml && { bodyHtml: this.sanitizeHtml(dto.bodyHtml) }),
+      ...(dto.headerHtml && { headerHtml: this.sanitizeHtml(dto.headerHtml) }),
+      ...(dto.footerHtml && { footerHtml: this.sanitizeHtml(dto.footerHtml) }),
     };
     Object.assign(template, sanitizedDto, { updatedBy: actorId });
     const updated = await this.templateRepository.save(template);
@@ -114,5 +120,37 @@ export class EmailTemplatesService {
     // All {{var}} output is escaped; safe against XSS in rendered emails.
     const compiled = Handlebars.compile(sanitized, { noEscape: false });
     return compiled(variables);
+  }
+
+  /**
+   * Renders a full template with optional header/footer overrides and
+   * auto-injects account branding (companyLogo) when the template has an accountId.
+   */
+  async renderFullTemplate(
+    template: EmailTemplate,
+    variables: Record<string, string>,
+  ): Promise<string> {
+    // Auto-inject companyLogo from account branding
+    const enrichedVars = { ...variables };
+    if (template.accountId && !enrichedVars['companyLogo']) {
+      const account = await this.accountRepository.findOne({
+        where: { id: template.accountId },
+        select: ['id', 'logoUrl'],
+      });
+      if (account?.logoUrl) {
+        enrichedVars['companyLogo'] = account.logoUrl;
+      }
+    }
+
+    // Build the combined HTML: optional headerHtml + bodyHtml + optional footerHtml
+    let combinedHtml = template.bodyHtml;
+    if (template.headerHtml) {
+      combinedHtml = `${template.headerHtml}\n${combinedHtml}`;
+    }
+    if (template.footerHtml) {
+      combinedHtml = `${combinedHtml}\n${template.footerHtml}`;
+    }
+
+    return this.renderTemplate(combinedHtml, enrichedVars);
   }
 }

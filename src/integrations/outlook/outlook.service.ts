@@ -75,16 +75,28 @@ export class OutlookService {
   }
 
   /**
-   * Create a calendar event for a provider's session
+   * Create a calendar event for a provider's session.
+   * Only syncs sessions with status 'confirmed' or 'for_confirmation'.
+   * TODO: S3 — All call sites must pass sessionStatus. Audit OutlookService consumers.
    */
-  async syncSessionToCalendar(session: {
-    providerId: string;
-    providerEmail: string;
-    employeeName: string;
-    startTime: Date;
-    endTime: Date;
-    mode: string;
-  }): Promise<string | null> {
+  async syncSessionToCalendar(
+    session: {
+      providerId: string;
+      providerEmail: string;
+      employeeName: string;
+      startTime: Date;
+      endTime: Date;
+      mode: string;
+    },
+    sessionStatus?: string,
+  ): Promise<string | null> {
+    if (sessionStatus && !['confirmed', 'for_confirmation'].includes(sessionStatus)) {
+      this.logger.log(
+        `[Outlook] Skipping sync — session status '${sessionStatus}' not eligible for calendar sync`,
+      );
+      return null;
+    }
+
     if (!this.graphClient) {
       this.logger.log(
         `[Outlook no-op] Sync session: ${session.providerEmail} at ${session.startTime.toISOString()}`,
@@ -123,7 +135,10 @@ export class OutlookService {
   }
 
   /**
-   * Get provider's calendar events for a date range
+   * Get provider's calendar events for a date range.
+   * Filters out non-work-related events (showAs: 'free' or 'oof').
+   * TODO: S3 — Product decision needed: define which Outlook categories map to "work-related".
+   * Currently excludes 'free' and 'oof' (out-of-office) events as a baseline filter.
    */
   async getProviderCalendar(
     providerEmail: string,
@@ -143,12 +158,18 @@ export class OutlookService {
         .query({
           startDateTime: startDate.toISOString(),
           endDateTime: endDate.toISOString(),
-          $select: 'subject,start,end,isOnlineMeeting',
+          $select: 'subject,start,end,isOnlineMeeting,showAs,categories',
           $orderby: 'start/dateTime',
         })
-        .get()) as { value?: unknown[] };
+        .get()) as { value?: Array<{ showAs?: string; categories?: string[] }> };
 
-      return result.value || [];
+      // Filter to work-related events only (exclude free slots and out-of-office).
+      // TODO: S3 — Extend filter with category-based rules once product defines mapping.
+      const workEvents = (result.value || []).filter(
+        (e) => e.showAs !== 'free' && e.showAs !== 'oof',
+      );
+
+      return workEvents;
     } catch (error) {
       this.logger.error(`Failed to get calendar: ${(error as Error).message}`);
       return [];

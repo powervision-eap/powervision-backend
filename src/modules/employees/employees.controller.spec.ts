@@ -11,11 +11,9 @@ describe('EmployeesController', () => {
   let service: {
     create: jest.Mock;
     findAll: jest.Mock;
-    findPending: jest.Mock;
     findByAccountId: jest.Mock;
     findById: jest.Mock;
     update: jest.Mock;
-    approve: jest.Mock;
     softDelete: jest.Mock;
     getCountsByAccount: jest.Mock;
   };
@@ -24,11 +22,9 @@ describe('EmployeesController', () => {
     service = {
       create: jest.fn(),
       findAll: jest.fn(),
-      findPending: jest.fn(),
       findByAccountId: jest.fn(),
       findById: jest.fn(),
       update: jest.fn(),
-      approve: jest.fn(),
       softDelete: jest.fn(),
       getCountsByAccount: jest.fn(),
     };
@@ -73,7 +69,7 @@ describe('EmployeesController', () => {
       service.findAll.mockResolvedValue(result);
 
       expect(await controller.findAll()).toEqual(result);
-      expect(service.findAll).toHaveBeenCalledWith(1, 20);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, undefined, undefined, undefined);
     });
 
     it('should call service.findAll with provided pagination', async () => {
@@ -81,17 +77,15 @@ describe('EmployeesController', () => {
       service.findAll.mockResolvedValue(result);
 
       expect(await controller.findAll(2, 50)).toEqual(result);
-      expect(service.findAll).toHaveBeenCalledWith(2, 50);
+      expect(service.findAll).toHaveBeenCalledWith(2, 50, undefined, undefined, undefined);
     });
-  });
 
-  describe('findPending', () => {
-    it('should call service.findPending with pagination', async () => {
+    it('should call service.findAll with search and accountId filters', async () => {
       const result = new PaginatedResponseDto<Employee>([], 0, 1, 20);
-      service.findPending.mockResolvedValue(result);
+      service.findAll.mockResolvedValue(result);
 
-      expect(await controller.findPending()).toEqual(result);
-      expect(service.findPending).toHaveBeenCalledWith(1, 20);
+      expect(await controller.findAll(1, 20, 'john', 'acc-uuid')).toEqual(result);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, 'john', 'acc-uuid', undefined);
     });
   });
 
@@ -128,19 +122,6 @@ describe('EmployeesController', () => {
 
       expect(await controller.update(id, dto, actorId)).toEqual(result);
       expect(service.update).toHaveBeenCalledWith(id, dto, actorId);
-    });
-  });
-
-  describe('approve', () => {
-    it('should call service.approve with id and actorId', async () => {
-      const id = 'employee-uuid';
-      const actorId = 'actor-uuid';
-      const result = { id, isApproved: true };
-
-      service.approve.mockResolvedValue(result as any);
-
-      expect(await controller.approve(id, actorId)).toEqual(result);
-      expect(service.approve).toHaveBeenCalledWith(id, actorId);
     });
   });
 

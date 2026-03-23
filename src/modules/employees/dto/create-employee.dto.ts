@@ -71,4 +71,19 @@ export class CreateEmployeeDto {
   @IsString()
   @IsOptional()
   officeLocation?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  division?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  businessUnit?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  entity?: string;
 }

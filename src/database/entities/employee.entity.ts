@@ -96,6 +96,15 @@ export class Employee extends BaseEntity {
 
   @Column({ name: 'office_location', type: 'varchar', length: 255, nullable: true })
   officeLocation: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  division: string | null;
+
+  @Column({ name: 'business_unit', type: 'varchar', length: 100, nullable: true })
+  businessUnit: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  entity: string | null;
 }
 
 export const EMPLOYEE_STATUS = ['pending', 'active', 'inactive', 'separated'] as const;
