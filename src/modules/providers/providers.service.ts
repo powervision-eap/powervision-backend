@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, Raw, ILike, FindOptionsWhere } from 'typeorm';
-import { Provider, ProviderAvailability, ServiceAssignment } from '@/database/entities';
+import { Provider, ProviderAvailability, ServiceAssignment, User } from '@/database/entities';
 import {
   CreateProviderDto,
   UpdateProviderDto,
@@ -17,6 +17,9 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
 
+/** Role name that requires at least one license entry. */
+const EAP_COUNSELOR_ROLE = 'EAPCounseling_Counselor';
+
 @Injectable()
 export class ProvidersService {
   constructor(
@@ -26,10 +29,46 @@ export class ProvidersService {
     private readonly availabilityRepository: Repository<ProviderAvailability>,
     @InjectRepository(ServiceAssignment)
     private readonly assignmentRepository: Repository<ServiceAssignment>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
     private readonly auditService: AuditService,
   ) {}
 
+  /**
+   * Checks whether the linked user has the EAP Counselor role.
+   * Returns `true` when a license is required but none is provided.
+   */
+  private async validateLicenseForRole(
+    userId: string | undefined | null,
+    licenseNumber: string | undefined | null,
+    licenses:
+      | { licenseNumber?: string; licenseType?: string; licenseExpiration?: string }[]
+      | undefined
+      | null,
+  ): Promise<void> {
+    if (!userId) return;
+
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+      relations: ['roleEntity'],
+    });
+    if (!user || user.roleEntity?.name !== EAP_COUNSELOR_ROLE) return;
+
+    // At least one license entry must have a licenseNumber and licenseType
+    const hasValidLicense =
+      (licenseNumber && licenseNumber.trim().length > 0) ||
+      (licenses ?? []).some((l) => l.licenseNumber?.trim() && l.licenseType?.trim());
+
+    if (!hasValidLicense) {
+      throw new BadRequestException(
+        'EAP Counselors must have at least one license with a license number and license type.',
+      );
+    }
+  }
+
   async create(dto: CreateProviderDto, actorId: string): Promise<Provider> {
+    await this.validateLicenseForRole(dto.userId, dto.licenseNumber, dto.licenses);
+
     const provider = this.providerRepository.create({
       ...dto,
       email: dto.email?.toLowerCase().trim(),
@@ -193,6 +232,16 @@ export class ProvidersService {
   async update(id: string, dto: UpdateProviderDto, actorId: string): Promise<Provider> {
     const provider = await this.findById(id);
     const oldValue = structuredClone(provider);
+
+    // Resolve the effective userId — the DTO may update it, or we fall back to the existing one
+    const effectiveUserId = dto.userId !== undefined ? dto.userId : provider.userId;
+
+    // Resolve the effective license fields — merge DTO values with existing provider data
+    const effectiveLicenseNumber =
+      dto.licenseNumber !== undefined ? dto.licenseNumber : provider.licenseNumber;
+    const effectiveLicenses = dto.licenses !== undefined ? dto.licenses : provider.licenses;
+
+    await this.validateLicenseForRole(effectiveUserId, effectiveLicenseNumber, effectiveLicenses);
 
     const updateData = { ...dto };
     if (updateData.email) updateData.email = updateData.email.toLowerCase().trim();

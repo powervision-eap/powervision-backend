@@ -3,7 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { ProvidersService } from './providers.service';
-import { Provider, ProviderAvailability, ServiceAssignment } from '@/database/entities';
+import { Provider, ProviderAvailability, ServiceAssignment, User } from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 
@@ -12,6 +12,7 @@ describe('ProvidersService', () => {
   let providerRepository: ReturnType<typeof createMockRepository>;
   let availabilityRepository: ReturnType<typeof createMockRepository>;
   let assignmentRepository: ReturnType<typeof createMockRepository>;
+  let userRepository: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
 
   const mockProvider = {
@@ -50,7 +51,14 @@ describe('ProvidersService', () => {
     providerRepository = createMockRepository();
     availabilityRepository = createMockRepository();
     assignmentRepository = createMockRepository();
+    userRepository = createMockRepository();
     auditService = createMockAuditService();
+
+    // Default: user lookup returns a non-EAP role (no license required)
+    userRepository.findOne.mockResolvedValue({
+      id: 'user-uuid',
+      roleEntity: { name: 'SystemAdmin' },
+    });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -58,6 +66,7 @@ describe('ProvidersService', () => {
         { provide: getRepositoryToken(Provider), useValue: providerRepository },
         { provide: getRepositoryToken(ProviderAvailability), useValue: availabilityRepository },
         { provide: getRepositoryToken(ServiceAssignment), useValue: assignmentRepository },
+        { provide: getRepositoryToken(User), useValue: userRepository },
         { provide: AuditService, useValue: auditService },
       ],
     }).compile();
