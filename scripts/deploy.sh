@@ -87,7 +87,9 @@ NC='\033[0m'
 
 step() { echo -e "\n${BLUE}${BOLD}▶ $1${NC}"; }
 ok()   { echo -e "${GREEN}✅ $1${NC}"; }
+info() { echo -e "${BLUE}ℹ️  $1${NC}"; }
 warn() { echo -e "${YELLOW}⚠️  $1${NC}"; }
+err()  { echo -e "${RED}❌ $1${NC}"; }
 fail() { echo -e "${RED}❌ $1${NC}"; exit 1; }
 
 # ---------------------------------------------------------------------------
@@ -405,23 +407,57 @@ else
   KV_NAME="powervision-prod-kv"
 fi
 
-# Retrieve the app DB password (app_dev user) — the data-source.js connects
-# as DB_USER (app_dev), so we supply that user's password, not pgadmin's.
-# Secret name: DATABASE-PASSWORD holds the app_dev password; the pgadmin
-# password is in postgres-admin-password (used only for DDL migrations).
-DB_APP_PASS=$(az keyvault secret show \
+# Retrieve the ADMIN DB password (pgadmin user) for DDL migrations.
+# app_dev only has SELECT/INSERT/UPDATE/DELETE — it CANNOT ALTER TABLE.
+# All tables are owned by pgadmin, so migrations must run as pgadmin.
+# Secret: POSTGRES-ADMIN-PASSWORD holds the pgadmin password.
+# Fallback: try DATABASE-PASSWORD (app_dev) for non-DDL migrations only.
+DB_ADMIN_PASS=$(az keyvault secret show \
   --vault-name "$KV_NAME" \
-  --name "DATABASE-PASSWORD" \
+  --name "POSTGRES-ADMIN-PASSWORD" \
   --query value -o tsv 2>/dev/null || true)
 
-if [ -z "$DB_APP_PASS" ]; then
-  warn "Could not retrieve DB password from Key Vault — skipping migrations"
-  warn "Run manually: kubectl exec <backend-pod> -n $NAMESPACE -- npm run migration:run:prod"
+if [ -n "$DB_ADMIN_PASS" ]; then
+  # Run migrations as pgadmin (can ALTER TABLE, CREATE INDEX, etc.)
+  info "Running migrations as pgadmin (DDL-capable)"
+  MIGRATION_OUTPUT=$(kubectl exec "$POD" --namespace="$NAMESPACE" -- \
+    sh -c "DB_USER=pgadmin DB_PASSWORD='$DB_ADMIN_PASS' node_modules/.bin/typeorm migration:run -d dist/database/data-source.js 2>&1")
+  MIGRATION_EXIT=$?
+  echo "$MIGRATION_OUTPUT"
+
+  if [ $MIGRATION_EXIT -ne 0 ]; then
+    err "❌ Migration FAILED (exit code $MIGRATION_EXIT). Deployment is NOT safe."
+    err "The pod is running but database schema may be out of sync."
+    err "Fix the migration and re-run: kubectl exec <pod> -n $NAMESPACE -- sh -c \"DB_USER=pgadmin DB_PASSWORD='...' node_modules/.bin/typeorm migration:run -d dist/database/data-source.js\""
+    exit 1
+  fi
+  ok "Migrations complete"
 else
-  kubectl exec "$POD" --namespace="$NAMESPACE" -- \
-    sh -c "DB_PASSWORD='$DB_APP_PASS' node_modules/.bin/typeorm migration:run -d dist/database/data-source.js 2>&1" \
-    && ok "Migrations complete" \
-    || warn "Migration step failed — check logs and run manually if needed"
+  # Fallback: try app_dev password (will fail on DDL migrations)
+  warn "Could not retrieve pgadmin password from Key Vault"
+  DB_APP_PASS=$(az keyvault secret show \
+    --vault-name "$KV_NAME" \
+    --name "DATABASE-PASSWORD" \
+    --query value -o tsv 2>/dev/null || true)
+
+  if [ -z "$DB_APP_PASS" ]; then
+    err "❌ Could not retrieve ANY DB password from Key Vault — cannot run migrations"
+    err "Run manually: kubectl exec <pod> -n $NAMESPACE -- sh -c \"DB_USER=pgadmin DB_PASSWORD='...' node_modules/.bin/typeorm migration:run -d dist/database/data-source.js\""
+    exit 1
+  fi
+
+  warn "Falling back to app_dev user — DDL migrations (ALTER TABLE) will fail"
+  MIGRATION_OUTPUT=$(kubectl exec "$POD" --namespace="$NAMESPACE" -- \
+    sh -c "DB_PASSWORD='$DB_APP_PASS' node_modules/.bin/typeorm migration:run -d dist/database/data-source.js 2>&1")
+  MIGRATION_EXIT=$?
+  echo "$MIGRATION_OUTPUT"
+
+  if [ $MIGRATION_EXIT -ne 0 ]; then
+    err "❌ Migration FAILED with app_dev user. Likely a DDL migration that requires pgadmin."
+    err "Fix: ensure POSTGRES-ADMIN-PASSWORD is set in $KV_NAME and re-deploy."
+    exit 1
+  fi
+  ok "Migrations complete (app_dev — no DDL)"
 fi
 
 # ---------------------------------------------------------------------------
