@@ -45,8 +45,12 @@ export class ReferenceDataService {
    *                    When omitted, returns ALL active items for the category
    *                    regardless of accountId (used by the admin management UI).
    */
-  async findByCategory(category: string, accountId?: string): Promise<ReferenceItem[]> {
-    const cacheKey = accountId ? `${category}:${accountId}` : category;
+  async findByCategory(
+    category: string,
+    accountId?: string,
+    includeInactive = false,
+  ): Promise<ReferenceItem[]> {
+    const cacheKey = `${category}:${accountId ?? ''}:${includeInactive}`;
     const cached = this.cache.get(cacheKey);
     if (cached) return cached;
 
@@ -54,19 +58,25 @@ export class ReferenceDataService {
 
     if (accountId) {
       // Return account-scoped + global items merged via OR predicate
-      items = await this.referenceItemRepository
+      const qb = this.referenceItemRepository
         .createQueryBuilder('ri')
         .where('ri.category = :category', { category })
-        .andWhere('ri.isActive = true')
         .andWhere('ri.deletedAt IS NULL')
-        .andWhere('(ri.accountId = :accountId OR ri.accountId IS NULL)', { accountId })
-        .orderBy('ri.sortOrder', 'ASC')
-        .addOrderBy('ri.label', 'ASC')
-        .getMany();
+        .andWhere('(ri.accountId = :accountId OR ri.accountId IS NULL)', { accountId });
+
+      if (!includeInactive) {
+        qb.andWhere('ri.isActive = true');
+      }
+
+      items = await qb.orderBy('ri.sortOrder', 'ASC').addOrderBy('ri.label', 'ASC').getMany();
     } else {
-      // Backward-compatible path: all active items for the category
+      // Backward-compatible path: all items for the category
+      const where: Record<string, unknown> = { category, deletedAt: IsNull() };
+      if (!includeInactive) {
+        where.isActive = true;
+      }
       items = await this.referenceItemRepository.find({
-        where: { category, isActive: true, deletedAt: IsNull() },
+        where,
         order: { sortOrder: 'ASC', label: 'ASC' },
       });
     }

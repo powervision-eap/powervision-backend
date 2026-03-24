@@ -27,8 +27,24 @@ export class ReferenceDataController {
       'Optional account UUID.  When provided, returns account-scoped + global items merged ' +
       'so that per-account form dropdowns show both custom and platform values.',
   })
-  findByCategory(@Param('category') category: string, @Query('accountId') accountId?: string) {
-    return this.referenceDataService.findByCategory(category, accountId);
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description:
+      'When true, returns both active and inactive items. ' +
+      'Used by the custom-fields management UI. Defaults to false.',
+  })
+  findByCategory(
+    @Param('category') category: string,
+    @Query('accountId') accountId?: string,
+    @Query('includeInactive') includeInactive?: string,
+  ) {
+    return this.referenceDataService.findByCategory(
+      category,
+      accountId,
+      includeInactive === 'true',
+    );
   }
 
   /**
