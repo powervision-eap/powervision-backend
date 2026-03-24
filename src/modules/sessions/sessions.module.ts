@@ -4,14 +4,16 @@ import { BullModule } from '@nestjs/bullmq';
 import { SessionsService } from './sessions.service';
 import { SessionsController } from './sessions.controller';
 import { SchedulingConflictService } from './scheduling-conflict.service';
-import { Session, Contract } from '@/database/entities';
+import { Session, Contract, Provider } from '@/database/entities';
 import { AuditModule } from '../audit/audit.module';
+import { OutlookModule } from '@/integrations/outlook/outlook.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Session, Contract]),
+    TypeOrmModule.forFeature([Session, Contract, Provider]),
     AuditModule,
     BullModule.registerQueue({ name: 'notification' }),
+    OutlookModule,
   ],
   controllers: [SessionsController],
   providers: [SessionsService, SchedulingConflictService],

@@ -1,24 +1,88 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Repository, IsNull, Between } from 'typeorm';
-import { Session, Contract } from '@/database/entities';
+import { Session, Contract, Provider } from '@/database/entities';
 import { CreateSessionDto, UpdateSessionDto, CompleteSessionDto, RecordAttendanceDto } from './dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
+import { OutlookService } from '@/integrations/outlook/outlook.service';
 
 @Injectable()
 export class SessionsService {
+  private readonly logger = new Logger(SessionsService.name);
+
   constructor(
     @InjectRepository(Session)
     private readonly sessionRepository: Repository<Session>,
     @InjectRepository(Contract)
     private readonly contractRepository: Repository<Contract>,
+    @InjectRepository(Provider)
+    private readonly providerRepository: Repository<Provider>,
     @InjectQueue('notification')
     private readonly notificationQueue: Queue,
     private readonly auditService: AuditService,
+    private readonly outlookService: OutlookService,
   ) {}
+
+  /**
+   * Sync a session to the provider's Outlook calendar.
+   * Returns the Graph event ID or null (non-throwing — calendar errors never fail the session op).
+   */
+  private async syncCalendarEvent(session: Session): Promise<string | null> {
+    if (!session.providerId) return null;
+
+    const provider = await this.providerRepository.findOne({
+      where: { id: session.providerId },
+    });
+    if (!provider?.email) return null;
+
+    // Only sync for org-domain mailboxes — Graph app-only needs the mailbox in tenant
+    if (!provider.email.endsWith('@powervisioneap.com')) {
+      this.logger.log(`[Outlook] Skipping sync — provider email not in org domain (masked)`);
+      return null;
+    }
+
+    // Load employee name for calendar event subject
+    const sessionWithRelations = await this.sessionRepository.findOne({
+      where: { id: session.id },
+      relations: ['case', 'case.employee'],
+    });
+    const employeeName = sessionWithRelations?.case?.employee
+      ? `${sessionWithRelations.case.employee.firstName} ${sessionWithRelations.case.employee.lastName}`
+      : 'Unknown Client';
+
+    // Compute endTime — session.duration (minutes) or default 60
+    const startTime = new Date(session.scheduledAt);
+    const durationMinutes = session.duration || 60;
+    const endTime = new Date(startTime.getTime() + durationMinutes * 60_000);
+
+    return this.outlookService.syncSessionToCalendar({
+      providerId: session.providerId,
+      providerEmail: provider.email,
+      employeeName,
+      startTime,
+      endTime,
+      mode: session.sessionType || 'in-person',
+    });
+  }
+
+  /**
+   * Delete an existing Outlook calendar event for a session.
+   */
+  private async deleteCalendarEvent(session: Session): Promise<void> {
+    if (!session.outlookEventId || !session.providerId) return;
+
+    const provider = await this.providerRepository.findOne({
+      where: { id: session.providerId },
+    });
+    if (!provider?.email) return;
+
+    await this.outlookService.deleteCalendarEvent(provider.email, session.outlookEventId);
+    session.outlookEventId = null;
+    await this.sessionRepository.save(session);
+  }
 
   async create(dto: CreateSessionDto, actorId: string): Promise<Session> {
     const session = this.sessionRepository.create({
@@ -36,6 +100,15 @@ export class SessionsService {
       actorId,
       newValue: saved,
     });
+
+    // Sync to Outlook if session already has a provider at creation
+    if (saved.providerId) {
+      const eventId = await this.syncCalendarEvent(saved);
+      if (eventId) {
+        saved.outlookEventId = eventId;
+        await this.sessionRepository.save(saved);
+      }
+    }
 
     return saved;
   }
@@ -177,6 +250,10 @@ export class SessionsService {
 
   async softDelete(id: string, actorId: string): Promise<void> {
     const session = await this.findById(id);
+
+    // Delete Outlook calendar event before soft-deleting the session
+    await this.deleteCalendarEvent(session);
+
     await this.sessionRepository.softDelete(id);
 
     await this.auditService.log({
@@ -222,6 +299,11 @@ export class SessionsService {
       actorId,
       newValue: { attendance: dto.attendance, status: updated.status },
     });
+
+    // Delete calendar event when session is cancelled or no-show
+    if (['cancelled', 'no_show'].includes(dto.attendance)) {
+      await this.deleteCalendarEvent(updated);
+    }
 
     return updated;
   }
@@ -297,6 +379,14 @@ export class SessionsService {
       newValue: { scheduledAt: updated.scheduledAt, action: 'rescheduled' },
     });
 
+    // Delete old calendar event, create new one with updated time
+    await this.deleteCalendarEvent(updated);
+    const eventId = await this.syncCalendarEvent(updated);
+    if (eventId) {
+      updated.outlookEventId = eventId;
+      await this.sessionRepository.save(updated);
+    }
+
     return updated;
   }
 
@@ -326,6 +416,13 @@ export class SessionsService {
       actorId,
       newValue: { providerId, scheduledAt: updated.scheduledAt },
     });
+
+    // Sync to Outlook when provider is assigned
+    const eventId = await this.syncCalendarEvent(updated);
+    if (eventId) {
+      updated.outlookEventId = eventId;
+      await this.sessionRepository.save(updated);
+    }
 
     return updated;
   }
