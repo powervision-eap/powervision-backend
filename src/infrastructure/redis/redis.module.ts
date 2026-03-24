@@ -10,8 +10,8 @@ const BULL_QUEUES = [
   {
     name: 'email',
     defaultJobOptions: {
-      attempts: 3,
-      backoff: { type: 'exponential' as const, delay: 2000 },
+      attempts: 5,
+      backoff: { type: 'exponential' as const, delay: 60_000 }, // 1m → 2m → 4m → 8m → 16m (handles ACS 429 rate limits)
       removeOnComplete: 100,
       removeOnFail: 500,
     },

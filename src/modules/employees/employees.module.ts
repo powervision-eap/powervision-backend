@@ -10,7 +10,7 @@ import { AuditModule } from '../audit/audit.module';
   imports: [
     TypeOrmModule.forFeature([Employee, Dependent, Account]),
     AuditModule,
-    BullModule.registerQueue({ name: 'email' }),
+    BullModule.registerQueue({ name: 'email' }), // global config in redis.module.ts sets retry/backoff
   ],
   controllers: [EmployeesController],
   providers: [EmployeesService],
