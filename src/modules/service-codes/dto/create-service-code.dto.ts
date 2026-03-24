@@ -36,11 +36,6 @@ export class CreateServiceCodeDto {
   @ApiPropertyOptional({ default: true })
   @IsBoolean()
   @IsOptional()
-  isBillable?: boolean;
-
-  @ApiPropertyOptional({ default: true })
-  @IsBoolean()
-  @IsOptional()
   isActive?: boolean;
 
   @ApiPropertyOptional({ enum: SERVICE_RECIPIENT })

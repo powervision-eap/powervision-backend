@@ -22,7 +22,6 @@ describe('CreateServiceCodeDto', () => {
     const dto = makeDto({
       description: 'A comprehensive counseling service',
       requestProcessorEmail: 'counselor@example.com',
-      isBillable: true,
       isActive: true,
     });
     const errors = await validate(dto);

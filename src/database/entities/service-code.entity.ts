@@ -18,9 +18,6 @@ export class ServiceCode extends BaseEntity {
   @Column({ name: 'request_processor_email', type: 'varchar', length: 255, nullable: true })
   requestProcessorEmail: string | null;
 
-  @Column({ name: 'is_billable', type: 'boolean', default: true })
-  isBillable: boolean;
-
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
 

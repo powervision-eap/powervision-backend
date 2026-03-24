@@ -97,7 +97,6 @@ describe('ServiceCodesController', () => {
         code: 'EAP001',
         name: 'Counseling',
         category: 'Mental Health',
-        isBillable: true,
         isActive: true,
       };
       const actorId = 'actor-uuid';
