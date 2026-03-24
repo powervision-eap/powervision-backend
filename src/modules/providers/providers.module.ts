@@ -4,11 +4,13 @@ import { ProvidersService } from './providers.service';
 import { ProvidersController } from './providers.controller';
 import { Provider, ProviderAvailability, ServiceAssignment, User } from '@/database/entities';
 import { AuditModule } from '../audit/audit.module';
+import { OutlookModule } from '@/integrations/outlook/outlook.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Provider, ProviderAvailability, ServiceAssignment, User]),
     AuditModule,
+    OutlookModule,
   ],
   controllers: [ProvidersController],
   providers: [ProvidersService],

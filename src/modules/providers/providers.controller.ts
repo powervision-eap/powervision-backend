@@ -25,12 +25,16 @@ import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 import { PaginatedResponseDto } from '@/common/dto';
 import { Provider } from '@/database/entities';
+import { OutlookService } from '@/integrations/outlook/outlook.service';
 
 @ApiTags('Providers')
 @ApiBearerAuth()
 @Controller('providers')
 export class ProvidersController {
-  constructor(private readonly providersService: ProvidersService) {}
+  constructor(
+    private readonly providersService: ProvidersService,
+    private readonly outlookService: OutlookService,
+  ) {}
 
   @Post()
   @RequirePermission('provider_portal', 'create')
@@ -108,6 +112,21 @@ export class ProvidersController {
   @ApiOperation({ summary: 'Get provider by user ID' })
   async findByUser(@Param('userId', ParseUuidPipe) userId: string) {
     return this.providersService.findByUserId(userId);
+  }
+
+  @Get(':id/calendar')
+  @NoCache()
+  @RequirePermission('counselor_availability', 'read')
+  @ApiOperation({ summary: 'Get Outlook calendar events for a provider' })
+  @ApiQuery({ name: 'start', required: true, description: 'ISO start date' })
+  @ApiQuery({ name: 'end', required: true, description: 'ISO end date' })
+  async getCalendar(
+    @Param('id', ParseUuidPipe) id: string,
+    @Query('start') start: string,
+    @Query('end') end: string,
+  ) {
+    const provider = await this.providersService.findById(id);
+    return this.outlookService.getProviderCalendar(provider.email, new Date(start), new Date(end));
   }
 
   @Get(':id')

@@ -87,6 +87,19 @@ export class SessionsService {
     await this.sessionRepository.save(session);
   }
 
+  /**
+   * Delete a calendar event by explicit provider/event IDs.
+   * Use this when the session's providerId has already been mutated (e.g. re-assignment),
+   * so the old event can be removed from the correct (old) provider's mailbox.
+   */
+  private async deleteCalendarEventByIds(providerId: string, eventId: string): Promise<void> {
+    const provider = await this.providerRepository.findOne({
+      where: { id: providerId },
+    });
+    if (!provider?.email) return;
+    await this.outlookService.deleteCalendarEvent(provider.email, eventId);
+  }
+
   async create(dto: CreateSessionDto, actorId: string): Promise<Session> {
     const session = this.sessionRepository.create({
       ...dto,
@@ -401,6 +414,12 @@ export class SessionsService {
   ): Promise<Session> {
     const session = await this.findById(id);
 
+    // Capture OLD calendar state before mutating the session (GAP-NEW-004 fix).
+    // deleteCalendarEventByIds targets the old provider's mailbox explicitly so the
+    // Graph DELETE call is routed correctly even after session.providerId is overwritten.
+    const oldProviderId = session.providerId;
+    const oldOutlookEventId = session.outlookEventId;
+
     // TODO: S3 — Wire conflict detection before provider assignment.
     // const conflicts = await this.conflictService.detectConflicts(providerId, session.scheduledAt, 60);
     // if (conflicts.hasConflict) { throw new ConflictException({ message: 'Scheduling conflict', conflicts }); }
@@ -420,8 +439,14 @@ export class SessionsService {
       newValue: { providerId, scheduledAt: updated.scheduledAt },
     });
 
-    // Delete existing calendar event first (re-assignment case — mirrors reschedule() pattern)
-    await this.deleteCalendarEvent(updated);
+    // Delete the OLD provider's calendar event using the captured IDs (re-assignment case).
+    // Using deleteCalendarEventByIds (not deleteCalendarEvent) avoids targeting the new
+    // provider's mailbox now that session.providerId has been updated.
+    if (oldOutlookEventId && oldProviderId) {
+      await this.deleteCalendarEventByIds(oldProviderId, oldOutlookEventId);
+      updated.outlookEventId = null;
+      await this.sessionRepository.save(updated);
+    }
     // Sync to Outlook with the newly assigned provider
     const eventId = await this.syncCalendarEvent(updated);
     if (eventId) {

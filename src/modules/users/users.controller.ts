@@ -14,12 +14,16 @@ import { UsersService } from './users.service';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
 import { CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
 import { ParseUuidPipe } from '@/common/pipes';
+import { OutlookService } from '@/integrations/outlook/outlook.service';
 
 @ApiTags('Users')
 @ApiBearerAuth()
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly outlookService: OutlookService,
+  ) {}
 
   @Post()
   @RequirePermission('user_role_security', 'create')
@@ -71,6 +75,21 @@ export class UsersController {
    * don't necessarily have user_role_security.
    * No @RequirePermission — follows reference-data pattern.
    */
+  @Get(':id/calendar')
+  @NoCache()
+  @RequirePermission('user_role_security', 'read')
+  @ApiOperation({ summary: 'Get Outlook calendar events for any user with an org-domain email' })
+  @ApiQuery({ name: 'start', required: true, description: 'ISO start date' })
+  @ApiQuery({ name: 'end', required: true, description: 'ISO end date' })
+  async getCalendar(
+    @Param('id') id: string,
+    @Query('start') start: string,
+    @Query('end') end: string,
+  ) {
+    const user = await this.usersService.findById(id);
+    return this.outlookService.getProviderCalendar(user.email, new Date(start), new Date(end));
+  }
+
   @Get(':id')
   @NoCache() // user-specific — same concern as /auth/profile
   @ApiOperation({ summary: 'Get user by ID' })

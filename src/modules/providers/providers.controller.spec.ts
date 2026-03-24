@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ProvidersController } from './providers.controller';
 import { ProvidersService } from './providers.service';
+import { OutlookService } from '@/integrations/outlook/outlook.service';
 import { CreateProviderDto, UpdateProviderDto } from './dto';
 import { PermissionGuard } from '@/common/guards';
 
@@ -54,9 +55,16 @@ describe('ProvidersController', () => {
       softDelete: jest.fn(),
     };
 
+    const mockOutlookService = {
+      getProviderCalendar: jest.fn().mockResolvedValue([]),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ProvidersController],
-      providers: [{ provide: ProvidersService, useValue: mockService }],
+      providers: [
+        { provide: ProvidersService, useValue: mockService },
+        { provide: OutlookService, useValue: mockOutlookService },
+      ],
     })
       .overrideGuard(PermissionGuard)
       .useValue({ canActivate: () => true })

@@ -1098,6 +1098,8 @@ describe('SessionsService', () => {
     });
 
     it('should delete old calendar event before creating new one on re-assignment', async () => {
+      // GAP-NEW-004 fix: delete must target OLD provider's mailbox, not the new one.
+      const oldProvider = { id: 'old-provider-uuid', email: 'oldprovider@powervisioneap.com' };
       const newProvider = { id: 'new-provider-uuid', email: 'newprovider@powervisioneap.com' };
       const existingSession = createSession({
         id: 'session-1',
@@ -1121,16 +1123,19 @@ describe('SessionsService', () => {
         .mockResolvedValueOnce(sessionWithRelations); // relations lookup in syncCalendarEvent
       sessionRepository.save
         .mockResolvedValueOnce(updatedSession) // initial save with new provider
-        .mockResolvedValueOnce({ ...updatedSession, outlookEventId: null }) // deleteCalendarEvent null-clear
+        .mockResolvedValueOnce({ ...updatedSession, outlookEventId: null }) // null-clear after delete
         .mockResolvedValueOnce({ ...updatedSession, outlookEventId: 'new-event-reassign-01' }); // persist new eventId
-      providerRepository.findOne.mockResolvedValue(newProvider);
+      providerRepository.findOne
+        .mockResolvedValueOnce(oldProvider) // deleteCalendarEventByIds — must use OLD provider mailbox
+        .mockResolvedValueOnce(newProvider); // syncCalendarEvent — uses NEW provider
       outlookService.deleteCalendarEvent.mockResolvedValue(undefined);
       outlookService.syncSessionToCalendar.mockResolvedValue('new-event-reassign-01');
 
       await service.assignProvider('session-1', 'new-provider-uuid', null, mockActorId);
 
+      // Delete must target the OLD provider's mailbox (the event lives there)
       expect(outlookService.deleteCalendarEvent).toHaveBeenCalledWith(
-        'newprovider@powervisioneap.com',
+        'oldprovider@powervisioneap.com',
         'old-event-reassign-99',
       );
       expect(outlookService.syncSessionToCalendar).toHaveBeenCalledWith(
