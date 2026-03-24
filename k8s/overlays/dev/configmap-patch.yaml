@@ -84,4 +84,4 @@ data:
   # The backend auth module performs a hard startup-crash if SKIP_OTP is unset
   # and email is unavailable — so this key MUST be declared in the dev manifest.
   # ⚠️  NEVER set this in staging or prod overlays.
-  SKIP_OTP: "true"
+  SKIP_OTP: "false"
