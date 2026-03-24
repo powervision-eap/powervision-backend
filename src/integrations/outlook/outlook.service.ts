@@ -76,8 +76,8 @@ export class OutlookService {
 
   /**
    * Create a calendar event for a provider's session.
-   * Only syncs sessions with status 'confirmed' or 'for_confirmation'.
-   * TODO: S3 — All call sites must pass sessionStatus. Audit OutlookService consumers.
+   * Syncs sessions with status 'scheduled', 'confirmed', or 'for_confirmation'.
+   * Skips sync for terminal statuses (completed, cancelled, no_show).
    */
   async syncSessionToCalendar(
     session: {
@@ -90,7 +90,7 @@ export class OutlookService {
     },
     sessionStatus?: string,
   ): Promise<string | null> {
-    if (sessionStatus && !['confirmed', 'for_confirmation'].includes(sessionStatus)) {
+    if (sessionStatus && !['scheduled', 'confirmed', 'for_confirmation'].includes(sessionStatus)) {
       this.logger.log(
         `[Outlook] Skipping sync — session status '${sessionStatus}' not eligible for calendar sync`,
       );

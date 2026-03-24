@@ -58,14 +58,17 @@ export class SessionsService {
     const durationMinutes = session.duration || 60;
     const endTime = new Date(startTime.getTime() + durationMinutes * 60_000);
 
-    return this.outlookService.syncSessionToCalendar({
-      providerId: session.providerId,
-      providerEmail: provider.email,
-      employeeName,
-      startTime,
-      endTime,
-      mode: session.sessionType || 'in-person',
-    });
+    return this.outlookService.syncSessionToCalendar(
+      {
+        providerId: session.providerId,
+        providerEmail: provider.email,
+        employeeName,
+        startTime,
+        endTime,
+        mode: session.sessionType || 'in-person',
+      },
+      session.status,
+    );
   }
 
   /**
@@ -417,7 +420,9 @@ export class SessionsService {
       newValue: { providerId, scheduledAt: updated.scheduledAt },
     });
 
-    // Sync to Outlook when provider is assigned
+    // Delete existing calendar event first (re-assignment case — mirrors reschedule() pattern)
+    await this.deleteCalendarEvent(updated);
+    // Sync to Outlook with the newly assigned provider
     const eventId = await this.syncCalendarEvent(updated);
     if (eventId) {
       updated.outlookEventId = eventId;
