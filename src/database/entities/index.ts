@@ -64,6 +64,9 @@ export { SystemSetting } from './system-setting.entity';
 // Reference Data entities
 export { ReferenceItem } from './reference-item.entity';
 
+// Custom Field entities
+export { CustomFieldDefinition } from './custom-field-definition.entity';
+
 // Source/Trigger entities
 export { SourceTrigger } from './source-trigger.entity';
 export { SourceTriggerSubcategory } from './source-trigger-subcategory.entity';
@@ -114,6 +117,7 @@ import { SystemSetting } from './system-setting.entity';
 import { ReferenceItem } from './reference-item.entity';
 import { SourceTrigger } from './source-trigger.entity';
 import { SourceTriggerSubcategory } from './source-trigger-subcategory.entity';
+import { CustomFieldDefinition } from './custom-field-definition.entity';
 
 /**
  * Shared entity array for TypeORM configuration
@@ -165,6 +169,7 @@ export const ALL_ENTITIES = [
   ReferenceItem,
   SourceTrigger,
   SourceTriggerSubcategory,
+  CustomFieldDefinition,
 ];
 
 // Re-export enums and types for convenience
@@ -186,3 +191,4 @@ export * from './account-assessment-config.entity';
 export * from './push-notification-token.entity';
 export * from './chat-message.entity';
 export * from './source-trigger.entity';
+export * from './custom-field-definition.entity';

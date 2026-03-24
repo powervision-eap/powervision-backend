@@ -1,4 +1,12 @@
-import { IsString, IsOptional, IsEmail, IsIn, IsDateString, IsNotEmpty } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsEmail,
+  IsIn,
+  IsDateString,
+  IsNotEmpty,
+  IsObject,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EMPLOYEE_STATUS, EmployeeStatus } from '@/database/entities';
@@ -96,4 +104,9 @@ export class CreateEmployeeDto {
   @IsString()
   @IsOptional()
   companyCode?: string;
+
+  @ApiPropertyOptional({ description: 'Dynamic custom field values keyed by fieldKey' })
+  @IsObject()
+  @IsOptional()
+  customFields?: Record<string, string>;
 }

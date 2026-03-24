@@ -82,6 +82,30 @@ describe('ReferenceDataController', () => {
       expect(result).toEqual(items);
       expect(service.findByCategory).toHaveBeenCalledWith('employee_department', 'acc-uuid', false);
     });
+
+    it('should pass includeInactive=true when query param is "true"', async () => {
+      service.findByCategory.mockResolvedValue([mockItem] as any);
+
+      await controller.findByCategory('employee_department', 'acc-uuid', 'true');
+
+      expect(service.findByCategory).toHaveBeenCalledWith('employee_department', 'acc-uuid', true);
+    });
+
+    it('should default includeInactive to false when param is undefined', async () => {
+      service.findByCategory.mockResolvedValue([]);
+
+      await controller.findByCategory('license_type', undefined, undefined);
+
+      expect(service.findByCategory).toHaveBeenCalledWith('license_type', undefined, false);
+    });
+
+    it('should treat non-"true" includeInactive as false', async () => {
+      service.findByCategory.mockResolvedValue([]);
+
+      await controller.findByCategory('license_type', undefined, 'false');
+
+      expect(service.findByCategory).toHaveBeenCalledWith('license_type', undefined, false);
+    });
   });
 
   describe('findAll', () => {

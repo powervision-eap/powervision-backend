@@ -190,6 +190,60 @@ describe('ReferenceDataService', () => {
 
       expect(result).toEqual([]);
     });
+
+    it('should include inactive items when includeInactive=true (no accountId)', async () => {
+      const items = [
+        { id: 'ri-1', category: 'license_type', value: 'lpc', label: 'LPC', isActive: true },
+        { id: 'ri-2', category: 'license_type', value: 'old', label: 'Old', isActive: false },
+      ];
+      repository.find.mockResolvedValue(items as any);
+
+      const result = await service.findByCategory('license_type', undefined, true);
+
+      expect(result).toEqual(items);
+      // Should NOT filter by isActive
+      expect(repository.find).toHaveBeenCalledWith({
+        where: { category: 'license_type', deletedAt: IsNull() },
+        order: { sortOrder: 'ASC', label: 'ASC' },
+      });
+    });
+
+    it('should include inactive items when includeInactive=true (with accountId)', async () => {
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+      };
+      (repository.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+
+      await service.findByCategory('employee_department', 'acc-uuid', true);
+
+      // Should NOT have isActive filter
+      const andWhereCalls = qb.andWhere.mock.calls.map((c: any[]) => c[0] as string);
+      expect(andWhereCalls).not.toContain('ri.isActive = true');
+    });
+
+    it('should use separate cache keys for includeInactive=true vs false', async () => {
+      const activeOnly = [{ id: 'ri-1', category: 'x', value: 'a', label: 'A', isActive: true }];
+      const allItems = [
+        ...activeOnly,
+        { id: 'ri-2', category: 'x', value: 'b', label: 'B', isActive: false },
+      ];
+
+      repository.find
+        .mockResolvedValueOnce(activeOnly as any)
+        .mockResolvedValueOnce(allItems as any);
+
+      const result1 = await service.findByCategory('x', undefined, false);
+      const result2 = await service.findByCategory('x', undefined, true);
+
+      // Both should hit DB (different cache keys)
+      expect(repository.find).toHaveBeenCalledTimes(2);
+      expect(result1).toEqual(activeOnly);
+      expect(result2).toEqual(allItems);
+    });
   });
 
   // --------------------------------------------------------------------------

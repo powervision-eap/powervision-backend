@@ -105,6 +105,10 @@ export class Employee extends BaseEntity {
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   entity: string | null;
+
+  /** Dynamic custom field values — keyed by CustomFieldDefinition.fieldKey */
+  @Column({ name: 'custom_fields', type: 'jsonb', default: '{}' })
+  customFields: Record<string, string>;
 }
 
 export const EMPLOYEE_STATUS = ['pending', 'active', 'inactive', 'separated'] as const;
