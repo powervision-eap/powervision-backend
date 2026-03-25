@@ -11,6 +11,7 @@ describe('EmailTemplatesController', () => {
     create: jest.Mock;
     update: jest.Mock;
     remove: jest.Mock;
+    renderFullTemplate: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -20,6 +21,7 @@ describe('EmailTemplatesController', () => {
       create: jest.fn(),
       update: jest.fn(),
       remove: jest.fn(),
+      renderFullTemplate: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -46,7 +48,29 @@ describe('EmailTemplatesController', () => {
       service.findAll.mockResolvedValue(result as any);
 
       expect(await controller.findAll()).toEqual(result);
-      expect(service.findAll).toHaveBeenCalled();
+      expect(service.findAll).toHaveBeenCalledWith(undefined);
+    });
+
+    it('should filter by category when provided', async () => {
+      const result = [{ id: 'template-1', name: 'Welcome Email', category: 'account' }];
+      service.findAll.mockResolvedValue(result as any);
+
+      expect(await controller.findAll('account')).toEqual(result);
+      expect(service.findAll).toHaveBeenCalledWith('account');
+    });
+  });
+
+  describe('getCategories', () => {
+    it('should return all predefined categories with labels', () => {
+      const cats = controller.getCategories();
+      expect(cats).toEqual(
+        expect.arrayContaining([
+          { value: 'account', label: 'Account' },
+          { value: 'otp', label: 'OTP' },
+          { value: 'session', label: 'Session' },
+        ]),
+      );
+      expect(cats.length).toBe(7);
     });
   });
 
@@ -64,6 +88,7 @@ describe('EmailTemplatesController', () => {
   describe('create', () => {
     it('should create email template', async () => {
       const dto = {
+        category: 'account' as const,
         name: 'Welcome Email',
         code: 'WELCOME',
         subject: 'Welcome to PowerVision',
@@ -104,6 +129,43 @@ describe('EmailTemplatesController', () => {
       await controller.remove(id, actorId);
 
       expect(service.remove).toHaveBeenCalledWith(id, actorId);
+    });
+  });
+
+  describe('preview', () => {
+    it('should return rendered HTML for a Maily template', async () => {
+      const id = 'template-uuid';
+      const mailyTemplate = {
+        id,
+        code: 'WELCOME',
+        bodyHtml: '<p>fallback</p>',
+        designJson: { type: 'doc', content: [] },
+      };
+      service.findById.mockResolvedValue(mailyTemplate);
+      service.renderFullTemplate.mockResolvedValue('<p>Maily rendered</p>');
+
+      const result = await controller.preview(id, { variables: { name: 'Test' } });
+
+      expect(service.findById).toHaveBeenCalledWith(id);
+      expect(service.renderFullTemplate).toHaveBeenCalledWith(mailyTemplate, { name: 'Test' });
+      expect(result).toEqual({ html: '<p>Maily rendered</p>' });
+    });
+
+    it('should return rendered HTML for a legacy Handlebars template', async () => {
+      const id = 'legacy-uuid';
+      const legacyTemplate = {
+        id,
+        code: 'OLD_TPL',
+        bodyHtml: '<p>Hello {{name}}</p>',
+        designJson: null,
+      };
+      service.findById.mockResolvedValue(legacyTemplate);
+      service.renderFullTemplate.mockResolvedValue('<p>Hello World</p>');
+
+      const result = await controller.preview(id, {});
+
+      expect(result).toEqual({ html: '<p>Hello World</p>' });
+      expect(service.renderFullTemplate).toHaveBeenCalledWith(legacyTemplate, {});
     });
   });
 });

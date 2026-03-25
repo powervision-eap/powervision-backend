@@ -46,6 +46,7 @@
     "@fastify/multipart": "^9.4.0",
     "@fastify/static": "^9.0.0",
     "@keyv/redis": "^5.1.6",
+    "@maily-to/render": "^0.2.3",
     "@microsoft/microsoft-graph-client": "^3.0.7",
     "@microsoft/signalr": "^10.0.0",
     "@nestjs/bullmq": "^11.0.4",

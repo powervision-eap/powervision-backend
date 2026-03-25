@@ -191,3 +191,4 @@ export * from './push-notification-token.entity';
 export * from './chat-message.entity';
 export * from './source-trigger.entity';
 export * from './custom-field-definition.entity';
+export * from './email-template.entity';

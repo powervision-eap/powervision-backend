@@ -97,11 +97,13 @@ describe('AccountsController', () => {
         tin: '123-456-789',
       };
       const actorId = 'actor-uuid';
+      // controller.create now receives the full JwtPayload and extracts .sub internally
+      const actor = { sub: actorId, email: 'actor@example.com', role: 'Super_Admin' };
       const result = { id: 'account-uuid', ...dto };
 
       service.create.mockResolvedValue(result as any);
 
-      expect(await controller.create(dto, actorId)).toEqual(result);
+      expect(await controller.create(dto, actor)).toEqual(result);
       expect(service.create).toHaveBeenCalledWith(dto, actorId);
     });
   });

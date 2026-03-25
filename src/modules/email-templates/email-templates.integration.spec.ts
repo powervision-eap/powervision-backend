@@ -6,6 +6,20 @@ import { EmailTemplate, Account } from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
 import { createMockAuditService } from '../../../test/utils/test-helpers';
 
+// Mock @maily-to/render — avoids loading React Email in Node test env
+const mockMailyRender = jest.fn();
+const mockMailySetVariableValues = jest.fn();
+jest.mock(
+  '@maily-to/render',
+  () => ({
+    Maily: jest.fn(() => ({
+      setVariableValues: mockMailySetVariableValues,
+      render: mockMailyRender,
+    })),
+  }),
+  { virtual: true },
+);
+
 /** Minimal factory so individual tests only override what they care about */
 const buildTemplate = (overrides: Partial<EmailTemplate> = {}): EmailTemplate =>
   ({
@@ -21,6 +35,7 @@ const buildTemplate = (overrides: Partial<EmailTemplate> = {}): EmailTemplate =>
     isActive: true,
     accountId: null,
     deletedAt: null,
+    designJson: null,
     ...overrides,
   }) as EmailTemplate;
 
@@ -167,6 +182,60 @@ describe('EmailTemplatesService — integration', () => {
       expect(result).toContain('Dr. Santos');
       expect(result).toContain('01/15/2025, 10:00 AM');
       expect(result).toContain('EAP Session');
+    });
+  });
+
+  describe('renderFullTemplate — Maily path', () => {
+    beforeEach(() => {
+      mockMailyRender.mockReset();
+      mockMailySetVariableValues.mockReset();
+    });
+
+    it('uses Maily renderer when designJson is set', async () => {
+      const designJson = { type: 'doc', content: [{ type: 'paragraph' }] };
+      const template = buildTemplate({
+        designJson,
+        bodyHtml: '<p>fallback {{name}}</p>',
+      });
+      mockMailyRender.mockResolvedValue('<p>Maily output for Alice</p>');
+
+      const result = await service.renderFullTemplate(template, { name: 'Alice' });
+
+      expect(mockMailySetVariableValues).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Alice' }),
+      );
+      expect(result).toBe('<p>Maily output for Alice</p>');
+    });
+
+    it('falls back to Handlebars on bodyHtml when Maily render throws', async () => {
+      const template = buildTemplate({
+        designJson: { type: 'doc', content: [] },
+        bodyHtml: '<p>Fallback {{name}}</p>',
+      });
+      mockMailyRender.mockRejectedValue(new Error('Render failed'));
+
+      const result = await service.renderFullTemplate(template, { name: 'Bob' });
+
+      expect(result).toBe('<p>Fallback Bob</p>');
+    });
+
+    it('auto-injects companyLogo before passing variables to Maily renderer', async () => {
+      const template = buildTemplate({
+        accountId: 'acct-maily',
+        designJson: { type: 'doc', content: [] },
+        bodyHtml: '<p>Logo: {{companyLogo}}</p>',
+      });
+      accountRepo.findOne.mockResolvedValue({
+        id: 'acct-maily',
+        logoUrl: 'https://cdn.example.com/logo.png',
+      });
+      mockMailyRender.mockResolvedValue('<p>Maily with logo</p>');
+
+      await service.renderFullTemplate(template, {});
+
+      expect(mockMailySetVariableValues).toHaveBeenCalledWith(
+        expect.objectContaining({ companyLogo: 'https://cdn.example.com/logo.png' }),
+      );
     });
   });
 

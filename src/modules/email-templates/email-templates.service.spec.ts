@@ -7,6 +7,17 @@ import { AuditService } from '@/modules/audit/audit.service';
 import { CreateEmailTemplateDto, UpdateEmailTemplateDto } from './dto';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 
+// Mock @maily-to/render for unit tests — avoids loading React Email in Node test env
+const mockMailyRender = jest.fn();
+const mockMailySetVariableValues = jest.fn();
+const mockMailyInstance = {
+  setVariableValues: mockMailySetVariableValues,
+  render: mockMailyRender,
+};
+const MockMailyClass = jest.fn(() => mockMailyInstance);
+
+jest.mock('@maily-to/render', () => ({ Maily: MockMailyClass }), { virtual: true });
+
 describe('EmailTemplatesService', () => {
   let service: EmailTemplatesService;
   let templateRepository: ReturnType<typeof createMockRepository>;
@@ -15,6 +26,7 @@ describe('EmailTemplatesService', () => {
 
   const mockTemplate: Partial<EmailTemplate> = {
     id: 'template-uuid',
+    category: 'account',
     code: 'WELCOME_EMAIL',
     name: 'Welcome Email',
     subject: 'Welcome to PowerVision',
@@ -23,6 +35,7 @@ describe('EmailTemplatesService', () => {
     isActive: true,
     deletedAt: null,
     createdBy: 'actor-uuid',
+    designJson: null,
   };
 
   beforeEach(async () => {
@@ -65,7 +78,7 @@ describe('EmailTemplatesService', () => {
       expect(result).toEqual(templates);
       expect(templateRepository.find).toHaveBeenCalledWith({
         where: { deletedAt: expect.anything() },
-        order: { code: 'ASC' },
+        order: { category: 'ASC', code: 'ASC' },
       });
     });
 
@@ -150,12 +163,14 @@ describe('EmailTemplatesService', () => {
   });
 
   describe('create', () => {
-    const createDto = {
+    const createDto: CreateEmailTemplateDto = {
+      category: 'account',
       code: 'NEW_TEMPLATE',
       name: 'New Template',
       subject: 'New Subject',
       bodyHtml: '<p>Hello {{user}}</p>',
       variables: ['user'],
+      designJson: undefined,
     };
 
     it('should create a new template', async () => {
@@ -194,7 +209,7 @@ describe('EmailTemplatesService', () => {
     });
 
     it('should create template with multiple variables', async () => {
-      const multiVarDto = {
+      const multiVarDto: CreateEmailTemplateDto = {
         ...createDto,
         bodyHtml: '<p>Hello {{firstName}} {{lastName}}, email: {{email}}</p>',
         variables: ['firstName', 'lastName', 'email'],
@@ -209,6 +224,32 @@ describe('EmailTemplatesService', () => {
       const result = await service.create(multiVarDto, 'actor-uuid');
 
       expect(result.variables).toEqual(['firstName', 'lastName', 'email']);
+    });
+
+    it('should include designJson in audit trail newValue when creating a Maily template', async () => {
+      const designJson = { type: 'doc', content: [{ type: 'paragraph' }] };
+      const mailyDto: CreateEmailTemplateDto = {
+        ...createDto,
+        designJson,
+      };
+      const savedTemplate = {
+        id: 'maily-template-uuid',
+        ...mailyDto,
+        isActive: true,
+        createdBy: 'actor-uuid',
+      };
+      templateRepository.findOne.mockResolvedValue(null);
+      templateRepository.create.mockImplementation((dto) => dto);
+      templateRepository.save.mockResolvedValue(savedTemplate);
+
+      await service.create(mailyDto, 'actor-uuid');
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          newValue: expect.objectContaining({ designJson }),
+        }),
+      );
     });
   });
 
@@ -679,6 +720,63 @@ describe('EmailTemplatesService', () => {
       expect(result).not.toContain('onload=');
       expect(result).toContain('HDR');
       expect(result).toContain('Grace');
+    });
+
+    it('should use Maily render path when designJson is present', async () => {
+      const designJson = { type: 'doc', content: [{ type: 'paragraph' }] };
+      const template = { ...baseTemplate, designJson } as EmailTemplate;
+      mockMailyRender.mockResolvedValue('<p>Maily rendered HTML</p>');
+
+      const result = await service.renderFullTemplate(template, { name: 'Heidi' });
+
+      expect(MockMailyClass).toHaveBeenCalledWith(designJson);
+      expect(mockMailySetVariableValues).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Heidi' }),
+      );
+      expect(result).toBe('<p>Maily rendered HTML</p>');
+    });
+
+    it('should fall back to Handlebars when designJson is null', async () => {
+      const template = { ...baseTemplate, designJson: null } as EmailTemplate;
+
+      const result = await service.renderFullTemplate(template, { name: 'Ivan' });
+
+      expect(MockMailyClass).not.toHaveBeenCalled();
+      expect(result).toBe('<p>Body: Ivan</p>');
+    });
+
+    it('should fall back to Handlebars and log a warning when Maily render throws', async () => {
+      const designJson = { type: 'doc', content: [] };
+      const template = { ...baseTemplate, designJson } as EmailTemplate;
+      mockMailyRender.mockRejectedValue(new Error('Maily render crashed'));
+      const warnSpy = jest
+        .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
+        .mockImplementation(() => undefined);
+
+      const result = await service.renderFullTemplate(template, { name: 'Judy' });
+
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Maily render failed'));
+      // Falls back to Handlebars bodyHtml
+      expect(result).toBe('<p>Body: Judy</p>');
+    });
+
+    it('should include designJson update in audit trail when updating a Maily template', async () => {
+      const newDesignJson = { type: 'doc', content: [{ type: 'heading' }] };
+      templateRepository.findOne.mockResolvedValue({ ...mockTemplate });
+      templateRepository.save.mockResolvedValue({
+        ...mockTemplate,
+        designJson: newDesignJson,
+        updatedBy: 'actor-uuid',
+      });
+
+      await service.update('template-uuid', { designJson: newDesignJson }, 'actor-uuid');
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          newValue: expect.objectContaining({ designJson: newDesignJson }),
+        }),
+      );
     });
   });
 });

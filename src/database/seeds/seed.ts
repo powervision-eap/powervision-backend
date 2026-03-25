@@ -31,6 +31,7 @@ import {
   // Phase 4
   ProviderAvailability,
   EmailTemplate,
+  type EmailTemplateCategory,
   ImportJob,
   Dependent,
   // Phase 6
@@ -844,9 +845,19 @@ async function seed() {
   console.log(`Seeded ${assessmentTemplates.length} assessment templates`);
 
   // 7. Seed default email templates
-  const emailTemplates = [
+  const emailTemplates: Array<{
+    code: string;
+    category: EmailTemplateCategory;
+    name: string;
+    subject: string;
+    bodyHtml: string;
+    bodyText: string;
+    variables: string[];
+    isActive: boolean;
+  }> = [
     {
       code: 'WELCOME',
+      category: 'account',
       name: 'Welcome Email',
       subject: 'Welcome to PowerVision EAP',
       bodyHtml:
@@ -860,6 +871,7 @@ async function seed() {
     },
     {
       code: 'OTP_LOGIN',
+      category: 'otp',
       name: 'Login OTP',
       subject: 'Your PowerVision Login Code',
       bodyHtml:
@@ -870,6 +882,7 @@ async function seed() {
     },
     {
       code: 'OTP_PASSWORD_RESET',
+      category: 'otp',
       name: 'Password Reset OTP',
       subject: 'PowerVision - Password Reset Code',
       bodyHtml:
@@ -882,6 +895,7 @@ async function seed() {
     },
     {
       code: 'PASSWORD_RESET',
+      category: 'password',
       name: 'Password Reset',
       subject: 'Reset Your PowerVision Password',
       bodyHtml: `
@@ -980,6 +994,7 @@ async function seed() {
     },
     {
       code: 'SESSION_REMINDER',
+      category: 'session',
       name: 'Session Reminder (Not Yet Active)',
       subject: 'Upcoming Session Reminder',
       bodyHtml:
@@ -990,6 +1005,7 @@ async function seed() {
     },
     {
       code: 'APPOINTMENT_CONFIRMATION',
+      category: 'session',
       name: 'Appointment Confirmation',
       subject: 'Your Screening Session is Confirmed',
       bodyHtml:
@@ -1005,6 +1021,7 @@ async function seed() {
     },
     {
       code: 'APPOINTMENT_REMINDER',
+      category: 'session',
       name: 'Appointment Reminder',
       subject: 'Session Reminder — {{reminderType}}',
       bodyHtml:
@@ -1018,6 +1035,7 @@ async function seed() {
     },
     {
       code: 'APPOINTMENT_CANCELLATION',
+      category: 'session',
       name: 'Appointment Cancellation (Not Yet Active)',
       subject: 'Your Screening Session Has Been Cancelled',
       bodyHtml:
@@ -1032,6 +1050,7 @@ async function seed() {
     },
     {
       code: 'APPOINTMENT_RESCHEDULED',
+      category: 'session',
       name: 'Appointment Rescheduled (Not Yet Active)',
       subject: 'Your Screening Session Has Been Rescheduled',
       bodyHtml:
@@ -1047,6 +1066,7 @@ async function seed() {
     },
     {
       code: 'NO_SHOW_NOTIFICATION',
+      category: 'session',
       name: 'No-Show Notification (Not Yet Active)',
       subject: 'Missed Screening Session — Action Required',
       bodyHtml:
@@ -1060,6 +1080,7 @@ async function seed() {
     },
     {
       code: 'FOLLOWUP_SCHEDULE',
+      category: 'session',
       name: 'Follow-Up Session Scheduled (Not Yet Active)',
       subject: 'Your Follow-Up Screening Session is Scheduled',
       bodyHtml:
@@ -1075,6 +1096,7 @@ async function seed() {
     },
     {
       code: 'SESSION_COMPLETION',
+      category: 'session',
       name: 'Session Completion (Not Yet Active)',
       subject: 'Your Screening Session is Complete',
       bodyHtml:
@@ -1089,6 +1111,7 @@ async function seed() {
     },
     {
       code: 'REENGAGEMENT_REMINDER',
+      category: 'session',
       name: 'Re-engagement Reminder (Not Yet Active)',
       subject: "We're Here for You — Schedule Your Next Session",
       bodyHtml:
@@ -1102,6 +1125,7 @@ async function seed() {
     },
     {
       code: 'NEW_COUNSELOR_ASSIGNED',
+      category: 'session',
       name: 'New Counselor Assigned (Not Yet Active)',
       subject: 'Your EAP Counselor Has Been Assigned',
       bodyHtml:
@@ -1118,6 +1142,7 @@ async function seed() {
     },
     {
       code: 'POST_TEST_SCREENING',
+      category: 'session',
       name: 'Post-Test Screening (Not Yet Active)',
       subject: 'Your Screening Results Are Ready',
       bodyHtml:
@@ -1133,6 +1158,7 @@ async function seed() {
     {
       // Wired to POST /critical-cases/:id/notify — activated Sprint 3
       code: 'CRITICAL_CASE_ALERT',
+      category: 'critical_case',
       name: 'Critical Case Alert',
       subject: '⚠️ Critical Case Alert — Immediate Attention Required',
       bodyHtml:
@@ -1148,6 +1174,7 @@ async function seed() {
     },
     {
       code: 'CONTRACT_EXPIRY_ALERT',
+      category: 'contract',
       name: 'Contract Expiry Alert',
       subject: 'Contract Expiry Notice — {{contractNumber}}',
       bodyHtml:
@@ -1172,6 +1199,7 @@ async function seed() {
     },
     {
       code: 'LICENSE_EXPIRY_ALERT',
+      category: 'license',
       name: 'License Expiry Alert',
       subject: 'License Expiry Notice — {{licenseType}} #{{licenseNumber}}',
       bodyHtml:
@@ -1196,6 +1224,7 @@ async function seed() {
     },
     {
       code: 'ACCOUNT_LOCKED',
+      category: 'account',
       name: 'Account Locked',
       subject: 'Your PowerVision Account Has Been Locked',
       bodyHtml: `

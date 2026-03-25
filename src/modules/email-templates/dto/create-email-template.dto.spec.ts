@@ -4,6 +4,7 @@ import { CreateEmailTemplateDto } from './create-email-template.dto';
 
 function makeDto(overrides: Record<string, unknown> = {}): CreateEmailTemplateDto {
   return plainToInstance(CreateEmailTemplateDto, {
+    category: 'account',
     code: 'WELCOME_EMAIL',
     name: 'Welcome Email',
     subject: 'Welcome to EAP',
@@ -28,6 +29,33 @@ describe('CreateEmailTemplateDto', () => {
       }),
     );
     expect(errors).toHaveLength(0);
+  });
+
+  describe('category', () => {
+    it('should fail when category is missing', async () => {
+      const errors = await validate(makeDto({ category: undefined }));
+      expect(errors.filter((e) => e.property === 'category').length).toBeGreaterThan(0);
+    });
+
+    it('should accept all valid categories', async () => {
+      for (const cat of [
+        'account',
+        'otp',
+        'password',
+        'session',
+        'contract',
+        'license',
+        'critical_case',
+      ]) {
+        const errors = await validate(makeDto({ category: cat }));
+        expect(errors.filter((e) => e.property === 'category')).toHaveLength(0);
+      }
+    });
+
+    it('should reject invalid category values', async () => {
+      const errors = await validate(makeDto({ category: 'invalid_category' }));
+      expect(errors.filter((e) => e.property === 'category').length).toBeGreaterThan(0);
+    });
   });
 
   describe('code', () => {
@@ -108,6 +136,60 @@ describe('CreateEmailTemplateDto', () => {
     it('should be optional', async () => {
       const errors = await validate(makeDto());
       expect(errors.filter((e) => e.property === 'isActive')).toHaveLength(0);
+    });
+  });
+
+  describe('designJson', () => {
+    it('should be optional (undefined accepted)', async () => {
+      const errors = await validate(makeDto({ designJson: undefined }));
+      expect(errors.filter((e) => e.property === 'designJson')).toHaveLength(0);
+    });
+
+    it('should accept a valid TipTap doc object', async () => {
+      const validJson = {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }],
+      };
+      const errors = await validate(makeDto({ designJson: validJson }));
+      expect(errors.filter((e) => e.property === 'designJson')).toHaveLength(0);
+    });
+
+    it('should reject a non-object value (string)', async () => {
+      const errors = await validate(makeDto({ designJson: 'not-an-object' }));
+      expect(errors.filter((e) => e.property === 'designJson').length).toBeGreaterThan(0);
+    });
+
+    it('should reject an array', async () => {
+      const errors = await validate(makeDto({ designJson: [{ type: 'doc' }] }));
+      expect(errors.filter((e) => e.property === 'designJson').length).toBeGreaterThan(0);
+    });
+
+    it('should reject objects missing root type "doc"', async () => {
+      const errors = await validate(makeDto({ designJson: { type: 'paragraph', content: [] } }));
+      expect(errors.filter((e) => e.property === 'designJson').length).toBeGreaterThan(0);
+    });
+
+    it('should reject objects with disallowed node types in content', async () => {
+      const maliciousJson = {
+        type: 'doc',
+        content: [{ type: 'script', content: [] }],
+      };
+      const errors = await validate(makeDto({ designJson: maliciousJson }));
+      expect(errors.filter((e) => e.property === 'designJson').length).toBeGreaterThan(0);
+    });
+
+    it('should reject nested disallowed node types', async () => {
+      const maliciousJson = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'iframe', content: [] }],
+          },
+        ],
+      };
+      const errors = await validate(makeDto({ designJson: maliciousJson }));
+      expect(errors.filter((e) => e.property === 'designJson').length).toBeGreaterThan(0);
     });
   });
 });

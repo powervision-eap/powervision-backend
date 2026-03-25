@@ -1,11 +1,32 @@
-import { IsString, IsOptional, IsBoolean, IsUUID, IsArray, MaxLength } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsBoolean,
+  IsUUID,
+  IsArray,
+  IsIn,
+  IsObject,
+  MaxLength,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  EMAIL_TEMPLATE_CATEGORIES,
+  type EmailTemplateCategory,
+} from '@/database/entities/email-template.entity';
+import { IsValidDesignJson } from '@/common/validators';
 
 export class CreateEmailTemplateDto {
   @ApiPropertyOptional()
   @IsUUID()
   @IsOptional()
   accountId?: string;
+
+  @ApiProperty({
+    enum: EMAIL_TEMPLATE_CATEGORIES,
+    description: 'Feature category this template belongs to',
+  })
+  @IsIn(EMAIL_TEMPLATE_CATEGORIES)
+  category: EmailTemplateCategory;
 
   @ApiProperty({ maxLength: 50 })
   @IsString()
@@ -51,4 +72,15 @@ export class CreateEmailTemplateDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'TipTap/Maily editor JSON (canonical design source). ' +
+      'When present, @maily-to/render is used to render the email; bodyHtml is a safety fallback. ' +
+      'NULL for legacy templates using the raw HTML editor.',
+  })
+  @IsOptional()
+  @IsObject()
+  @IsValidDesignJson()
+  designJson?: Record<string, unknown>;
 }

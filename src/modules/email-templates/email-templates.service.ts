@@ -1,13 +1,16 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import * as Handlebars from 'handlebars';
 import { EmailTemplate, Account } from '@/database/entities';
+import type { EmailTemplateCategory } from '@/database/entities/email-template.entity';
 import { AuditService } from '../audit/audit.service';
 import { CreateEmailTemplateDto, UpdateEmailTemplateDto } from './dto';
 
 @Injectable()
 export class EmailTemplatesService {
+  private readonly logger = new Logger(EmailTemplatesService.name);
+
   constructor(
     @InjectRepository(EmailTemplate)
     private readonly templateRepository: Repository<EmailTemplate>,
@@ -16,10 +19,10 @@ export class EmailTemplatesService {
     private readonly auditService: AuditService,
   ) {}
 
-  async findAll(): Promise<EmailTemplate[]> {
+  async findAll(category?: EmailTemplateCategory): Promise<EmailTemplate[]> {
     return this.templateRepository.find({
-      where: { deletedAt: IsNull() },
-      order: { code: 'ASC' },
+      where: { deletedAt: IsNull(), ...(category ? { category } : {}) },
+      order: { category: 'ASC', code: 'ASC' },
     });
   }
 
@@ -123,8 +126,35 @@ export class EmailTemplatesService {
   }
 
   /**
+   * Renders a TipTap/Maily JSON document to HTML with variable substitution.
+   *
+   * Uses `@maily-to/render` (server-side React Email renderer). Dynamic import
+   * defers loading React/render until first use, reducing cold-start cost.
+   *
+   * @param designJson - TipTap JSONContent from the Maily editor
+   * @param variables  - Key-value map of template variables to substitute
+   */
+  private async renderMailyDesignJson(
+    designJson: Record<string, unknown>,
+    variables: Record<string, string>,
+  ): Promise<string> {
+    const { Maily } = await import('@maily-to/render');
+    // REASON: @maily-to/render's Maily constructor expects JSONContent from @tiptap/core,
+    // which is structurally identical to Record<string, unknown> but not assignable without cast.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const maily = new Maily(designJson as any);
+    maily.setVariableValues(variables);
+    return maily.render();
+  }
+
+  /**
    * Renders a full template with optional header/footer overrides and
    * auto-injects account branding (companyLogo) when the template has an accountId.
+   *
+   * Rendering path:
+   *  - If `template.designJson` is set → Maily renderer (@maily-to/render), canonical.
+   *  - Otherwise → Handlebars on combined bodyHtml (legacy path).
+   *  - If Maily render throws → falls back to Handlebars with a warning log.
    */
   async renderFullTemplate(
     template: EmailTemplate,
@@ -142,7 +172,20 @@ export class EmailTemplatesService {
       }
     }
 
-    // Build the combined HTML: optional headerHtml + bodyHtml + optional footerHtml
+    // Maily path: designJson is canonical when present
+    if (template.designJson) {
+      try {
+        return await this.renderMailyDesignJson(template.designJson, enrichedVars);
+      } catch (renderError: unknown) {
+        const message = renderError instanceof Error ? renderError.message : String(renderError);
+        this.logger.warn(
+          `Maily render failed for template ${template.id}, falling back to Handlebars: ${message}`,
+        );
+        // Fall through to Handlebars fallback below
+      }
+    }
+
+    // Legacy Handlebars path: build combined HTML from header + body + footer
     let combinedHtml = template.bodyHtml;
     if (template.headerHtml) {
       combinedHtml = `${template.headerHtml}\n${combinedHtml}`;
