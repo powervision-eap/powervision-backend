@@ -6,19 +6,12 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, Raw, ILike, Between, FindOptionsWhere } from 'typeorm';
-import {
-  Provider,
-  ProviderAvailability,
-  ServiceAssignment,
-  Session,
-  User,
-} from '@/database/entities';
+import { Provider, ProviderAvailability, Session, User } from '@/database/entities';
 import {
   CreateProviderDto,
   UpdateProviderDto,
   CreateProviderAvailabilityDto,
   UpdateProviderAvailabilityDto,
-  CreateServiceAssignmentDto,
 } from './dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
@@ -33,8 +26,6 @@ export class ProvidersService {
     private readonly providerRepository: Repository<Provider>,
     @InjectRepository(ProviderAvailability)
     private readonly availabilityRepository: Repository<ProviderAvailability>,
-    @InjectRepository(ServiceAssignment)
-    private readonly assignmentRepository: Repository<ServiceAssignment>,
     @InjectRepository(Session)
     private readonly sessionRepository: Repository<Session>,
     @InjectRepository(User)
@@ -431,58 +422,6 @@ export class ProvidersService {
       entityId: id,
       actorId,
       oldValue: slot,
-    });
-  }
-
-  // --- Service Assignments ---
-
-  async getServiceAssignments(providerId: string): Promise<ServiceAssignment[]> {
-    await this.findById(providerId);
-    return this.assignmentRepository.find({
-      where: { providerId, deletedAt: IsNull() },
-      order: { startDate: 'DESC' },
-    });
-  }
-
-  async createServiceAssignment(
-    dto: CreateServiceAssignmentDto,
-    actorId: string,
-  ): Promise<ServiceAssignment> {
-    const assignment = this.assignmentRepository.create({
-      ...dto,
-      serviceCodeId: dto.serviceCodeId ?? null,
-      isPrimary: dto.isPrimary ?? false,
-      endDate: dto.endDate ?? null,
-      createdBy: actorId,
-    });
-    const saved = await this.assignmentRepository.save(assignment);
-
-    await this.auditService.log({
-      action: 'CREATE',
-      entityType: 'service_assignment',
-      entityId: saved.id,
-      actorId,
-      newValue: { providerId: dto.providerId, accountId: dto.accountId },
-    });
-
-    return saved;
-  }
-
-  async deleteServiceAssignment(id: string, actorId: string): Promise<void> {
-    const assignment = await this.assignmentRepository.findOne({
-      where: { id, deletedAt: IsNull() },
-    });
-    if (!assignment) {
-      throw new NotFoundException(`Service assignment ${id} not found`);
-    }
-    await this.assignmentRepository.softDelete(id);
-
-    await this.auditService.log({
-      action: 'DELETE',
-      entityType: 'service_assignment',
-      entityId: id,
-      actorId,
-      oldValue: { providerId: assignment.providerId, accountId: assignment.accountId },
     });
   }
 

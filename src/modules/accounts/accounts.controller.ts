@@ -38,6 +38,7 @@ import {
   UpdateBrandColorDto,
 } from './dto';
 import { CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
+import type { JwtPayload } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes';
 import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 
@@ -49,14 +50,14 @@ export class AccountsController {
 
   @Post()
   @RequirePermission('account_management', 'create')
-  @ApiOperation({ summary: 'Create account (admin only)' })
-  create(@Body() dto: CreateAccountDto, @CurrentUser('sub') actorId: string) {
-    return this.accountsService.create(dto, actorId);
+  @ApiOperation({ summary: 'Create account' })
+  create(@Body() dto: CreateAccountDto, @CurrentUser() actor: JwtPayload) {
+    return this.accountsService.create(dto, actor.sub, actor.accountId);
   }
 
   /**
    * Any authenticated user — account list is used as a lookup dropdown across
-   * modules (provider assignments, employee forms, scheduling).
+   * modules (employee forms, scheduling).
    * No @RequirePermission — follows reference-data pattern.
    */
   @Get()

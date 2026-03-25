@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   ParseIntPipe,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ProvidersService } from './providers.service';
@@ -16,7 +17,6 @@ import {
   UpdateProviderDto,
   CreateProviderAvailabilityDto,
   UpdateProviderAvailabilityDto,
-  CreateServiceAssignmentDto,
 } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
@@ -35,6 +35,26 @@ export class ProvidersController {
     private readonly providersService: ProvidersService,
     private readonly outlookService: OutlookService,
   ) {}
+
+  /**
+   * Check if the current user is a provider and return their provider record ID.
+   * Returns null for non-provider (admin/staff) users who have full access.
+   */
+  private async getProviderScope(actorId: string): Promise<string | null> {
+    const provider = await this.providersService.findByUserId(actorId);
+    return provider?.id ?? null;
+  }
+
+  /**
+   * Assert the current user (if provider-scoped) owns the requested provider record.
+   * Admin/staff users (no linked provider) pass through without restriction.
+   */
+  private async assertProviderOwnership(actorId: string, providerId: string): Promise<void> {
+    const scopedProviderId = await this.getProviderScope(actorId);
+    if (scopedProviderId && scopedProviderId !== providerId) {
+      throw new ForbiddenException('You can only access your own provider profile.');
+    }
+  }
 
   @Post()
   @RequirePermission('provider_portal', 'create')
@@ -66,12 +86,19 @@ export class ProvidersController {
   })
   @ApiPaginated(Provider)
   async findAll(
+    @CurrentUser('sub') actorId: string,
     @Query('page', new ParseIntPipe({ optional: true })) page = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit = 20,
     @Query('specialization') specialization?: string,
     @Query('search') search?: string,
     @Query('language') language?: string,
   ): Promise<PaginatedResponseDto<Provider>> {
+    // Provider-scoped users: return only their own record
+    const scopedProviderId = await this.getProviderScope(actorId);
+    if (scopedProviderId) {
+      const provider = await this.providersService.findById(scopedProviderId);
+      return new PaginatedResponseDto([provider], 1, 1, limit);
+    }
     return this.providersService.findAll(page, limit, specialization, search, language);
   }
 
@@ -124,7 +151,9 @@ export class ProvidersController {
     @Param('id', ParseUuidPipe) id: string,
     @Query('start') start: string,
     @Query('end') end: string,
+    @CurrentUser('sub') actorId: string,
   ) {
+    await this.assertProviderOwnership(actorId, id);
     const provider = await this.providersService.findById(id);
     return this.outlookService.getProviderCalendar(provider.email, new Date(start), new Date(end));
   }
@@ -132,7 +161,8 @@ export class ProvidersController {
   @Get(':id')
   @RequirePermission('provider_portal', 'read')
   @ApiOperation({ summary: 'Get provider by ID' })
-  async findById(@Param('id', ParseUuidPipe) id: string) {
+  async findById(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
+    await this.assertProviderOwnership(actorId, id);
     return this.providersService.findById(id);
   }
 
@@ -144,6 +174,7 @@ export class ProvidersController {
     @Body() dto: UpdateProviderDto,
     @CurrentUser('sub') actorId: string,
   ) {
+    await this.assertProviderOwnership(actorId, id);
     return this.providersService.update(id, dto, actorId);
   }
 
@@ -151,6 +182,7 @@ export class ProvidersController {
   @RequirePermission('provider_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete provider' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
+    await this.assertProviderOwnership(actorId, id);
     await this.providersService.softDelete(id, actorId);
     return { message: 'Provider deleted successfully' };
   }
@@ -167,7 +199,12 @@ export class ProvidersController {
     description: 'ISO date (YYYY-MM-DD)',
     example: '2026-04-01',
   })
-  async getAvailableSlots(@Param('id', ParseUuidPipe) id: string, @Query('date') date: string) {
+  async getAvailableSlots(
+    @Param('id', ParseUuidPipe) id: string,
+    @Query('date') date: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    await this.assertProviderOwnership(actorId, id);
     return this.providersService.getAvailableSlots(id, date);
   }
 
@@ -175,7 +212,11 @@ export class ProvidersController {
   @NoCache()
   @RequirePermission('counselor_availability', 'read')
   @ApiOperation({ summary: 'Get availability slots for a provider' })
-  async getAvailabilities(@Param('id', ParseUuidPipe) id: string) {
+  async getAvailabilities(
+    @Param('id', ParseUuidPipe) id: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    await this.assertProviderOwnership(actorId, id);
     return this.providersService.getAvailabilities(id);
   }
 
@@ -187,6 +228,7 @@ export class ProvidersController {
     @Body() dto: CreateProviderAvailabilityDto,
     @CurrentUser('sub') actorId: string,
   ) {
+    await this.assertProviderOwnership(actorId, id);
     return this.providersService.createAvailability(id, dto, actorId);
   }
 
@@ -210,36 +252,5 @@ export class ProvidersController {
   ) {
     await this.providersService.deleteAvailability(id, actorId);
     return { message: 'Availability slot removed' };
-  }
-
-  // --- Service Assignment endpoints ---
-
-  @Get(':id/service-assignments')
-  @NoCache()
-  @RequirePermission('provider_portal', 'read')
-  @ApiOperation({ summary: 'Get service assignments for a provider' })
-  async getServiceAssignments(@Param('id', ParseUuidPipe) id: string) {
-    return this.providersService.getServiceAssignments(id);
-  }
-
-  @Post('service-assignments')
-  @RequirePermission('provider_portal', 'create')
-  @ApiOperation({ summary: 'Create a service assignment' })
-  async createServiceAssignment(
-    @Body() dto: CreateServiceAssignmentDto,
-    @CurrentUser('sub') actorId: string,
-  ) {
-    return this.providersService.createServiceAssignment(dto, actorId);
-  }
-
-  @Delete('service-assignments/:id')
-  @RequirePermission('provider_portal', 'delete')
-  @ApiOperation({ summary: 'Delete a service assignment (soft)' })
-  async deleteServiceAssignment(
-    @Param('id', ParseUuidPipe) id: string,
-    @CurrentUser('sub') actorId: string,
-  ) {
-    await this.providersService.deleteServiceAssignment(id, actorId);
-    return { message: 'Service assignment removed' };
   }
 }
