@@ -274,6 +274,43 @@ describe('AuthService', () => {
         }),
       ).rejects.toThrow(ConflictException);
     });
+
+    it('should block registration when assigned role has cmsAccess=false', async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      (usersService.create as jest.Mock).mockResolvedValue({
+        ...testUser,
+        roleId: 'role-mobile-only',
+      });
+
+      // Override getRepository to return Regular_User for seed lookup, then cmsAccess=false for assertCmsAccess
+      const mobileRoleRepo = {
+        findOne: jest
+          .fn()
+          .mockResolvedValueOnce({ id: 'role-mobile-only', name: 'Regular_User' }) // register() role lookup
+          .mockResolvedValueOnce({ cmsAccess: false }), // assertCmsAccess() lookup
+      };
+      dataSource.getRepository.mockReturnValue(mobileRoleRepo);
+
+      await expect(
+        service.register(
+          {
+            email: 'employee@client.com',
+            password: 'Pass@123!',
+            firstName: 'Employee',
+            lastName: 'User',
+          },
+          mockIp,
+          mockUserAgent,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN_FAILED',
+          newValue: { reason: 'cms_access_denied' },
+        }),
+      );
+    });
   });
 
   describe('login', () => {

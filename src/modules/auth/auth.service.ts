@@ -178,6 +178,11 @@ export class AuthService {
       userAgent,
     });
 
+    // Gate: self-registered users get Regular_User which has cmsAccess=false.
+    // Without this check the endpoint would issue CMS tokens to mobile-only roles,
+    // bypassing the assertCmsAccess guard that login() enforces.
+    await this.assertCmsAccess(user, ipAddress, userAgent);
+
     return this.issueTokens(user, ipAddress, userAgent);
   }
 
