@@ -101,10 +101,13 @@ describe('ProvidersController', () => {
   });
 
   describe('findAll', () => {
+    // findAll now takes actorId as the first param (provider-scoped ownership check)
+    const actorId = 'actor-uuid';
+
     it('should use default page and limit when not provided', async () => {
       service.findAll.mockResolvedValue(mockPaginatedResponse);
 
-      const result = await controller.findAll();
+      const result = await controller.findAll(actorId);
 
       expect(result).toEqual(mockPaginatedResponse);
       expect(service.findAll).toHaveBeenCalledWith(1, 20, undefined, undefined, undefined);
@@ -113,7 +116,7 @@ describe('ProvidersController', () => {
     it('should return paginated providers with custom page and limit', async () => {
       service.findAll.mockResolvedValue(mockPaginatedResponse);
 
-      const result = await controller.findAll(2, 10);
+      const result = await controller.findAll(actorId, 2, 10);
 
       expect(result).toEqual(mockPaginatedResponse);
       expect(service.findAll).toHaveBeenCalledWith(2, 10, undefined, undefined, undefined);
@@ -122,7 +125,7 @@ describe('ProvidersController', () => {
     it('should forward specialization and language filters to the service', async () => {
       service.findAll.mockResolvedValue(mockPaginatedResponse);
 
-      const result = await controller.findAll(1, 20, 'anxiety', undefined, 'fil');
+      const result = await controller.findAll(actorId, 1, 20, 'anxiety', undefined, 'fil');
 
       expect(result).toEqual(mockPaginatedResponse);
       expect(service.findAll).toHaveBeenCalledWith(1, 20, 'anxiety', undefined, 'fil');
@@ -220,7 +223,8 @@ describe('ProvidersController', () => {
     it('should return provider by ID', async () => {
       service.findById.mockResolvedValue(mockProvider);
 
-      const result = await controller.findById('provider-uuid');
+      // findById requires actorId to check provider ownership scope
+      const result = await controller.findById('provider-uuid', 'actor-uuid');
 
       expect(result).toEqual(mockProvider);
       expect(service.findById).toHaveBeenCalledWith('provider-uuid');

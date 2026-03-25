@@ -216,6 +216,95 @@ describe('ProvidersService', () => {
         service.create({ firstName: 'A', lastName: 'B', email: 'x@test.com' } as any, actorId),
       ).rejects.toThrow('Connection lost');
     });
+
+    it('should throw BadRequestException when part_time provider has no serviceTypes', async () => {
+      await expect(
+        service.create(
+          {
+            firstName: 'A',
+            lastName: 'B',
+            email: 'pt@test.com',
+            providerTypeValue: 'part_time',
+            serviceTypes: [],
+          } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw BadRequestException when consultant provider has no serviceTypes', async () => {
+      await expect(
+        service.create(
+          {
+            firstName: 'A',
+            lastName: 'B',
+            email: 'c@test.com',
+            providerTypeValue: 'consultant',
+          } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should allow part_time provider with serviceTypes', async () => {
+      providerRepository.save.mockResolvedValue({
+        id: 'new-uuid',
+        firstName: 'A',
+        lastName: 'B',
+        email: 'pt@test.com',
+        providerTypeValue: 'part_time',
+        serviceTypes: ['sc-1'],
+        createdBy: actorId,
+      });
+      const result = await service.create(
+        {
+          firstName: 'A',
+          lastName: 'B',
+          email: 'pt@test.com',
+          providerTypeValue: 'part_time',
+          serviceTypes: ['sc-1'],
+        } as any,
+        actorId,
+      );
+      expect(result.id).toBe('new-uuid');
+    });
+
+    it('should allow full_time provider without serviceTypes', async () => {
+      providerRepository.save.mockResolvedValue({
+        id: 'new-uuid',
+        firstName: 'A',
+        lastName: 'B',
+        email: 'ft@test.com',
+        providerTypeValue: 'full_time',
+        createdBy: actorId,
+      });
+      const result = await service.create(
+        {
+          firstName: 'A',
+          lastName: 'B',
+          email: 'ft@test.com',
+          providerTypeValue: 'full_time',
+        } as any,
+        actorId,
+      );
+      expect(result.id).toBe('new-uuid');
+    });
+
+    it('should allow intern provider without serviceTypes', async () => {
+      providerRepository.save.mockResolvedValue({
+        id: 'new-uuid',
+        firstName: 'A',
+        lastName: 'B',
+        email: 'i@test.com',
+        providerTypeValue: 'intern',
+        createdBy: actorId,
+      });
+      const result = await service.create(
+        { firstName: 'A', lastName: 'B', email: 'i@test.com', providerTypeValue: 'intern' } as any,
+        actorId,
+      );
+      expect(result.id).toBe('new-uuid');
+    });
   });
 
   describe('findAll', () => {
@@ -637,6 +726,45 @@ describe('ProvidersService', () => {
       // newValue must contain the updated values
       expect(logCall.newValue.firstName).toBe('Updated Name');
       expect(logCall.newValue.maxCaseload).toBe(99);
+    });
+
+    it('should throw BadRequestException when updating providerType to consultant without serviceTypes', async () => {
+      providerRepository.findOne.mockResolvedValue({
+        ...mockProvider,
+        providerTypeValue: 'full_time',
+        serviceTypes: null,
+      });
+      await expect(
+        service.update('provider-uuid', { providerTypeValue: 'consultant' } as any, actorId),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw BadRequestException when clearing serviceTypes on a part_time provider', async () => {
+      providerRepository.findOne.mockResolvedValue({
+        ...mockProvider,
+        providerTypeValue: 'part_time',
+        serviceTypes: ['sc-1'],
+      });
+      await expect(
+        service.update('provider-uuid', { serviceTypes: [] } as any, actorId),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should allow updating providerType to full_time without serviceTypes', async () => {
+      const existing = { ...mockProvider, providerTypeValue: 'consultant', serviceTypes: ['sc-1'] };
+      providerRepository.findOne.mockResolvedValue({ ...existing });
+      providerRepository.save.mockResolvedValue({
+        ...existing,
+        providerTypeValue: 'full_time',
+        serviceTypes: null,
+        updatedBy: actorId,
+      });
+      const result = await service.update(
+        'provider-uuid',
+        { providerTypeValue: 'full_time', serviceTypes: null } as any,
+        actorId,
+      );
+      expect(result.providerTypeValue).toBe('full_time');
     });
   });
 

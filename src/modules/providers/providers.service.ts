@@ -19,6 +19,9 @@ import { PaginatedResponseDto } from '@/common/dto';
 /** Role name that requires at least one license entry. */
 const EAP_COUNSELOR_ROLE = 'EAPCounseling_Counselor';
 
+/** Provider types that must supply at least one service type. */
+const TYPES_REQUIRING_SERVICE_TYPES = ['part_time', 'consultant'] as const;
+
 @Injectable()
 export class ProvidersService {
   constructor(
@@ -32,6 +35,24 @@ export class ProvidersService {
     private readonly userRepository: Repository<User>,
     private readonly auditService: AuditService,
   ) {}
+
+  /**
+   * Validates that part-time and consultant providers have at least one service type.
+   */
+  private validateServiceTypesForProviderType(
+    providerTypeValue: string | undefined | null,
+    serviceTypes: string[] | undefined | null,
+  ): void {
+    if (
+      providerTypeValue &&
+      (TYPES_REQUIRING_SERVICE_TYPES as readonly string[]).includes(providerTypeValue) &&
+      (!serviceTypes || serviceTypes.length === 0)
+    ) {
+      throw new BadRequestException(
+        'At least one service type is required for part-time and consultant providers.',
+      );
+    }
+  }
 
   /**
    * Checks whether the linked user has the EAP Counselor role.
@@ -67,6 +88,7 @@ export class ProvidersService {
 
   async create(dto: CreateProviderDto, actorId: string): Promise<Provider> {
     await this.validateLicenseForRole(dto.userId, dto.licenseNumber, dto.licenses);
+    this.validateServiceTypesForProviderType(dto.providerTypeValue, dto.serviceTypes);
 
     const provider = this.providerRepository.create({
       ...dto,
@@ -241,6 +263,13 @@ export class ProvidersService {
     const effectiveLicenses = dto.licenses !== undefined ? dto.licenses : provider.licenses;
 
     await this.validateLicenseForRole(effectiveUserId, effectiveLicenseNumber, effectiveLicenses);
+
+    // Resolve effective provider type & service types for cross-field validation
+    const effectiveProviderType =
+      dto.providerTypeValue !== undefined ? dto.providerTypeValue : provider.providerTypeValue;
+    const effectiveServiceTypes =
+      dto.serviceTypes !== undefined ? dto.serviceTypes : provider.serviceTypes;
+    this.validateServiceTypesForProviderType(effectiveProviderType, effectiveServiceTypes);
 
     const updateData = { ...dto };
     if (updateData.email) updateData.email = updateData.email.toLowerCase().trim();
