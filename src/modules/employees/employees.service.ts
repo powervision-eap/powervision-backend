@@ -1,23 +1,42 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
+import { randomUUID } from 'node:crypto';
 import { Repository, IsNull, FindOptionsWhere } from 'typeorm';
-import { Employee, Account } from '@/database/entities';
+import { Employee, Account, Role } from '@/database/entities';
 import { CreateEmployeeDto, UpdateEmployeeDto, EmployeeCountsByStatusDto } from './dto';
 import { AuditService } from '../audit/audit.service';
+import { UsersService } from '../users/users.service';
 import { PaginatedResponseDto } from '@/common/dto';
+import { EMPLOYEE_ROLE_NAME } from '@/common/constants/system.constants';
+
+/** Maximum attempts to find a collision-free auto-generated employee number. */
+const MAX_AUTO_GEN_ATTEMPTS = 3;
+
+/** Minimum seconds between resend-invite calls for the same employee. */
+const RESEND_COOLDOWN_SECONDS = 60;
 
 @Injectable()
 export class EmployeesService {
+  private readonly logger = new Logger(EmployeesService.name);
+
+  /** In-memory cooldown tracker: employeeId → last send timestamp (epoch ms). */
+  private readonly lastCredentialSend = new Map<string, number>();
+
   constructor(
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
     @InjectRepository(Account)
     private readonly accountRepository: Repository<Account>,
-    @InjectQueue('email')
-    private readonly emailQueue: Queue,
+    @InjectRepository(Role)
+    private readonly roleRepository: Repository<Role>,
     private readonly auditService: AuditService,
+    private readonly usersService: UsersService,
   ) {}
 
   async create(dto: CreateEmployeeDto, actorId: string): Promise<Employee> {
@@ -32,13 +51,11 @@ export class EmployeesService {
       }
     }
 
-    // Duplicate employee number guard (scoped to same account)
-    const empNumExists = await this.employeeRepository.findOne({
-      where: { employeeNumber: dto.employeeNumber, accountId: dto.accountId, deletedAt: IsNull() },
-    });
-    if (empNumExists) {
-      throw new ConflictException('This employee ID is already used in this company');
-    }
+    // Resolve employee number — user-supplied (checked once) or auto-generated (retried up to MAX_AUTO_GEN_ATTEMPTS)
+    const resolvedEmployeeNumber = await this.resolveEmployeeNumber(
+      dto.employeeNumber,
+      dto.accountId,
+    );
 
     // Look up account to auto-populate companyCode (always overrides any client-supplied value)
     const account = await this.accountRepository.findOne({ where: { id: dto.accountId } });
@@ -48,6 +65,7 @@ export class EmployeesService {
 
     const employee = this.employeeRepository.create({
       ...dto,
+      employeeNumber: resolvedEmployeeNumber,
       email: dto.email?.toLowerCase().trim(),
       companyCode: account.companyCode,
       createdBy: actorId,
@@ -63,10 +81,11 @@ export class EmployeesService {
       newValue: saved,
     });
 
-    // S3 — Auto-queue welcome/credential email on employee creation.
-    // PII is NOT in the job payload; the email worker resolves details by employeeId.
+    // Create a linked user account so the employee can log in.
+    // UsersService.create() with no password auto-generates a temp password
+    // and queues the welcome email — same pattern as POC creation.
     if (saved.email) {
-      await this.emailQueue.add('send_employee_credentials', { employeeId: saved.id });
+      await this.createLinkedUser(saved, actorId);
     }
 
     return saved;
@@ -235,14 +254,80 @@ export class EmployeesService {
   }
 
   /**
-   * Queue a welcome/credential email for the employee via BullMQ.
-   * Uses the 'welcome_email' template code. PII is NOT included in the job payload;
-   * the email worker resolves the employee details server-side by employeeId.
+   * Resolve the final employee number for a create operation.
+   *
+   * - **User-supplied**: checked once; throws a specific "already used" conflict.
+   * - **Auto-generated**: retried up to MAX_AUTO_GEN_ATTEMPTS times on collision;
+   *   throws an "allocation failed" conflict on exhaustion (practically impossible,
+   *   but avoids a confusing "already used" message for a number the caller never chose).
    */
-  async triggerCredentialEmail(id: string, actorId: string): Promise<{ queued: boolean }> {
-    await this.findById(id); // throws 404 if not found
+  private async resolveEmployeeNumber(
+    provided: string | undefined,
+    accountId: string,
+  ): Promise<string> {
+    if (provided) {
+      const exists = await this.employeeRepository.findOne({
+        where: { employeeNumber: provided, accountId, deletedAt: IsNull() },
+      });
+      if (exists) {
+        throw new ConflictException('This employee ID is already used in this company');
+      }
+      return provided;
+    }
 
-    await this.emailQueue.add('send_employee_credentials', { employeeId: id });
+    for (let attempt = 1; attempt <= MAX_AUTO_GEN_ATTEMPTS; attempt++) {
+      const candidate = this.generateEmployeeNumber();
+      const exists = await this.employeeRepository.findOne({
+        where: { employeeNumber: candidate, accountId, deletedAt: IsNull() },
+      });
+      if (!exists) return candidate;
+    }
+
+    throw new ConflictException('Could not allocate a unique employee ID; please try again');
+  }
+
+  /**
+   * Generate a globally-unique employee number for quick registration.
+   * Format: EMP-{8 hex chars upper-cased} — 16^8 ≈ 4.3B keyspace; DB UNIQUE constraint
+   * is the final collision safety net.
+   */
+  private generateEmployeeNumber(): string {
+    return `EMP-${randomUUID().slice(0, 8).toUpperCase()}`;
+  }
+
+  /**
+   * Re-send welcome/credential email for an existing employee.
+   * Creates a new user account (with fresh temp password) if one doesn't exist,
+   * or resets credentials if the user already exists.
+   *
+   * Enforces a 60-second cooldown per employee to prevent spam.
+   */
+  async triggerCredentialEmail(
+    id: string,
+    actorId: string,
+  ): Promise<{ queued: boolean; cooldownSeconds: number }> {
+    const employee = await this.findById(id); // throws 404 if not found
+
+    if (!employee.email) {
+      throw new BadRequestException('Cannot send credentials — employee has no email address.');
+    }
+
+    // Cooldown check — prevent rapid resends
+    const lastSend = this.lastCredentialSend.get(id);
+    if (lastSend) {
+      const elapsed = (Date.now() - lastSend) / 1000;
+      const remaining = Math.ceil(RESEND_COOLDOWN_SECONDS - elapsed);
+      if (remaining > 0) {
+        throw new BadRequestException(
+          `Please wait ${remaining} seconds before resending the invite.`,
+        );
+      }
+    }
+
+    await this.createLinkedUser(employee, actorId);
+
+    // Record send time for cooldown
+    this.lastCredentialSend.set(id, Date.now());
 
     await this.auditService.log({
       action: 'UPDATE',
@@ -252,6 +337,59 @@ export class EmployeesService {
       newValue: { action: 'credentials_email_queued' },
     });
 
-    return { queued: true };
+    return { queued: true, cooldownSeconds: RESEND_COOLDOWN_SECONDS };
+  }
+
+  /**
+   * Create a linked user account for an employee so they can log in.
+   *
+   * Mirrors the POC creation pattern:
+   * 1. Look up the Employee role (Regular_User)
+   * 2. Call usersService.create() WITHOUT a password
+   * 3. UsersService auto-generates a temp password and queues the welcome email
+   *
+   * If the user already exists (duplicate email), logs a warning but does NOT
+   * throw — the employee record is still valid.
+   */
+  private async createLinkedUser(employee: Employee, actorId: string): Promise<void> {
+    const employeeRole = await this.roleRepository.findOne({
+      where: { name: EMPLOYEE_ROLE_NAME, deletedAt: IsNull() },
+    });
+    if (!employeeRole) {
+      this.logger.error(
+        `Employee user creation failed: role "${EMPLOYEE_ROLE_NAME}" not found. ` +
+          'Ensure database seeds have been run.',
+      );
+      // Non-fatal for employee creation — the employee record is saved,
+      // but they won't receive credentials until the role is seeded.
+      return;
+    }
+
+    try {
+      await this.usersService.create(
+        {
+          email: employee.email!,
+          firstName: employee.firstName,
+          lastName: employee.lastName,
+          roleId: employeeRole.id,
+          isActive: true,
+        },
+        actorId,
+      );
+    } catch (err) {
+      if (err instanceof ConflictException) {
+        // User already exists — reset temp password and resend welcome email.
+        this.logger.log(
+          `User account already exists for employee ${employee.id} (${employee.email}). ` +
+            'Resetting credentials and resending welcome email.',
+        );
+        await this.usersService.reinvite(employee.email!);
+        return;
+      }
+      // Unexpected error — log but don't fail the employee creation
+      this.logger.error(
+        `Failed to create user account for employee ${employee.id}: ${(err as Error).message}`,
+      );
+    }
   }
 }

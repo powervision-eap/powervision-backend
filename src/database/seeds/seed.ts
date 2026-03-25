@@ -867,6 +867,18 @@ async function seed() {
       isActive: true,
     },
     {
+      code: 'OTP_PASSWORD_RESET',
+      name: 'Password Reset OTP',
+      subject: 'PowerVision - Password Reset Code',
+      bodyHtml:
+        '<p>Your password reset verification code is: <strong>{{otpCode}}</strong></p>' +
+        '<p>This code expires in 5 minutes. If you did not request a password reset, please ignore this email.</p>',
+      bodyText:
+        'Your password reset verification code is: {{otpCode}}. This code expires in 5 minutes. If you did not request a password reset, please ignore this email.',
+      variables: ['otpCode'],
+      isActive: true,
+    },
+    {
       code: 'PASSWORD_RESET',
       name: 'Password Reset',
       subject: 'Reset Your PowerVision Password',
@@ -947,7 +959,7 @@ async function seed() {
           <tr>
             <td class="footer">
               <p>
-                © 2025 PowerVision Employee Assistance Program<br>
+                © 2026 PowerVision Employee Assistance Program<br>
                 This is an automated message, please do not reply to this email.
               </p>
             </td>
@@ -966,13 +978,13 @@ async function seed() {
     },
     {
       code: 'SESSION_REMINDER',
-      name: 'Session Reminder',
+      name: 'Session Reminder (Not Yet Active)',
       subject: 'Upcoming Session Reminder',
       bodyHtml:
         '<p>This is a reminder that your session with <strong>{{providerName}}</strong> is scheduled for <strong>{{scheduledAt}}</strong>.</p>',
       bodyText: 'Reminder: Your session with {{providerName}} is scheduled for {{scheduledAt}}.',
       variables: ['providerName', 'scheduledAt'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
       code: 'APPOINTMENT_CONFIRMATION',
@@ -1004,7 +1016,7 @@ async function seed() {
     },
     {
       code: 'APPOINTMENT_CANCELLATION',
-      name: 'Appointment Cancellation',
+      name: 'Appointment Cancellation (Not Yet Active)',
       subject: 'Your Screening Session Has Been Cancelled',
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
@@ -1014,11 +1026,11 @@ async function seed() {
       bodyText:
         'Dear {{firstName}}, your screening session with {{providerName}} scheduled for {{scheduledAt}} has been cancelled. Reason: {{cancellationReason}}. Please contact HR to reschedule.',
       variables: ['firstName', 'providerName', 'scheduledAt', 'cancellationReason'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
       code: 'APPOINTMENT_RESCHEDULED',
-      name: 'Appointment Rescheduled',
+      name: 'Appointment Rescheduled (Not Yet Active)',
       subject: 'Your Screening Session Has Been Rescheduled',
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
@@ -1029,11 +1041,11 @@ async function seed() {
       bodyText:
         'Dear {{firstName}}, your screening session with {{providerName}} has been rescheduled from {{originalDate}} to {{newDate}}. Please update your calendar.',
       variables: ['firstName', 'providerName', 'originalDate', 'newDate'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
       code: 'NO_SHOW_NOTIFICATION',
-      name: 'No-Show Notification',
+      name: 'No-Show Notification (Not Yet Active)',
       subject: 'Missed Screening Session — Action Required',
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
@@ -1042,11 +1054,11 @@ async function seed() {
       bodyText:
         'Dear {{firstName}}, you missed your screening session with {{providerName}} on {{scheduledAt}}. Please contact HR to reschedule.',
       variables: ['firstName', 'providerName', 'scheduledAt'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
       code: 'FOLLOWUP_SCHEDULE',
-      name: 'Follow-Up Session Scheduled',
+      name: 'Follow-Up Session Scheduled (Not Yet Active)',
       subject: 'Your Follow-Up Screening Session is Scheduled',
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
@@ -1057,11 +1069,11 @@ async function seed() {
       bodyText:
         'Dear {{firstName}}, a follow-up screening session ({{sessionType}}) has been scheduled with {{providerName}} on {{followupDate}}.',
       variables: ['firstName', 'providerName', 'followupDate', 'sessionType'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
       code: 'SESSION_COMPLETION',
-      name: 'Session Completion',
+      name: 'Session Completion (Not Yet Active)',
       subject: 'Your Screening Session is Complete',
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
@@ -1071,11 +1083,11 @@ async function seed() {
       bodyText:
         'Dear {{firstName}}, your screening session ({{sessionType}}) with {{providerName}} on {{sessionDate}} has been marked complete. Thank you for your participation.',
       variables: ['firstName', 'providerName', 'sessionDate', 'sessionType'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
       code: 'REENGAGEMENT_REMINDER',
-      name: 'Re-engagement Reminder',
+      name: 'Re-engagement Reminder (Not Yet Active)',
       subject: "We're Here for You — Schedule Your Next Session",
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
@@ -1084,11 +1096,11 @@ async function seed() {
       bodyText:
         'Dear {{firstName}}, we noticed it has been a while since your last session on {{lastSessionDate}}. {{companyName}} encourages you to reconnect with our EAP services. Please contact HR to schedule your next session.',
       variables: ['firstName', 'lastSessionDate', 'companyName'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
       code: 'NEW_COUNSELOR_ASSIGNED',
-      name: 'New Counselor Assigned',
+      name: 'New Counselor Assigned (Not Yet Active)',
       subject: 'Your EAP Counselor Has Been Assigned',
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
@@ -1100,11 +1112,11 @@ async function seed() {
       bodyText:
         'Dear {{firstName}}, {{providerName}} has been assigned as your EAP counselor (specializations: {{specializations}}). Contact: {{contactEmail}}.',
       variables: ['firstName', 'providerName', 'specializations', 'contactEmail'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
       code: 'POST_TEST_SCREENING',
-      name: 'Post-Test Screening',
+      name: 'Post-Test Screening (Not Yet Active)',
       subject: 'Your Screening Results Are Ready',
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
@@ -1114,10 +1126,10 @@ async function seed() {
       bodyText:
         'Dear {{firstName}}, your screening "{{screeningName}}" (completed {{completionDate}}) has been reviewed. Summary: {{resultSummary}}. Our team will follow up with next steps.',
       variables: ['firstName', 'screeningName', 'completionDate', 'resultSummary'],
-      isActive: true,
+      isActive: false, // Placeholder — no trigger wired yet
     },
     {
-      // Shell built now — activated Sprint 6 (per Q3.1/Q3.2 workshop decision)
+      // Wired to POST /critical-cases/:id/notify — activated Sprint 3
       code: 'CRITICAL_CASE_ALERT',
       name: 'Critical Case Alert',
       subject: '⚠️ Critical Case Alert — Immediate Attention Required',
@@ -1130,7 +1142,7 @@ async function seed() {
       bodyText:
         'CRITICAL CASE ALERT: Case {{caseNumber}} ({{riskLevel}} risk) requires immediate attention. Assigned to {{assignedCounselor}}. Escalated by {{escalatedBy}}.',
       variables: ['caseNumber', 'riskLevel', 'assignedCounselor', 'escalatedBy'],
-      isActive: false, // Shell only — activated in Sprint 6
+      isActive: true, // Active — manual notify() trigger wired in Sprint 3
     },
     {
       code: 'ACCOUNT_LOCKED',
@@ -1210,7 +1222,7 @@ async function seed() {
           <tr>
             <td class="footer">
               <p>
-                © 2025 PowerVision Employee Assistance Program<br>
+                © 2026 PowerVision Employee Assistance Program<br>
                 This is an automated message, please do not reply to this email.
               </p>
             </td>
@@ -1230,7 +1242,22 @@ async function seed() {
   ];
 
   // Templates that should be updated on every seed run (body improvements)
-  const ALWAYS_UPDATE_TEMPLATES = ['ACCOUNT_LOCKED', 'PASSWORD_RESET'];
+  // Templates re-seeded on every seed run (body/status improvements)
+  const ALWAYS_UPDATE_TEMPLATES = [
+    'ACCOUNT_LOCKED',
+    'PASSWORD_RESET',
+    'CRITICAL_CASE_ALERT',
+    // Placeholder templates — ensure isActive: false is enforced on re-seed
+    'SESSION_REMINDER',
+    'APPOINTMENT_CANCELLATION',
+    'APPOINTMENT_RESCHEDULED',
+    'NO_SHOW_NOTIFICATION',
+    'FOLLOWUP_SCHEDULE',
+    'SESSION_COMPLETION',
+    'REENGAGEMENT_REMINDER',
+    'NEW_COUNSELOR_ASSIGNED',
+    'POST_TEST_SCREENING',
+  ];
 
   for (const data of emailTemplates) {
     const existing = await emailTemplateRepo.findOne({ where: { code: data.code } });

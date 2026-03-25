@@ -4,6 +4,18 @@ import { EmailClient } from '@azure/communication-email';
 import { DefaultAzureCredential } from '@azure/identity';
 import { EmailTemplatesService } from '@/modules/email-templates/email-templates.service';
 
+/**
+ * Minimal hardcoded fallback used when the PASSWORD_RESET template is missing
+ * from the database (e.g. db:seed not yet run in a new environment).
+ * Contains all required variables: {{resetLink}}, {{expiresIn}}, {{recipientEmail}}.
+ */
+const FALLBACK_PASSWORD_RESET_HTML = `
+<p>A password reset was requested for your PowerVision account (<strong>{{recipientEmail}}</strong>).</p>
+<p><a href="{{resetLink}}">Click here to reset your password</a> — this link expires in <strong>{{expiresIn}}</strong>.</p>
+<p>If you did not request this, please ignore this email.</p>
+`;
+const FALLBACK_PASSWORD_RESET_SUBJECT = 'Reset Your PowerVision Password';
+
 export interface SendEmailOptions {
   to: string | string[];
   subject: string;
@@ -186,37 +198,46 @@ export class AzureEmailService {
     const frontendUrl = this.configService.get<string>('app.frontendUrl');
     const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
 
-    // Fetch and render the PASSWORD_RESET template
-    let template;
-    try {
-      template = await this.emailTemplatesService.findByCode('PASSWORD_RESET');
-    } catch (error) {
-      this.logger.error(
-        'Failed to fetch PASSWORD_RESET email template. Ensure db:seed has been run.',
-        error,
-      );
-      const errorMsg =
-        error instanceof NotFoundException
-          ? 'PASSWORD_RESET template not found. Run db:seed to initialize templates.'
-          : `Database error: ${error instanceof Error ? error.message : String(error)}`;
-      throw new Error(`Failed to send password reset email: ${errorMsg}`);
-    }
-
-    // Variable name must match the template: PASSWORD_RESET template uses {{resetLink}}
     const variables = {
       resetLink: resetUrl,
       expiresIn: '1 hour',
       recipientEmail: email,
     };
 
-    const renderedHtml = this.emailTemplatesService.renderTemplate(template.bodyHtml, variables);
-    const renderedText = template.bodyText
-      ? this.emailTemplatesService.renderTemplate(template.bodyText, variables)
-      : null;
+    // Fetch and render the PASSWORD_RESET template; fall back to hardcoded HTML
+    // if the template is missing (e.g. db:seed not yet run in a new environment).
+    let renderedHtml: string;
+    let subject: string;
+    let renderedText: string | null = null;
+
+    try {
+      const template = await this.emailTemplatesService.findByCode('PASSWORD_RESET');
+      renderedHtml = this.emailTemplatesService.renderTemplate(template.bodyHtml, variables);
+      subject = template.subject;
+      renderedText = template.bodyText
+        ? this.emailTemplatesService.renderTemplate(template.bodyText, variables)
+        : null;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        this.logger.warn(
+          'PASSWORD_RESET template not found — using hardcoded fallback. Run db:seed to restore.',
+        );
+        renderedHtml = this.emailTemplatesService.renderTemplate(
+          FALLBACK_PASSWORD_RESET_HTML,
+          variables,
+        );
+        subject = FALLBACK_PASSWORD_RESET_SUBJECT;
+      } else {
+        this.logger.error(
+          `Unexpected error fetching PASSWORD_RESET template: ${(error as Error).message}`,
+        );
+        throw error;
+      }
+    }
 
     await this.sendEmail({
       to: email,
-      subject: template.subject,
+      subject,
       body: renderedHtml,
       isHtml: true,
       plainText: renderedText || undefined,

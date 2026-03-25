@@ -275,12 +275,13 @@ export class ScheduledProcessor extends WorkerHost {
         status: 'scheduled',
         deletedAt: IsNull(),
       },
-      relations: ['case', 'provider'],
+      relations: ['case', 'case.employee', 'provider'],
     });
 
     let sentCount = 0;
     for (const session of upcomingSessions) {
-      if (!session.case?.employeeId) continue;
+      const employee = session.case?.employee;
+      if (!employee?.email) continue;
 
       // Check if reminder already sent (idempotency via cache)
       const cacheKey = `reminder:${reminderType}:${session.id}`;
@@ -292,7 +293,6 @@ export class ScheduledProcessor extends WorkerHost {
         continue;
       }
 
-      const employeeId = session.case.employeeId;
       const providerName = session.provider
         ? `${session.provider.firstName} ${session.provider.lastName}`
         : 'your counselor';
@@ -300,7 +300,7 @@ export class ScheduledProcessor extends WorkerHost {
 
       // Send push notification
       const tokens = await this.pushTokenRepo.find({
-        where: { employeeId, isActive: true, deletedAt: IsNull() },
+        where: { employeeId: employee.id, isActive: true, deletedAt: IsNull() },
       });
 
       for (const token of tokens) {
@@ -327,7 +327,14 @@ export class ScheduledProcessor extends WorkerHost {
       await this.emailQueue.add(
         'send-reminder',
         {
-          to: session.case.employeeId, // resolved by email processor
+          to: employee.email,
+          templateCode: 'APPOINTMENT_REMINDER',
+          templateVariables: {
+            firstName: employee.firstName ?? '',
+            providerName,
+            scheduledAt,
+            reminderType,
+          },
           subject: `Session Reminder - ${reminderType === '24h' ? 'Tomorrow' : 'Starting Soon'}`,
           htmlContent: `<p>Your session with <strong>${providerName}</strong> is scheduled for <strong>${scheduledAt}</strong>.</p>`,
         },
@@ -384,24 +391,34 @@ export class ScheduledProcessor extends WorkerHost {
         if (!alreadyAlerted30) {
           const managerEmail = contract.account?.manager?.email ?? null;
           if (managerEmail) {
+            const managerName = contract.account?.manager
+              ? `${contract.account.manager.firstName} ${contract.account.manager.lastName}`
+              : 'Account Manager';
+            const accountName30 = contract.account?.name ?? contract.accountId;
+            const expiryDate30 = new Date(contract.endDate).toLocaleDateString();
             await this.emailQueue.add(
               'send-contract-expiry-alert',
               {
                 to: managerEmail,
+                templateCode: 'CONTRACT_EXPIRY_ALERT',
+                templateVariables: {
+                  recipientName: managerName,
+                  contractNumber: contract.contractNumber,
+                  accountName: accountName30,
+                  daysUntilExpiry: String(daysUntilExpiry),
+                  expiryDate: expiryDate30,
+                },
                 contractId: contract.id,
-                contractNumber: contract.contractNumber,
                 accountId: contract.accountId,
-                daysUntilExpiry,
                 alertWindow: 30,
                 recipient: 'account_manager',
                 subject: `⚠️ Contract Expiring Soon — ${contract.contractNumber} (${daysUntilExpiry} days)`,
-                htmlContent: `
-                  <p>Contract <strong>${contract.contractNumber}</strong> for account
-                  <strong>${contract.account?.name ?? contract.accountId}</strong> will expire in
-                  <strong>${daysUntilExpiry} day(s)</strong> on
-                  <strong>${new Date(contract.endDate).toLocaleDateString()}</strong>.</p>
-                  <p>Please take action to renew or extend this contract.</p>
-                `,
+                htmlContent:
+                  `<p>Contract <strong>${contract.contractNumber}</strong> for account ` +
+                  `<strong>${accountName30}</strong> will expire in ` +
+                  `<strong>${daysUntilExpiry} day(s)</strong> on ` +
+                  `<strong>${expiryDate30}</strong>.</p>` +
+                  `<p>Please take action to renew or extend this contract.</p>`,
               },
               {
                 jobId: `contract-expiry-30d-${contract.id}`,
@@ -430,25 +447,33 @@ export class ScheduledProcessor extends WorkerHost {
           });
 
           if (hrPoc) {
+            const pocName = `${hrPoc.firstName} ${hrPoc.lastName}`;
+            const accountName90 = contract.account?.name ?? contract.accountId;
+            const expiryDate90 = new Date(contract.endDate).toLocaleDateString();
             await this.emailQueue.add(
               'send-contract-expiry-alert',
               {
                 to: hrPoc.email,
+                templateCode: 'CONTRACT_EXPIRY_ALERT',
+                templateVariables: {
+                  recipientName: hrPoc.firstName,
+                  contractNumber: contract.contractNumber,
+                  accountName: accountName90,
+                  daysUntilExpiry: String(daysUntilExpiry),
+                  expiryDate: expiryDate90,
+                },
                 contractId: contract.id,
-                contractNumber: contract.contractNumber,
                 accountId: contract.accountId,
-                daysUntilExpiry,
                 alertWindow: 90,
                 recipient: 'hr_poc',
-                recipientName: `${hrPoc.firstName} ${hrPoc.lastName}`,
+                recipientName: pocName,
                 subject: `Contract Renewal Notice — ${contract.contractNumber} (${daysUntilExpiry} days remaining)`,
-                htmlContent: `
-                  <p>Dear ${hrPoc.firstName},</p>
-                  <p>This is an advance notice that contract <strong>${contract.contractNumber}</strong>
-                  will expire in <strong>${daysUntilExpiry} day(s)</strong> on
-                  <strong>${new Date(contract.endDate).toLocaleDateString()}</strong>.</p>
-                  <p>Your PowerVision account manager will be in touch regarding renewal options.</p>
-                `,
+                htmlContent:
+                  `<p>Dear ${hrPoc.firstName},</p>` +
+                  `<p>This is an advance notice that contract <strong>${contract.contractNumber}</strong> ` +
+                  `will expire in <strong>${daysUntilExpiry} day(s)</strong> on ` +
+                  `<strong>${expiryDate90}</strong>.</p>` +
+                  `<p>Your PowerVision account manager will be in touch regarding renewal options.</p>`,
               },
               {
                 jobId: `contract-expiry-90d-${contract.id}`,
@@ -531,22 +556,46 @@ export class ScheduledProcessor extends WorkerHost {
         const isWithin30Days = expirationDate <= in30Days;
         const isWithin90Days = expirationDate <= in90Days;
 
+        // Resolve derived values once per license for both alert windows
+        const provName = `${provider.firstName} ${provider.lastName}`;
+        const licNum = license.licenseNumber ?? 'unknown';
+        const licTyp = license.licenseType ?? 'unknown';
+        const daysLeft = String(
+          Math.ceil((expirationDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
+        );
+        const expDateStr = expirationDate.toLocaleDateString();
+
         if (isWithin30Days) {
           const cacheKey = `license-expiry:30d:${licenseKey}`;
           const alreadyAlerted = await this.cacheManager.get(cacheKey);
           if (!alreadyAlerted) {
-            await this.emailQueue.add(
-              'send-license-expiry-alert',
-              {
-                providerId: provider.id,
-                providerName: `${provider.firstName} ${provider.lastName}`,
-                licenseNumber: license.licenseNumber ?? 'unknown',
-                licenseType: license.licenseType ?? 'unknown',
-                expirationDate: expirationDate.toISOString(),
-                alertWindow: 30,
-              },
-              { jobId: `license-expiry-30d-${licenseKey}` },
-            );
+            if (!provider.email) {
+              this.logger.warn(
+                `Provider ${provider.id} has no email — skipping 30-day license expiry alert`,
+              );
+            } else {
+              await this.emailQueue.add(
+                'send-license-expiry-alert',
+                {
+                  to: provider.email,
+                  templateCode: 'LICENSE_EXPIRY_ALERT',
+                  templateVariables: {
+                    providerName: provName,
+                    licenseNumber: licNum,
+                    licenseType: licTyp,
+                    expirationDate: expDateStr,
+                    daysRemaining: daysLeft,
+                  },
+                  subject: `⚠️ License Expiring Soon — ${licTyp} #${licNum} (${daysLeft} days)`,
+                  htmlContent:
+                    `<p>Dear ${provName},</p>` +
+                    `<p>Your <strong>${licTyp}</strong> license (<strong>${licNum}</strong>) ` +
+                    `will expire on <strong>${expDateStr}</strong>.</p>` +
+                    `<p>Please renew before expiration to avoid service disruption.</p>`,
+                },
+                { jobId: `license-expiry-30d-${licenseKey}` },
+              );
+            }
             await this.cacheManager.set(cacheKey, true, 8 * 24 * 60 * 60 * 1000);
             alertsSent++;
           }
@@ -554,18 +603,33 @@ export class ScheduledProcessor extends WorkerHost {
           const cacheKey = `license-expiry:90d:${licenseKey}`;
           const alreadyAlerted = await this.cacheManager.get(cacheKey);
           if (!alreadyAlerted) {
-            await this.emailQueue.add(
-              'send-license-expiry-alert',
-              {
-                providerId: provider.id,
-                providerName: `${provider.firstName} ${provider.lastName}`,
-                licenseNumber: license.licenseNumber ?? 'unknown',
-                licenseType: license.licenseType ?? 'unknown',
-                expirationDate: expirationDate.toISOString(),
-                alertWindow: 90,
-              },
-              { jobId: `license-expiry-90d-${licenseKey}` },
-            );
+            if (!provider.email) {
+              this.logger.warn(
+                `Provider ${provider.id} has no email — skipping 90-day license expiry alert`,
+              );
+            } else {
+              await this.emailQueue.add(
+                'send-license-expiry-alert',
+                {
+                  to: provider.email,
+                  templateCode: 'LICENSE_EXPIRY_ALERT',
+                  templateVariables: {
+                    providerName: provName,
+                    licenseNumber: licNum,
+                    licenseType: licTyp,
+                    expirationDate: expDateStr,
+                    daysRemaining: daysLeft,
+                  },
+                  subject: `License Expiry Notice — ${licTyp} #${licNum} (${daysLeft} days remaining)`,
+                  htmlContent:
+                    `<p>Dear ${provName},</p>` +
+                    `<p>This is an advance notice that your <strong>${licTyp}</strong> license ` +
+                    `(<strong>${licNum}</strong>) will expire on <strong>${expDateStr}</strong>.</p>` +
+                    `<p>Please arrange for renewal to ensure uninterrupted service.</p>`,
+                },
+                { jobId: `license-expiry-90d-${licenseKey}` },
+              );
+            }
             await this.cacheManager.set(cacheKey, true, 8 * 24 * 60 * 60 * 1000);
             alertsSent++;
           }

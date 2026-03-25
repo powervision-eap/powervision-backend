@@ -86,6 +86,103 @@ describe('CreateAccountPocDto', () => {
     expect(errors).toHaveLength(0);
   });
 
+  // ── firstName / lastName (required) ───────────────────
+
+  describe('firstName (required)', () => {
+    it('should fail when firstName is missing', async () => {
+      const dto = makeDto({ firstName: undefined });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'firstName');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should pass with a valid firstName', async () => {
+      const dto = makeDto({ firstName: 'Maria' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'firstName');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  describe('lastName (required)', () => {
+    it('should fail when lastName is missing', async () => {
+      const dto = makeDto({ lastName: undefined });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'lastName');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should pass with a valid lastName', async () => {
+      const dto = makeDto({ lastName: 'Santos' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'lastName');
+      expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  // ── email (required, validated, transformed to lowercase) ──
+
+  describe('email', () => {
+    it('should fail when email is missing', async () => {
+      const dto = makeDto({ email: undefined });
+      const errors = await validate(dto);
+      const emailErrors = errors.filter((e) => e.property === 'email');
+      expect(emailErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should transform email to lowercase', () => {
+      const dto = makeDto({ email: 'JANE@COMPANY.COM' });
+      expect(dto.email).toBe('jane@company.com');
+    });
+
+    it('should trim whitespace from email', () => {
+      const dto = makeDto({ email: '  jane@company.com  ' });
+      expect(dto.email).toBe('jane@company.com');
+    });
+
+    it('should fail with an invalid email format', async () => {
+      const dto = makeDto({ email: 'not-an-email' });
+      const errors = await validate(dto);
+      const emailErrors = errors.filter((e) => e.property === 'email');
+      expect(emailErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should pass with valid email', async () => {
+      const dto = makeDto({ email: 'valid@test.com' });
+      const errors = await validate(dto);
+      const emailErrors = errors.filter((e) => e.property === 'email');
+      expect(emailErrors).toHaveLength(0);
+    });
+  });
+
+  // ── optional text fields ────────────────────────────────
+
+  describe('optional text fields', () => {
+    it('should pass with jobTitle', async () => {
+      const dto = makeDto({ jobTitle: 'Senior HR Manager' });
+      const errors = await validate(dto);
+      expect(errors.filter((e) => e.property === 'jobTitle')).toHaveLength(0);
+    });
+
+    it('should pass with contactLevel', async () => {
+      const dto = makeDto({ contactLevel: 'Executive' });
+      const errors = await validate(dto);
+      expect(errors.filter((e) => e.property === 'contactLevel')).toHaveLength(0);
+    });
+
+    it('should pass with department', async () => {
+      const dto = makeDto({ department: 'Human Resources' });
+      const errors = await validate(dto);
+      expect(errors.filter((e) => e.property === 'department')).toHaveLength(0);
+    });
+
+    it('should pass with address', async () => {
+      const dto = makeDto({ address: '123 Business Ave, BGC' });
+      const errors = await validate(dto);
+      expect(errors.filter((e) => e.property === 'address')).toHaveLength(0);
+    });
+  });
+
   describe('isPrimary', () => {
     it('should pass when isPrimary is true', async () => {
       const dto = makeDto({ isPrimary: true });

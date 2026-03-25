@@ -213,50 +213,6 @@ describe('CreateProviderDto', () => {
     });
   });
 
-  describe('maxCaseload', () => {
-    it('should accept a positive integer', async () => {
-      const dto = makeDto({ maxCaseload: 25 });
-      const errors = await validate(dto);
-      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
-      expect(fieldErrors).toHaveLength(0);
-    });
-
-    it('should accept 1 (minimum boundary)', async () => {
-      const dto = makeDto({ maxCaseload: 1 });
-      const errors = await validate(dto);
-      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
-      expect(fieldErrors).toHaveLength(0);
-    });
-
-    it('should reject 0 (below minimum)', async () => {
-      const dto = makeDto({ maxCaseload: 0 });
-      const errors = await validate(dto);
-      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
-      expect(fieldErrors.length).toBeGreaterThan(0);
-    });
-
-    it('should reject negative values', async () => {
-      const dto = makeDto({ maxCaseload: -5 });
-      const errors = await validate(dto);
-      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
-      expect(fieldErrors.length).toBeGreaterThan(0);
-    });
-
-    it('should reject non-integer values', async () => {
-      const dto = makeDto({ maxCaseload: 25.5 });
-      const errors = await validate(dto);
-      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
-      expect(fieldErrors.length).toBeGreaterThan(0);
-    });
-
-    it('should be optional', async () => {
-      const dto = makeDto(); // no maxCaseload
-      const errors = await validate(dto);
-      const fieldErrors = errors.filter((e) => e.property === 'maxCaseload');
-      expect(fieldErrors).toHaveLength(0);
-    });
-  });
-
   describe('languages', () => {
     it('should accept an array of language value strings', async () => {
       const dto = makeDto({ languages: ['en', 'fil', 'ceb'] });
@@ -328,6 +284,43 @@ describe('CreateProviderDto', () => {
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'dialects');
       expect(fieldErrors).toHaveLength(0);
+    });
+  });
+
+  describe('title', () => {
+    it('should accept a valid title string', async () => {
+      const dto = makeDto({ title: 'Dr.' });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'title');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject values longer than 20 characters', async () => {
+      const dto = makeDto({ title: 'A'.repeat(21) });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'title');
+      expect(fieldErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should accept exactly 20 characters', async () => {
+      const dto = makeDto({ title: 'A'.repeat(20) });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'title');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should be optional', async () => {
+      const dto = makeDto(); // no title
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'title');
+      expect(fieldErrors).toHaveLength(0);
+    });
+
+    it('should reject non-string values', async () => {
+      const dto = makeDto({ title: 42 });
+      const errors = await validate(dto);
+      const fieldErrors = errors.filter((e) => e.property === 'title');
+      expect(fieldErrors.length).toBeGreaterThan(0);
     });
   });
 });

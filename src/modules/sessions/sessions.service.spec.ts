@@ -58,6 +58,10 @@ describe('SessionsService', () => {
           provide: getQueueToken('notification'),
           useValue: { add: jest.fn() },
         },
+        {
+          provide: getQueueToken('email'),
+          useValue: { add: jest.fn() },
+        },
       ],
     }).compile();
 

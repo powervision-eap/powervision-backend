@@ -70,6 +70,6 @@ export class EmailTemplatesController {
   async preview(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PreviewTemplateDto) {
     const template = await this.emailTemplatesService.findById(id);
     const html = await this.emailTemplatesService.renderFullTemplate(template, dto.variables ?? {});
-    return { data: { html } };
+    return { html };
   }
 }

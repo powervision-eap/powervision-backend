@@ -1,9 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, In, IsNull } from 'typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { CriticalCase, RiskFactor, SafetyPlan } from '@/database/entities';
+import { CriticalCase, RiskFactor, SafetyPlan, User } from '@/database/entities';
 import {
   CreateCriticalCaseDto,
   UpdateCriticalCaseDto,
@@ -15,6 +15,8 @@ import { PaginatedResponseDto } from '@/common/dto';
 
 @Injectable()
 export class CriticalCasesService {
+  private readonly logger = new Logger(CriticalCasesService.name);
+
   constructor(
     @InjectRepository(CriticalCase)
     private readonly criticalCaseRepository: Repository<CriticalCase>,
@@ -22,6 +24,8 @@ export class CriticalCasesService {
     private readonly riskFactorRepository: Repository<RiskFactor>,
     @InjectRepository(SafetyPlan)
     private readonly safetyPlanRepository: Repository<SafetyPlan>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
     @InjectQueue('email')
     private readonly emailQueue: Queue,
     private readonly auditService: AuditService,
@@ -200,15 +204,44 @@ export class CriticalCasesService {
   // --- Notification ---
 
   async notify(id: string, recipients: string[], actorId: string): Promise<{ notifiedAt: Date }> {
-    const criticalCase = await this.findById(id);
-
-    // Queue notification email
-    await this.emailQueue.add('critical-case-notification', {
-      criticalCaseId: id,
-      recipients,
-      riskLevel: criticalCase.riskLevel,
-      riskType: criticalCase.riskType,
+    const criticalCase = await this.criticalCaseRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+      relations: ['case'],
     });
+    if (!criticalCase) {
+      throw new NotFoundException(`Critical case ${id} not found`);
+    }
+
+    const { emailsByUserId, actorName, assessorName, caseNumber } = await this.resolveNotifyContext(
+      recipients,
+      actorId,
+      criticalCase,
+    );
+
+    // Queue one job per recipient — idiomatic BullMQ pattern
+    for (const recipientId of recipients) {
+      const recipientEmail = emailsByUserId[recipientId];
+      if (!recipientEmail) {
+        this.logger.warn(`Skipping notification for recipient ${recipientId} — no email found`);
+        continue;
+      }
+
+      await this.emailQueue.add('critical-case-alert', {
+        to: recipientEmail,
+        templateCode: 'CRITICAL_CASE_ALERT',
+        templateVariables: {
+          caseNumber,
+          riskLevel: criticalCase.riskLevel,
+          assignedCounselor: assessorName,
+          escalatedBy: actorName,
+        },
+        subject: '⚠️ Critical Case Alert — Immediate Attention Required',
+        htmlContent:
+          `<p><strong>⚠️ CRITICAL CASE ALERT</strong></p>` +
+          `<p>Case <strong>${caseNumber}</strong> has been flagged as <strong>${criticalCase.riskLevel}</strong> risk and requires immediate attention.</p>` +
+          `<p><strong>Assigned Counselor:</strong> ${assessorName}<br><strong>Escalated By:</strong> ${actorName}</p>`,
+      });
+    }
 
     criticalCase.notifiedAt = new Date();
     criticalCase.updatedBy = actorId;
@@ -223,6 +256,41 @@ export class CriticalCasesService {
     });
 
     return { notifiedAt: criticalCase.notifiedAt };
+  }
+
+  private async resolveNotifyContext(
+    recipientIds: string[],
+    actorId: string,
+    criticalCase: CriticalCase,
+  ): Promise<{
+    emailsByUserId: Record<string, string>;
+    actorName: string;
+    assessorName: string;
+    caseNumber: string;
+  }> {
+    const allUserIds = [...new Set([...recipientIds, actorId, criticalCase.assessedBy])];
+    const users = await this.userRepository.find({
+      where: { id: In(allUserIds), deletedAt: IsNull() },
+      select: ['id', 'email', 'firstName', 'lastName'],
+    });
+
+    const usersById: Record<string, User> = Object.fromEntries(users.map((u) => [u.id, u]));
+
+    const emailsByUserId: Record<string, string> = {};
+    for (const id of recipientIds) {
+      const email = usersById[id]?.email;
+      if (email) emailsByUserId[id] = email;
+    }
+
+    const actor = usersById[actorId];
+    const actorName = actor ? `${actor.firstName} ${actor.lastName}` : 'Unknown';
+
+    const assessor = usersById[criticalCase.assessedBy];
+    const assessorName = assessor ? `${assessor.firstName} ${assessor.lastName}` : 'Unknown';
+
+    const caseNumber = criticalCase.case?.caseNumber ?? criticalCase.caseId;
+
+    return { emailsByUserId, actorName, assessorName, caseNumber };
   }
 
   // --- Review ---

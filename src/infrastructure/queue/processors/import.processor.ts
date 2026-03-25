@@ -1,6 +1,7 @@
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
 import { Repository, In } from 'typeorm';
 import { Job } from 'bullmq';
 import { DeadLetterService } from '../dead-letter.service';
@@ -18,7 +19,8 @@ export interface ImportJobData {
 }
 
 interface ParsedRow {
-  employeeNumber: string;
+  /** Optional — auto-generated at insert time when absent. Required only for upsert matching. */
+  employeeNumber?: string;
   firstName: string;
   lastName: string;
   email?: string;
@@ -129,14 +131,15 @@ export class ImportProcessor extends WorkerHost {
           continue;
         }
 
-        // OPTIMIZATION: Batch lookup all employee numbers in this batch
-        const employeeNumbers = validatedBatch.map((v) => v.row.employeeNumber);
-        const existingEmployees = await this.employeeRepo.find({
-          where: {
-            accountId,
-            employeeNumber: In(employeeNumbers),
-          },
-        });
+        // OPTIMIZATION: Batch lookup only rows that carry an explicit employee number
+        const rowsWithNumber = validatedBatch.filter((v) => Boolean(v.row.employeeNumber));
+        const explicitNumbers = rowsWithNumber.map((v) => v.row.employeeNumber as string);
+        const existingEmployees =
+          explicitNumbers.length > 0
+            ? await this.employeeRepo.find({
+                where: { accountId, employeeNumber: In(explicitNumbers) },
+              })
+            : [];
 
         // Create a map for quick lookup
         const existingMap = new Map<string, Employee>();
@@ -144,12 +147,15 @@ export class ImportProcessor extends WorkerHost {
           existingMap.set(emp.employeeNumber, emp);
         });
 
-        // Separate into inserts and updates
+        // Separate into inserts and updates.
+        // Rows without an employee number always go to the insert path with an auto-generated ID.
         const toInsert: Array<{ employee: Employee; rowNumber: number }> = [];
         const toUpdate: Array<{ existing: Employee; row: ParsedRow; rowNumber: number }> = [];
 
         for (const { row, rowNumber } of validatedBatch) {
-          const existing = existingMap.get(row.employeeNumber);
+          const existing = row.employeeNumber ? existingMap.get(row.employeeNumber) : undefined;
+          const resolvedNumber =
+            row.employeeNumber || `EMP-${randomUUID().slice(0, 8).toUpperCase()}`;
 
           if (existing) {
             toUpdate.push({ existing, row, rowNumber });
@@ -157,7 +163,7 @@ export class ImportProcessor extends WorkerHost {
             toInsert.push({
               employee: this.employeeRepo.create({
                 accountId,
-                employeeNumber: row.employeeNumber,
+                employeeNumber: resolvedNumber,
                 firstName: row.firstName,
                 lastName: row.lastName,
                 email: row.email ? row.email.toLowerCase().trim() : null,
@@ -338,7 +344,7 @@ export class ImportProcessor extends WorkerHost {
       });
 
       return {
-        employeeNumber: row['employee_number'] || row['employee_id'] || row['id'] || '',
+        employeeNumber: row['employee_number'] || row['employee_id'] || row['id'] || undefined,
         firstName: row['first_name'] || row['firstname'] || '',
         lastName: row['last_name'] || row['lastname'] || '',
         email: row['email'] || undefined,
@@ -381,22 +387,25 @@ export class ImportProcessor extends WorkerHost {
   }
 
   private validateRow(row: ParsedRow, rowNumber: number): { error?: string } {
-    if (!row.employeeNumber) {
-      return { error: `Row ${rowNumber}: Missing employee number` };
-    }
     if (!row.firstName) {
       return { error: `Row ${rowNumber}: Missing first name` };
     }
     if (!row.lastName) {
       return { error: `Row ${rowNumber}: Missing last name` };
     }
-    if (row.email && !this.isValidEmail(row.email)) {
+    if (!row.email) {
+      return { error: `Row ${rowNumber}: Missing email` };
+    }
+    if (!this.isValidEmail(row.email)) {
       return { error: `Row ${rowNumber}: Invalid email format` };
     }
-    if (row.email && !isSubaddressAllowed(row.email)) {
+    if (!isSubaddressAllowed(row.email)) {
       return {
         error: `Row ${rowNumber}: Email sub-addressing (+) is only permitted for @powervisioneap.com addresses`,
       };
+    }
+    if (!row.hireDate) {
+      return { error: `Row ${rowNumber}: Missing hire date` };
     }
     if (row.status && !['active', 'pending', 'inactive', 'separated'].includes(row.status)) {
       return {

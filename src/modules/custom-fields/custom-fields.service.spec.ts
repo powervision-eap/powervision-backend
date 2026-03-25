@@ -503,7 +503,9 @@ describe('CustomFieldsService', () => {
 
       // Only 1 dataSource.query call (the UNION ALL)
       expect(dataSource.query).toHaveBeenCalledTimes(1);
-      expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('UNION ALL'));
+      expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('UNION ALL'), [
+        accountId,
+      ]);
 
       // Field counts = sum of option counts
       expect(result.fields.department).toBe(10);

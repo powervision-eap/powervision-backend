@@ -3,7 +3,13 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { ProvidersService } from './providers.service';
-import { Provider, ProviderAvailability, ServiceAssignment, User } from '@/database/entities';
+import {
+  Provider,
+  ProviderAvailability,
+  ServiceAssignment,
+  Session,
+  User,
+} from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 
@@ -12,6 +18,7 @@ describe('ProvidersService', () => {
   let providerRepository: ReturnType<typeof createMockRepository>;
   let availabilityRepository: ReturnType<typeof createMockRepository>;
   let assignmentRepository: ReturnType<typeof createMockRepository>;
+  let sessionRepository: ReturnType<typeof createMockRepository>;
   let userRepository: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
 
@@ -51,6 +58,7 @@ describe('ProvidersService', () => {
     providerRepository = createMockRepository();
     availabilityRepository = createMockRepository();
     assignmentRepository = createMockRepository();
+    sessionRepository = createMockRepository();
     userRepository = createMockRepository();
     auditService = createMockAuditService();
 
@@ -66,6 +74,7 @@ describe('ProvidersService', () => {
         { provide: getRepositoryToken(Provider), useValue: providerRepository },
         { provide: getRepositoryToken(ProviderAvailability), useValue: availabilityRepository },
         { provide: getRepositoryToken(ServiceAssignment), useValue: assignmentRepository },
+        { provide: getRepositoryToken(Session), useValue: sessionRepository },
         { provide: getRepositoryToken(User), useValue: userRepository },
         { provide: AuditService, useValue: auditService },
       ],
@@ -1124,6 +1133,76 @@ describe('ProvidersService', () => {
       assignmentRepository.findOne.mockResolvedValue(null);
 
       await expect(service.deleteServiceAssignment('invalid-uuid', actorId)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('getAvailableSlots', () => {
+    const date = '2026-04-01';
+
+    beforeEach(() => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+    });
+
+    it('should return available slots based on provider availability', async () => {
+      availabilityRepository.find
+        .mockResolvedValueOnce([mockAvailability]) // recurring availability
+        .mockResolvedValueOnce([]); // no blocked dates
+      sessionRepository.find.mockResolvedValue([]); // no booked sessions
+
+      const result = await service.getAvailableSlots('provider-uuid', date);
+
+      expect(result.date).toBe(date);
+      expect(result.providerId).toBe('provider-uuid');
+      expect(result.slots.length).toBe(8); // 09:00-17:00 = 8 one-hour slots
+      expect(result.slots.every((s) => s.available)).toBe(true);
+    });
+
+    it('should return empty slots with message when date is blocked', async () => {
+      availabilityRepository.find
+        .mockResolvedValueOnce([mockAvailability]) // recurring
+        .mockResolvedValueOnce([{ ...mockAvailability, isBlocked: true, reason: 'Training Day' }]); // blocked
+
+      const result = await service.getAvailableSlots('provider-uuid', date);
+
+      expect(result.slots).toHaveLength(0);
+      expect(result.message).toContain('Training Day');
+    });
+
+    it('should mark booked slots as unavailable', async () => {
+      availabilityRepository.find
+        .mockResolvedValueOnce([mockAvailability])
+        .mockResolvedValueOnce([]); // no blocked dates
+
+      const bookedTime = new Date(`${date}T10:00:00Z`);
+      sessionRepository.find.mockResolvedValue([{ scheduledAt: bookedTime, status: 'scheduled' }]);
+
+      const result = await service.getAvailableSlots('provider-uuid', date);
+
+      const bookedSlot = result.slots.find((s) => s.startTime === bookedTime.toISOString());
+      expect(bookedSlot?.available).toBe(false);
+
+      const availableCount = result.slots.filter((s) => s.available).length;
+      expect(availableCount).toBe(7); // 8 total - 1 booked
+    });
+
+    it('should return empty slots when no availability configured', async () => {
+      availabilityRepository.find
+        .mockResolvedValueOnce([]) // no recurring
+        .mockResolvedValueOnce([]); // no blocked
+      sessionRepository.find.mockResolvedValue([]);
+
+      const result = await service.getAvailableSlots('provider-uuid', date);
+
+      expect(result.slots).toHaveLength(0);
+      expect(result.message).toBeUndefined();
+    });
+
+    it('should throw NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.getAvailableSlots('invalid-uuid', date)).rejects.toThrow(
         NotFoundException,
       );
     });

@@ -76,7 +76,7 @@ export class RolesController {
     if (!roleId) {
       // User has no roleId (legacy account) — return empty list so the
       // frontend falls back gracefully rather than receiving a 403.
-      return { data: [] };
+      return [];
     }
     return this.rolesService.getPermissions(roleId);
   }

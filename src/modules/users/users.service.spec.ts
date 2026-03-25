@@ -8,12 +8,13 @@ import {
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { getQueueToken } from '@nestjs/bullmq';
+import { ConfigService } from '@nestjs/config';
 import { UsersService } from './users.service';
 import { User, Role } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createUser } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
-import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 
 jest.mock('bcrypt');
 
@@ -22,13 +23,13 @@ describe('UsersService', () => {
   let userRepo: ReturnType<typeof createMockRepository>;
   let roleRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
-  let azureEmailService: { sendEmail: jest.Mock };
+  let emailQueue: { add: jest.Mock };
 
   beforeEach(async () => {
     userRepo = createMockRepository();
     roleRepo = createMockRepository();
     auditService = createMockAuditService();
-    azureEmailService = { sendEmail: jest.fn().mockResolvedValue(undefined) };
+    emailQueue = { add: jest.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -36,7 +37,12 @@ describe('UsersService', () => {
         { provide: getRepositoryToken(User), useValue: userRepo },
         { provide: getRepositoryToken(Role), useValue: roleRepo },
         { provide: AuditService, useValue: auditService },
-        { provide: AzureEmailService, useValue: azureEmailService },
+
+        {
+          provide: ConfigService,
+          useValue: { get: jest.fn().mockReturnValue('https://app.powervisioneap.com') },
+        },
+        { provide: getQueueToken('email'), useValue: emailQueue },
         {
           provide: CACHE_MANAGER,
           useValue: {
@@ -115,8 +121,8 @@ describe('UsersService', () => {
       );
     });
 
-    it('should send welcome email after creating user', async () => {
-      // No explicit password — triggers auto-generation path, which sends the
+    it('should queue welcome email after creating user', async () => {
+      // No explicit password — triggers auto-generation path, which queues the
       // welcome email with the temporary credential. If password is provided
       // by the admin the service intentionally skips the email (the admin
       // shares the credential out-of-band to avoid plain-text exposure).
@@ -133,27 +139,32 @@ describe('UsersService', () => {
 
       await service.create(dto as any, 'actor-uuid');
 
-      expect(azureEmailService.sendEmail).toHaveBeenCalledWith(
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'send-welcome',
         expect.objectContaining({
           to: 'welcome@test.com',
           subject: 'Your PowerVision Account',
+          templateCode: 'WELCOME',
+          templateVariables: expect.objectContaining({
+            firstName: 'Welcome',
+          }),
         }),
       );
     });
 
-    it('should still create user if welcome email fails', async () => {
+    it('should still create user if welcome email queue fails', async () => {
       const dto = {
         email: 'fail-email@test.com',
-        password: 'Pass@123!',
         firstName: 'Fail',
         lastName: 'Email',
         role: 'admin',
+        // no password — auto-generate path, welcome email is queued
       };
 
       userRepo.findOne.mockResolvedValue(null);
       (bcrypt.hash as jest.Mock).mockResolvedValue('$2b$10$hashed');
       userRepo.save.mockResolvedValue({ id: 'new-uuid', ...dto, passwordHash: '$2b$10$hashed' });
-      azureEmailService.sendEmail.mockRejectedValue(new Error('Email failed'));
+      emailQueue.add.mockRejectedValue(new Error('Queue unavailable'));
 
       const result = await service.create(dto as any, 'actor-uuid');
 
@@ -778,26 +789,33 @@ describe('UsersService', () => {
       );
     });
 
-    it('should send lockout email when account is locked', async () => {
-      const user = createUser({ id: 'lock-id', failedLoginAttempts: 4, email: 'locked@test.com' });
+    it('should queue lockout email when account is locked', async () => {
+      const user = createUser({
+        id: 'lock-id',
+        failedLoginAttempts: 4,
+        email: 'locked@test.com',
+        firstName: 'Jane',
+      });
       userRepo.findOne.mockResolvedValue(user);
       userRepo.save.mockImplementation((u) => Promise.resolve(u));
 
       await service.incrementFailedLogin('lock-id');
 
-      expect(azureEmailService.sendEmail).toHaveBeenCalledWith(
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'account-locked',
         expect.objectContaining({
           to: 'locked@test.com',
+          templateCode: 'ACCOUNT_LOCKED',
           subject: 'Your PowerVision Account Has Been Locked',
         }),
       );
     });
 
-    it('should still lock account if lockout email fails', async () => {
+    it('should still lock account if lockout email queue fails', async () => {
       const user = createUser({ id: 'lock-id', failedLoginAttempts: 4 });
       userRepo.findOne.mockResolvedValue(user);
       userRepo.save.mockImplementation((u) => Promise.resolve(u));
-      azureEmailService.sendEmail.mockRejectedValue(new Error('Email failed'));
+      emailQueue.add.mockRejectedValueOnce(new Error('Queue failed'));
 
       await service.incrementFailedLogin('lock-id');
 

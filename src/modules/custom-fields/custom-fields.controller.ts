@@ -22,7 +22,7 @@ export class CustomFieldsController {
   @ApiQuery({ name: 'formTarget', required: false, type: String, description: 'Default: employee' })
   @ApiQuery({ name: 'includeInactive', required: false, type: Boolean })
   findByAccount(
-    @Query('accountId') accountId: string,
+    @Query('accountId', ParseUuidPipe) accountId: string,
     @Query('formTarget') formTarget = 'employee',
     @Query('includeInactive') includeInactive?: string,
   ) {
@@ -37,7 +37,10 @@ export class CustomFieldsController {
   @ApiOperation({ summary: 'Get usage counts for custom fields and options' })
   @ApiQuery({ name: 'accountId', required: true, type: String })
   @ApiQuery({ name: 'formTarget', required: false, type: String })
-  getUsage(@Query('accountId') accountId: string, @Query('formTarget') formTarget = 'employee') {
+  getUsage(
+    @Query('accountId', ParseUuidPipe) accountId: string,
+    @Query('formTarget') formTarget = 'employee',
+  ) {
     return this.service.getUsageCounts(accountId, formTarget);
   }
 

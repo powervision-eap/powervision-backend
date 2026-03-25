@@ -157,6 +157,20 @@ export class ProvidersController {
 
   // --- Availability endpoints ---
 
+  @Get(':id/available-slots')
+  @NoCache()
+  @RequirePermission('counselor_availability', 'read')
+  @ApiOperation({ summary: 'Get available booking slots for a provider on a specific date' })
+  @ApiQuery({
+    name: 'date',
+    required: true,
+    description: 'ISO date (YYYY-MM-DD)',
+    example: '2026-04-01',
+  })
+  async getAvailableSlots(@Param('id', ParseUuidPipe) id: string, @Query('date') date: string) {
+    return this.providersService.getAvailableSlots(id, date);
+  }
+
   @Get(':id/availabilities')
   @NoCache()
   @RequirePermission('counselor_availability', 'read')

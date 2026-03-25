@@ -6,9 +6,7 @@ import {
   IsArray,
   IsDateString,
   IsIn,
-  IsInt,
   IsUUID,
-  Min,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -71,6 +69,12 @@ export class CreateProviderDto {
   @IsString()
   @IsOptional()
   workPhone?: string;
+
+  @ApiPropertyOptional({ description: 'Professional title (e.g. Dr., Mr., Ms., Mrs.)' })
+  @IsString()
+  @MaxLength(20)
+  @IsOptional()
+  title?: string;
 
   @ApiPropertyOptional()
   @IsString()
@@ -159,12 +163,6 @@ export class CreateProviderDto {
   @IsString()
   @IsOptional()
   bio?: string;
-
-  @ApiPropertyOptional({ default: 20 })
-  @IsInt()
-  @Min(1)
-  @IsOptional()
-  maxCaseload?: number;
 
   @ApiPropertyOptional({ type: [EducationDto], description: 'Education background entries' })
   @IsArray()

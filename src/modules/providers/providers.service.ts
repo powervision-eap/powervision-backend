@@ -5,8 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, Raw, ILike, FindOptionsWhere } from 'typeorm';
-import { Provider, ProviderAvailability, ServiceAssignment, User } from '@/database/entities';
+import { Repository, IsNull, Raw, ILike, Between, FindOptionsWhere } from 'typeorm';
+import {
+  Provider,
+  ProviderAvailability,
+  ServiceAssignment,
+  Session,
+  User,
+} from '@/database/entities';
 import {
   CreateProviderDto,
   UpdateProviderDto,
@@ -29,6 +35,8 @@ export class ProvidersService {
     private readonly availabilityRepository: Repository<ProviderAvailability>,
     @InjectRepository(ServiceAssignment)
     private readonly assignmentRepository: Repository<ServiceAssignment>,
+    @InjectRepository(Session)
+    private readonly sessionRepository: Repository<Session>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly auditService: AuditService,
@@ -476,5 +484,88 @@ export class ProvidersService {
       actorId,
       oldValue: { providerId: assignment.providerId, accountId: assignment.accountId },
     });
+  }
+
+  // --- Available Slots (admin scheduling) ---
+
+  /**
+   * Returns available 1-hour time slots for a provider on a given date.
+   * Checks the provider's recurring availability + specific-date overrides,
+   * excludes blocked dates, and subtracts already-booked sessions.
+   */
+  async getAvailableSlots(
+    providerId: string,
+    date: string,
+  ): Promise<{
+    date: string;
+    providerId: string;
+    slots: { startTime: string; endTime: string; available: boolean }[];
+    message?: string;
+  }> {
+    await this.findById(providerId);
+
+    const targetDate = new Date(date);
+    const dayOfWeek = targetDate.getDay();
+
+    // Get recurring availability for this day + specific-date overrides
+    const availability = await this.availabilityRepository.find({
+      where: [
+        { providerId, dayOfWeek, isRecurring: true, isBlocked: false, deletedAt: IsNull() },
+        { providerId, specificDate: targetDate, isBlocked: false, deletedAt: IsNull() },
+      ],
+    });
+
+    // Check for blocked dates
+    const blocked = await this.availabilityRepository.find({
+      where: { providerId, specificDate: targetDate, isBlocked: true, deletedAt: IsNull() },
+    });
+
+    if (blocked.length > 0) {
+      const reason = blocked[0].reason;
+      return {
+        date,
+        providerId,
+        slots: [],
+        message: reason
+          ? `Provider is unavailable: ${reason}`
+          : 'Provider is unavailable on this date',
+      };
+    }
+
+    // Get existing sessions for the date to mark as booked
+    const dayStart = new Date(`${date}T00:00:00Z`);
+    const dayEnd = new Date(`${date}T23:59:59Z`);
+    const existingSessions = await this.sessionRepository.find({
+      where: {
+        providerId,
+        scheduledAt: Between(dayStart, dayEnd),
+        status: 'scheduled',
+        deletedAt: IsNull(),
+      },
+    });
+
+    const bookedTimes = new Set(existingSessions.map((s) => s.scheduledAt.toISOString()));
+
+    // Generate 1-hour slots from availability windows
+    const slots: { startTime: string; endTime: string; available: boolean }[] = [];
+    for (const avail of availability) {
+      const [startH, startM] = avail.startTime.split(':').map(Number);
+      const [endH] = avail.endTime.split(':').map(Number);
+
+      for (let h = startH; h < endH; h++) {
+        const slotStart = new Date(
+          `${date}T${String(h).padStart(2, '0')}:${String(startM).padStart(2, '0')}:00Z`,
+        );
+        const slotEnd = new Date(slotStart.getTime() + 60 * 60 * 1000);
+
+        slots.push({
+          startTime: slotStart.toISOString(),
+          endTime: slotEnd.toISOString(),
+          available: !bookedTimes.has(slotStart.toISOString()),
+        });
+      }
+    }
+
+    return { date, providerId, slots };
   }
 }

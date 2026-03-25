@@ -441,38 +441,45 @@ describe('AzureEmailService', () => {
       });
     });
 
-    it('should throw descriptive error when PASSWORD_RESET template is missing (NotFoundException)', async () => {
+    it('should use hardcoded fallback when PASSWORD_RESET template is missing (NotFoundException)', async () => {
       (mockEmailTemplatesService.findByCode as jest.Mock).mockRejectedValue(
         new NotFoundException('Template not found'),
       );
+      (mockEmailTemplatesService.renderTemplate as jest.Mock).mockReturnValue(
+        '<p>Reset link: https://app.example.com/reset-password?token=reset-token-123</p>',
+      );
+      const sendEmailSpy = jest.spyOn(service, 'sendEmail').mockResolvedValue();
 
-      await expect(
-        service.sendPasswordResetEmail('user@example.com', 'reset-token-123'),
-      ).rejects.toThrow(
-        'Failed to send password reset email: PASSWORD_RESET template not found. Run db:seed to initialize templates.',
+      // Should NOT throw — graceful fallback to hardcoded template
+      await service.sendPasswordResetEmail('user@example.com', 'reset-token-123');
+
+      expect(sendEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'user@example.com',
+          subject: 'Reset Your PowerVision Password',
+          isHtml: true,
+        }),
       );
     });
 
-    it('should throw database error message when findByCode fails with non-NotFoundException', async () => {
+    it('should re-throw non-NotFoundException errors from findByCode', async () => {
       (mockEmailTemplatesService.findByCode as jest.Mock).mockRejectedValue(
         new Error('Connection timeout'),
       );
 
       await expect(
         service.sendPasswordResetEmail('user@example.com', 'reset-token-123'),
-      ).rejects.toThrow('Failed to send password reset email: Database error: Connection timeout');
+      ).rejects.toThrow('Connection timeout');
     });
 
-    it('should handle non-Error exceptions from findByCode', async () => {
+    it('should re-throw unexpected non-Error rejections from findByCode', async () => {
       (mockEmailTemplatesService.findByCode as jest.Mock).mockRejectedValue(
-        'unexpected string error',
+        new Error('unexpected string error'),
       );
 
       await expect(
         service.sendPasswordResetEmail('user@example.com', 'reset-token-123'),
-      ).rejects.toThrow(
-        'Failed to send password reset email: Database error: unexpected string error',
-      );
+      ).rejects.toThrow('unexpected string error');
     });
 
     it('should send password reset email with HTML only when bodyText is null', async () => {

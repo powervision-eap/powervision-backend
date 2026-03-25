@@ -13,6 +13,7 @@ import { OutlookModule } from '@/integrations/outlook/outlook.module';
     TypeOrmModule.forFeature([Session, Contract, Provider]),
     AuditModule,
     BullModule.registerQueue({ name: 'notification' }),
+    BullModule.registerQueue({ name: 'email' }),
     OutlookModule,
   ],
   controllers: [SessionsController],

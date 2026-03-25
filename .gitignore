@@ -43,3 +43,8 @@ drafts/
 
 # Secrets
 .secrets/
+
+# Agent workspace config
+.pi/
+.claude/
+.cursor/

@@ -46,9 +46,27 @@ describe('CreateEmployeeDto', () => {
   });
 
   describe('employeeNumber', () => {
-    it('should fail when employeeNumber is missing', async () => {
+    it('should pass when employeeNumber is omitted (optional for quick registration)', async () => {
       const errors = await validate(makeDto({ employeeNumber: undefined }));
-      expect(errors.filter((e) => e.property === 'employeeNumber').length).toBeGreaterThan(0);
+      expect(errors.filter((e) => e.property === 'employeeNumber')).toHaveLength(0);
+    });
+
+    it('should pass with an explicit employeeNumber provided', async () => {
+      const errors = await validate(makeDto({ employeeNumber: 'EMP-CUSTOM001' }));
+      expect(errors.filter((e) => e.property === 'employeeNumber')).toHaveLength(0);
+    });
+
+    it('should pass with only the 4 minimal required fields and accountId', async () => {
+      const dto = plainToInstance(CreateEmployeeDto, {
+        accountId: 'acc-001',
+        firstName: 'Quick',
+        lastName: 'Register',
+        email: 'quick.register@example.com',
+        hireDate: '2024-06-01',
+        // No employeeNumber
+      });
+      const errors = await validate(dto);
+      expect(errors).toHaveLength(0);
     });
   });
 

@@ -27,6 +27,9 @@ export class Provider extends BaseEntity {
   @Column({ name: 'work_phone', type: 'varchar', length: 50, nullable: true })
   workPhone: string | null;
 
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  title: string | null;
+
   @Column({ name: 'license_number', type: 'varchar', length: 100, nullable: true, unique: true })
   licenseNumber: string | null;
 

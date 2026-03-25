@@ -1,8 +1,9 @@
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
-import { Logger } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { DeadLetterService } from '../dead-letter.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
+import { EmailTemplatesService } from '@/modules/email-templates/email-templates.service';
 
 export interface EmailJobData {
   to: string;
@@ -13,23 +14,36 @@ export interface EmailJobData {
   templateVariables?: Record<string, string>;
 }
 
+interface ResolvedEmailContent {
+  htmlContent: string;
+  subject: string;
+}
+
 /**
  * Email processor - Sends emails via Azure Communication Services
  * Concurrency: 5 per pod
+ * lockDuration: 60s (default 30s is too short — Azure email API can take 3-10s
+ *   per send, and template resolution adds DB queries on top)
+ *
+ * When `templateCode` is provided the processor resolves and renders the
+ * named template before dispatch; `htmlContent` / `subject` are fallbacks
+ * used when the template is not found (e.g. seed not yet run).
  */
-@Processor('email', { concurrency: 5 })
+@Processor('email', { concurrency: 5, lockDuration: 60000 })
 export class EmailProcessor extends WorkerHost {
   private readonly logger = new Logger(EmailProcessor.name);
 
   constructor(
     private readonly deadLetterService: DeadLetterService,
     private readonly azureEmailService: AzureEmailService,
+    private readonly emailTemplatesService: EmailTemplatesService,
   ) {
     super();
   }
 
   async process(job: Job<EmailJobData>): Promise<void> {
-    // Validate required fields
+    // Validate required fields — subject/htmlContent serve as template fallbacks,
+    // so they are always required even when templateCode is supplied.
     if (!job.data.to || !job.data.subject) {
       this.logger.error(
         `Email job ${job.id} missing required fields: to=${job.data.to}, subject=${job.data.subject}`,
@@ -42,14 +56,45 @@ export class EmailProcessor extends WorkerHost {
     const maskedEmail = job.data.to ? job.data.to.replace(/(.{2}).*(@.*)/, '$1***$2') : '[MISSING]';
     this.logger.log(`Processing email job ${job.id} to ${maskedEmail}`);
 
+    const { htmlContent, subject } = await this.resolveEmailContent(job);
+
     await this.azureEmailService.sendEmail({
       to: job.data.to,
-      subject: job.data.subject,
-      body: job.data.htmlContent,
+      subject,
+      body: htmlContent,
       isHtml: true,
     });
 
     this.logger.log(`Email job ${job.id} completed`);
+  }
+
+  /**
+   * Resolve the final HTML and subject for an email job.
+   * If `templateCode` is set, fetches and renders the named template.
+   * Falls back to `htmlContent` / `subject` when the template is missing
+   * (e.g. db:seed not yet run or template soft-deleted).
+   */
+  private async resolveEmailContent(job: Job<EmailJobData>): Promise<ResolvedEmailContent> {
+    if (!job.data.templateCode) {
+      return { htmlContent: job.data.htmlContent, subject: job.data.subject };
+    }
+
+    try {
+      const template = await this.emailTemplatesService.findByCode(job.data.templateCode);
+      const rendered = await this.emailTemplatesService.renderFullTemplate(
+        template,
+        job.data.templateVariables ?? {},
+      );
+      return { htmlContent: rendered, subject: template.subject };
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        this.logger.warn(
+          `Template "${job.data.templateCode}" not found — falling back to htmlContent`,
+        );
+        return { htmlContent: job.data.htmlContent, subject: job.data.subject };
+      }
+      throw error;
+    }
   }
 
   @OnWorkerEvent('failed')

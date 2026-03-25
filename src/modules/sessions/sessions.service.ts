@@ -9,6 +9,8 @@ import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
 import { OutlookService } from '@/integrations/outlook/outlook.service';
 
+const APPOINTMENT_CONFIRMATION_SUBJECT = 'Your Screening Session is Confirmed';
+
 @Injectable()
 export class SessionsService {
   private readonly logger = new Logger(SessionsService.name);
@@ -22,6 +24,8 @@ export class SessionsService {
     private readonly providerRepository: Repository<Provider>,
     @InjectQueue('notification')
     private readonly notificationQueue: Queue,
+    @InjectQueue('email')
+    private readonly emailQueue: Queue,
     private readonly auditService: AuditService,
     private readonly outlookService: OutlookService,
   ) {}
@@ -126,7 +130,52 @@ export class SessionsService {
       }
     }
 
+    // Queue appointment confirmation email (non-fatal)
+    await this.queueConfirmationEmail(saved);
+
     return saved;
+  }
+
+  /**
+   * Queue an APPOINTMENT_CONFIRMATION email for the employee on the case.
+   * Non-throwing — session creation succeeds regardless of email queue errors.
+   */
+  private async queueConfirmationEmail(session: Session): Promise<void> {
+    try {
+      const sessionWithDetails = await this.sessionRepository.findOne({
+        where: { id: session.id },
+        relations: ['case', 'case.employee', 'provider'],
+      });
+
+      const employeeEmail = sessionWithDetails?.case?.employee?.email;
+      if (!employeeEmail) return;
+
+      const firstName = sessionWithDetails?.case?.employee?.firstName ?? '';
+      const provider = sessionWithDetails?.provider;
+      const providerName = provider
+        ? `${provider.firstName} ${provider.lastName}`
+        : 'your counselor';
+      const scheduledAt = session.scheduledAt.toLocaleString();
+      const sessionType = session.sessionType ?? 'EAP Session';
+
+      await this.emailQueue.add('appointment-confirmation', {
+        to: employeeEmail,
+        templateCode: 'APPOINTMENT_CONFIRMATION',
+        templateVariables: {
+          firstName,
+          providerName,
+          scheduledAt,
+          sessionType,
+          location: '',
+        },
+        subject: APPOINTMENT_CONFIRMATION_SUBJECT,
+        htmlContent: `<p>Dear ${firstName},</p><p>Your screening session with <strong>${providerName}</strong> is confirmed for <strong>${scheduledAt}</strong> (${sessionType}).</p>`,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to queue appointment confirmation email for session ${session.id}: ${(error as Error).message}`,
+      );
+    }
   }
 
   async findAll(page = 1, limit = 20): Promise<PaginatedResponseDto<Session>> {

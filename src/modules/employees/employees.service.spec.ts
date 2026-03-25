@@ -1,19 +1,27 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { getQueueToken } from '@nestjs/bullmq';
 import { NotFoundException, ConflictException } from '@nestjs/common';
 import { EmployeesService } from './employees.service';
-import { Employee, Account } from '@/database/entities';
+import { Employee, Account, Role } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createEmployee } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
+import { UsersService } from '../users/users.service';
+import { EMPLOYEE_ROLE_NAME } from '@/common/constants/system.constants';
 
 describe('EmployeesService', () => {
   let service: EmployeesService;
   let module: TestingModule;
   let employeeRepo: ReturnType<typeof createMockRepository>;
   let accountRepo: ReturnType<typeof createMockRepository>;
+  let roleRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
+  const mockUsersService = {
+    create: jest.fn(),
+    findAll: jest.fn(),
+    findById: jest.fn(),
+    reinvite: jest.fn(),
+  };
 
   const mockAccount = {
     id: 'acc-id',
@@ -24,18 +32,24 @@ describe('EmployeesService', () => {
   beforeEach(async () => {
     employeeRepo = createMockRepository();
     accountRepo = createMockRepository();
+    roleRepo = createMockRepository();
     auditService = createMockAuditService();
 
     // Default: account lookup succeeds
     accountRepo.findOne.mockResolvedValue(mockAccount);
+    // Default: employee role lookup succeeds
+    roleRepo.findOne.mockResolvedValue({ id: 'emp-role-id', name: EMPLOYEE_ROLE_NAME });
+    // Default: user creation succeeds
+    mockUsersService.create.mockResolvedValue({ id: 'user-id', email: 'test@test.com' });
 
     module = await Test.createTestingModule({
       providers: [
         EmployeesService,
         { provide: getRepositoryToken(Employee), useValue: employeeRepo },
         { provide: getRepositoryToken(Account), useValue: accountRepo },
-        { provide: getQueueToken('email'), useValue: { add: jest.fn() } },
+        { provide: getRepositoryToken(Role), useValue: roleRepo },
         { provide: AuditService, useValue: auditService },
+        { provide: UsersService, useValue: mockUsersService },
       ],
     }).compile();
 
@@ -196,6 +210,128 @@ describe('EmployeesService', () => {
       expect(auditService.log).not.toHaveBeenCalled();
     });
 
+    it('should auto-generate employeeNumber when not provided in dto', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        firstName: 'Quick',
+        lastName: 'Register',
+        email: 'quick.register@company.com',
+        hireDate: '2024-01-15',
+        // No employeeNumber — triggers auto-generation
+      };
+      const saved = {
+        id: 'auto-emp-id',
+        ...dto,
+        employeeNumber: 'EMP-ABCD1234',
+        companyCode: 'TC001',
+      };
+      employeeRepo.save.mockResolvedValue(saved);
+
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(employeeRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          employeeNumber: expect.stringMatching(/^EMP-[A-Z0-9]{8}$/),
+          firstName: 'Quick',
+          companyCode: 'TC001',
+        }),
+      );
+    });
+
+    it('should retry auto-gen and succeed when first candidate collides', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        firstName: 'Retry',
+        lastName: 'Collision',
+        hireDate: '2024-06-01',
+        // No employeeNumber — triggers auto-gen
+      };
+      const saved = {
+        id: 'retry-emp-id',
+        ...dto,
+        employeeNumber: 'EMP-SECOND1',
+        companyCode: 'TC001',
+      };
+      employeeRepo.save.mockResolvedValue(saved);
+      // First auto-gen candidate collides; second is free
+      employeeRepo.findOne
+        .mockResolvedValueOnce({ id: 'collision-id', employeeNumber: 'EMP-FIRST00' }) // attempt 1 → taken
+        .mockResolvedValueOnce(null); // attempt 2 → free
+
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(employeeRepo.findOne).toHaveBeenCalledTimes(2);
+      expect(employeeRepo.save).toHaveBeenCalled();
+    });
+
+    it('should throw ConflictException with allocation message after MAX_AUTO_GEN_ATTEMPTS collisions', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        firstName: 'Exhaust',
+        lastName: 'Retry',
+        hireDate: '2024-06-01',
+        // No employeeNumber — triggers auto-gen
+      };
+      // All 3 attempts collide
+      employeeRepo.findOne
+        .mockResolvedValueOnce({ id: 'c1' })
+        .mockResolvedValueOnce({ id: 'c2' })
+        .mockResolvedValueOnce({ id: 'c3' });
+
+      await expect(service.create(dto as any, 'actor-uuid')).rejects.toThrow(
+        new ConflictException('Could not allocate a unique employee ID; please try again'),
+      );
+
+      expect(employeeRepo.findOne).toHaveBeenCalledTimes(3);
+      expect(employeeRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('should use provided employeeNumber when given (backward compatibility)', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP-EXPLICIT',
+        firstName: 'Explicit',
+        lastName: 'Number',
+        email: 'explicit@company.com',
+        hireDate: '2024-01-15',
+      };
+      const saved = { id: 'explicit-emp-id', ...dto, companyCode: 'TC001' };
+      employeeRepo.save.mockResolvedValue(saved);
+
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(employeeRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ employeeNumber: 'EMP-EXPLICIT' }),
+      );
+    });
+
+    it('should auto-populate companyCode even in quick registration (no employeeNumber)', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        firstName: 'No',
+        lastName: 'Number',
+        email: 'no.number@company.com',
+        hireDate: '2024-01-15',
+      };
+      const saved = {
+        id: 'no-num-id',
+        ...dto,
+        employeeNumber: 'EMP-AUTO1234',
+        companyCode: 'TC001',
+      };
+      employeeRepo.save.mockResolvedValue(saved);
+
+      await service.create(dto as any, 'actor-uuid');
+
+      expect(accountRepo.findOne).toHaveBeenCalledWith({ where: { id: 'acc-id' } });
+      expect(employeeRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          companyCode: 'TC001',
+          employeeNumber: expect.stringMatching(/^EMP-[A-Z0-9]{8}$/),
+        }),
+      );
+    });
+
     it('should skip email duplicate check when email is not provided', async () => {
       const dto = {
         accountId: 'acc-id',
@@ -214,7 +350,7 @@ describe('EmployeesService', () => {
       expect(result.id).toBe('no-email-id');
     });
 
-    it('should queue send_employee_credentials email when employee has email', async () => {
+    it('should create a linked user account and send welcome email when employee has email', async () => {
       const dto = {
         accountId: 'acc-id',
         employeeNumber: 'EMP005',
@@ -225,15 +361,25 @@ describe('EmployeesService', () => {
       const saved = { id: 'cred-emp-id', ...dto };
       employeeRepo.save.mockResolvedValue(saved);
 
-      const emailQueue = module.get(getQueueToken('email'));
       await service.create(dto as any, 'actor-uuid');
 
-      expect(emailQueue.add).toHaveBeenCalledWith('send_employee_credentials', {
-        employeeId: 'cred-emp-id',
-      });
+      // usersService.create() is called without a password → auto-generates temp
+      // password and queues the welcome email
+      expect(mockUsersService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'cred.test@example.com',
+          firstName: 'Cred',
+          lastName: 'Test',
+          roleId: 'emp-role-id',
+          isActive: true,
+        }),
+        'actor-uuid',
+      );
+      const createCall = mockUsersService.create.mock.calls[0][0] as Record<string, unknown>;
+      expect(createCall.password).toBeUndefined();
     });
 
-    it('should NOT queue credential email when employee has no email', async () => {
+    it('should NOT create user account when employee has no email', async () => {
       const dto = {
         accountId: 'acc-id',
         employeeNumber: 'EMP006',
@@ -243,10 +389,47 @@ describe('EmployeesService', () => {
       const saved = { id: 'no-email-id-2', ...dto };
       employeeRepo.save.mockResolvedValue(saved);
 
-      const emailQueue = module.get(getQueueToken('email'));
       await service.create(dto as any, 'actor-uuid');
 
-      expect(emailQueue.add).not.toHaveBeenCalled();
+      expect(mockUsersService.create).not.toHaveBeenCalled();
+    });
+
+    it('should still create employee even if user creation fails (non-fatal)', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP007',
+        firstName: 'Fail',
+        lastName: 'User',
+        email: 'fail.user@example.com',
+      };
+      const saved = { id: 'fail-emp-id', ...dto };
+      employeeRepo.save.mockResolvedValue(saved);
+      mockUsersService.create.mockRejectedValue(new Error('DB connection lost'));
+
+      const result = await service.create(dto as any, 'actor-uuid');
+
+      // Employee still created despite user creation failure
+      expect(result.id).toBe('fail-emp-id');
+    });
+
+    it('should reinvite when user already exists (resend with new temp password)', async () => {
+      const dto = {
+        accountId: 'acc-id',
+        employeeNumber: 'EMP008',
+        firstName: 'Dup',
+        lastName: 'Email',
+        email: 'dup@example.com',
+      };
+      const saved = { id: 'dup-emp-id', ...dto };
+      employeeRepo.save.mockResolvedValue(saved);
+      mockUsersService.create.mockRejectedValue(new ConflictException('Email already exists'));
+      mockUsersService.reinvite.mockResolvedValue(undefined);
+
+      const result = await service.create(dto as any, 'actor-uuid');
+
+      // Employee still created, and reinvite was called to reset credentials
+      expect(result.id).toBe('dup-emp-id');
+      expect(mockUsersService.reinvite).toHaveBeenCalledWith('dup@example.com');
     });
   });
 

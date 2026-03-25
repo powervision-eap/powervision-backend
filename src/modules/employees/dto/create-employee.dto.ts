@@ -17,9 +17,11 @@ export class CreateEmployeeDto {
   @IsString()
   accountId: string;
 
-  @ApiProperty()
+  /** Optional — auto-generated server-side when not provided (quick registration flow). */
+  @ApiPropertyOptional()
   @IsString()
-  employeeNumber: string;
+  @IsOptional()
+  employeeNumber?: string;
 
   @ApiProperty()
   @IsString()

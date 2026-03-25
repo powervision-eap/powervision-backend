@@ -77,9 +77,9 @@ describe('ImportProcessor', () => {
 
   describe('process', () => {
     it('should successfully import employees from CSV', async () => {
-      const csvContent = `Employee Number,First Name,Last Name,Email,Phone,Department,Position
-EMP001,John,Doe,john@example.com,555-0100,IT,Developer
-EMP002,Jane,Smith,jane@example.com,555-0101,HR,Manager`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date,phone,department,job_title
+EMP001,John,Doe,john@example.com,2024-01-15,555-0100,IT,Developer
+EMP002,Jane,Smith,jane@example.com,2024-02-01,555-0101,HR,Manager`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-1',
@@ -119,8 +119,8 @@ EMP002,Jane,Smith,jane@example.com,555-0101,HR,Manager`;
     });
 
     it('should update existing employees instead of creating duplicates', async () => {
-      const csvContent = `Employee Number,First Name,Last Name,Email,Phone,Department,Position
-EMP001,John,Doe,john.updated@example.com,555-0102,Engineering,Senior Dev`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date,phone,department,job_title
+EMP001,John,Doe,john.updated@example.com,2024-01-15,555-0102,Engineering,Senior Dev`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-2',
@@ -157,14 +157,18 @@ EMP001,John,Doe,john.updated@example.com,555-0102,Engineering,Senior Dev`;
           employeeNumber: expect.anything(), // In() operator used
         },
       });
-      expect(employeeRepo.update).toHaveBeenCalledWith('emp-1', {
-        firstName: 'John',
-        lastName: 'Doe',
-        email: 'john.updated@example.com',
-        phone: '555-0102',
-        department: 'Engineering',
-        position: 'Senior Dev',
-      });
+      expect(employeeRepo.update).toHaveBeenCalledWith(
+        'emp-1',
+        expect.objectContaining({
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john.updated@example.com',
+          phone: '555-0102',
+          department: 'Engineering',
+          position: 'Senior Dev',
+          hireDate: new Date('2024-01-15'),
+        }),
+      );
       expect(employeeRepo.save).not.toHaveBeenCalled();
       // GAP-S3-07: audit log must be written for bulk-import updates (SYSTEM actor)
       expect(mockAuditService.log).toHaveBeenCalledWith({
@@ -219,7 +223,7 @@ EMP003,Jane,`;
         successCount: 0,
         errorCount: 3,
         errors: [
-          { row: 1, error: 'Row 1: Missing employee number' },
+          { row: 1, error: 'Row 1: Missing email' },
           { row: 2, error: 'Row 2: Missing first name' },
           { row: 3, error: 'Row 3: Missing last name' },
         ],
@@ -266,8 +270,8 @@ EMP001,John,Doe,john+tag@gmail.com`;
     });
 
     it('should allow + sub-address on powervisioneap.com', async () => {
-      const csvContent = `Employee Number,First Name,Last Name,Email
-EMP001,John,Doe,john+admin@powervisioneap.com`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date
+EMP001,John,Doe,john+admin@powervisioneap.com,2024-01-15`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-subaddress-allowed',
@@ -332,8 +336,8 @@ EMP001,John,Doe,invalid-email`;
     });
 
     it('should handle database errors gracefully', async () => {
-      const csvContent = `Employee Number,First Name,Last Name
-EMP001,John,Doe`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date
+EMP001,John,Doe,john@example.com,2024-01-15`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-5',
@@ -396,8 +400,8 @@ EMP001,John,Doe`;
     });
 
     it('should parse CSV with quoted fields correctly', async () => {
-      const csvContent = `Employee Number,First Name,Last Name,Position
-EMP001,John,Doe,"Senior Developer, Team Lead"`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date,job_title
+EMP001,John,Doe,john@example.com,2024-01-15,"Senior Developer, Team Lead"`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-7',
@@ -498,8 +502,8 @@ EMP001,John,Doe`;
     });
 
     it('should handle CSV with escaped double-quotes inside quoted fields', async () => {
-      const csvContent = `Employee Number,First Name,Last Name,Position
-EMP001,John,Doe,"Senior ""Lead"" Developer"`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date,job_title
+EMP001,John,Doe,john@example.com,2024-01-15,"Senior ""Lead"" Developer"`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-escape-1',
@@ -563,8 +567,8 @@ EMP001,John,Doe,"Senior ""Lead"" Developer"`;
     });
 
     it('should handle update of existing employee with missing optional fields', async () => {
-      const csvContent = `Employee Number,First Name,Last Name
-EMP001,John,Updated`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date
+EMP001,John,Updated,john@example.com,2024-01-15`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-update-opt',
@@ -595,20 +599,21 @@ EMP001,John,Updated`;
 
       await processor.process(mockJob);
 
-      expect(employeeRepo.update).toHaveBeenCalledWith('emp-1', {
-        firstName: 'John',
-        lastName: 'Updated',
-        email: 'john@example.com',
-        phone: '555-0100',
-        department: 'IT',
-        position: 'Developer',
-      });
+      expect(employeeRepo.update).toHaveBeenCalledWith(
+        'emp-1',
+        expect.objectContaining({
+          firstName: 'John',
+          lastName: 'Updated',
+          email: 'john@example.com',
+          hireDate: new Date('2024-01-15'),
+        }),
+      );
     });
 
     it('should handle individual update errors and track them', async () => {
-      const csvContent = `Employee Number,First Name,Last Name
-EMP001,John,Doe
-EMP002,Jane,Smith`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date
+EMP001,John,Doe,john@example.com,2024-01-15
+EMP002,Jane,Smith,jane@example.com,2024-02-01`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-update-err',
@@ -648,8 +653,8 @@ EMP002,Jane,Smith`;
     });
 
     it('should handle general processing errors and mark job as failed', async () => {
-      const csvContent = `Employee Number,First Name,Last Name
-EMP001,John,Doe`;
+      const csvContent = `employee_number,first_name,last_name,email,hire_date
+EMP001,John,Doe,john@example.com,2024-01-15`;
 
       const jobData: ImportJobData = {
         importJobId: 'import-general-err',
@@ -680,7 +685,155 @@ EMP001,John,Doe`;
         }),
       );
     });
-  });
+
+    it('should auto-generate employeeNumber for rows that omit employee_id', async () => {
+      const csvContent = `first_name,last_name,email,hire_date
+Alice,Wong,alice.wong@example.com,2024-03-01
+Bob,Cruz,bob.cruz@example.com,2024-03-15`;
+
+      const jobData: ImportJobData = {
+        importJobId: 'import-autogen',
+        accountId: 'account-1',
+        fileUrl: 'local://imports/autogen.csv',
+        type: 'employees',
+      };
+
+      const mockJob = {
+        id: 'job-autogen',
+        data: jobData,
+        updateProgress: jest.fn(),
+      } as unknown as Job<ImportJobData>;
+
+      blobService.downloadFile.mockResolvedValue(Buffer.from(csvContent, 'utf-8'));
+      // No existing employees — all rows go to insert path
+      employeeRepo.find.mockResolvedValue([]);
+      employeeRepo.save.mockResolvedValue({} as Employee);
+      importJobRepo.update.mockResolvedValue(undefined as any);
+
+      await processor.process(mockJob);
+
+      expect(employeeRepo.save).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ employeeNumber: expect.stringMatching(/^EMP-[A-Z0-9]{8}$/) }),
+          expect.objectContaining({ employeeNumber: expect.stringMatching(/^EMP-[A-Z0-9]{8}$/) }),
+        ]),
+      );
+      expect(importJobRepo.update).toHaveBeenCalledWith(
+        'import-autogen',
+        expect.objectContaining({ status: 'completed', successCount: 2, errorCount: 0 }),
+      );
+    });
+
+    it('should require email in import rows', async () => {
+      const csvContent = `employee_number,first_name,last_name,hire_date
+EMP001,John,Doe,2024-01-15`;
+
+      const jobData: ImportJobData = {
+        importJobId: 'import-missing-email',
+        accountId: 'account-1',
+        fileUrl: 'local://imports/missing-email.csv',
+        type: 'employees',
+      };
+
+      const mockJob = {
+        id: 'job-missing-email',
+        data: jobData,
+        updateProgress: jest.fn(),
+      } as unknown as Job<ImportJobData>;
+
+      blobService.downloadFile.mockResolvedValue(Buffer.from(csvContent, 'utf-8'));
+      importJobRepo.update.mockResolvedValue(undefined as any);
+
+      await processor.process(mockJob);
+
+      expect(importJobRepo.update).toHaveBeenCalledWith(
+        'import-missing-email',
+        expect.objectContaining({
+          status: 'completed',
+          errorCount: 1,
+          errors: [{ row: 1, error: 'Row 1: Missing email' }],
+        }),
+      );
+    });
+
+    it('should require hire_date in import rows', async () => {
+      const csvContent = `employee_number,first_name,last_name,email
+EMP001,John,Doe,john@example.com`;
+
+      const jobData: ImportJobData = {
+        importJobId: 'import-missing-hiredate',
+        accountId: 'account-1',
+        fileUrl: 'local://imports/missing-hiredate.csv',
+        type: 'employees',
+      };
+
+      const mockJob = {
+        id: 'job-missing-hiredate',
+        data: jobData,
+        updateProgress: jest.fn(),
+      } as unknown as Job<ImportJobData>;
+
+      blobService.downloadFile.mockResolvedValue(Buffer.from(csvContent, 'utf-8'));
+      importJobRepo.update.mockResolvedValue(undefined as any);
+
+      await processor.process(mockJob);
+
+      expect(importJobRepo.update).toHaveBeenCalledWith(
+        'import-missing-hiredate',
+        expect.objectContaining({
+          status: 'completed',
+          errorCount: 1,
+          errors: [{ row: 1, error: 'Row 1: Missing hire date' }],
+        }),
+      );
+    });
+
+    it('should handle mixed rows — some with employee_id (upsert), some without (auto-gen insert)', async () => {
+      const csvContent = `employee_number,first_name,last_name,email,hire_date
+EMP001,John,Existing,john@example.com,2024-01-15
+,Alice,New,alice@example.com,2024-03-01`;
+
+      const jobData: ImportJobData = {
+        importJobId: 'import-mixed',
+        accountId: 'account-1',
+        fileUrl: 'local://imports/mixed.csv',
+        type: 'employees',
+      };
+
+      const mockJob = {
+        id: 'job-mixed',
+        data: jobData,
+        updateProgress: jest.fn(),
+      } as unknown as Job<ImportJobData>;
+
+      const existingEmployee = {
+        id: 'emp-1',
+        employeeNumber: 'EMP001',
+        email: 'john@example.com',
+      } as Employee;
+
+      blobService.downloadFile.mockResolvedValue(Buffer.from(csvContent, 'utf-8'));
+      employeeRepo.find.mockResolvedValue([existingEmployee]);
+      employeeRepo.update.mockResolvedValue(undefined as any);
+      employeeRepo.save.mockResolvedValue({} as Employee);
+      importJobRepo.update.mockResolvedValue(undefined as any);
+
+      await processor.process(mockJob);
+
+      // Existing row: updated via employeeRepo.update
+      expect(employeeRepo.update).toHaveBeenCalledWith('emp-1', expect.any(Object));
+      // New row without employee_id: inserted with auto-generated number
+      expect(employeeRepo.save).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ employeeNumber: expect.stringMatching(/^EMP-[A-Z0-9]{8}$/) }),
+        ]),
+      );
+      expect(importJobRepo.update).toHaveBeenCalledWith(
+        'import-mixed',
+        expect.objectContaining({ status: 'completed', successCount: 2, errorCount: 0 }),
+      );
+    });
+  }); // end describe('process')
 
   describe('onFailed', () => {
     it('should send to dead-letter queue after retries exhausted', async () => {

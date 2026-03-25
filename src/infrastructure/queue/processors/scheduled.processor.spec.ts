@@ -334,7 +334,10 @@ describe('ScheduledProcessor', () => {
           id: 'session-1',
           scheduledAt: tomorrow,
           status: 'scheduled',
-          case: { employeeId: 'emp-1' },
+          case: {
+            employeeId: 'emp-1',
+            employee: { id: 'emp-1', email: 'emp1@test.com', firstName: 'Jane' },
+          },
           provider: { firstName: 'Dr.', lastName: 'Smith' },
         },
       ] as unknown as Session[];
@@ -375,11 +378,13 @@ describe('ScheduledProcessor', () => {
       );
       expect(emailQueue.add).toHaveBeenCalledWith(
         'send-reminder',
-        {
-          to: 'emp-1',
+        expect.objectContaining({
+          to: 'emp1@test.com',
           subject: 'Session Reminder - Tomorrow',
+          templateCode: 'SESSION_REMINDER',
+          templateVariables: expect.objectContaining({ firstName: 'Jane', reminderType: '24h' }),
           htmlContent: expect.any(String),
-        },
+        }),
         expect.objectContaining({ jobId: expect.any(String) }),
       );
     });
@@ -417,7 +422,10 @@ describe('ScheduledProcessor', () => {
           id: 'session-duplicate',
           scheduledAt: tomorrow,
           status: 'scheduled',
-          case: { employeeId: 'emp-1' },
+          case: {
+            employeeId: 'emp-1',
+            employee: { id: 'emp-1', email: 'emp1@test.com', firstName: 'Jane' },
+          },
           provider: { firstName: 'Dr.', lastName: 'Smith' },
         },
       ] as unknown as Session[];
@@ -451,7 +459,10 @@ describe('ScheduledProcessor', () => {
           id: 'session-3',
           scheduledAt: inOneHour,
           status: 'scheduled',
-          case: { employeeId: 'emp-2' },
+          case: {
+            employeeId: 'emp-2',
+            employee: { id: 'emp-2', email: 'emp2@test.com', firstName: 'Bob' },
+          },
           provider: { firstName: 'Dr.', lastName: 'Jones' },
         },
       ] as unknown as Session[];
@@ -485,11 +496,13 @@ describe('ScheduledProcessor', () => {
       );
       expect(emailQueue.add).toHaveBeenCalledWith(
         'send-reminder',
-        {
-          to: 'emp-2',
+        expect.objectContaining({
+          to: 'emp2@test.com',
           subject: 'Session Reminder - Starting Soon',
+          templateCode: 'SESSION_REMINDER',
+          templateVariables: expect.objectContaining({ firstName: 'Bob', reminderType: '1h' }),
           htmlContent: expect.any(String),
-        },
+        }),
         expect.objectContaining({ jobId: expect.any(String) }),
       );
     });
@@ -503,7 +516,10 @@ describe('ScheduledProcessor', () => {
           id: 'session-np',
           scheduledAt: tomorrow,
           status: 'scheduled',
-          case: { employeeId: 'emp-np' },
+          case: {
+            employeeId: 'emp-np',
+            employee: { id: 'emp-np', email: 'empnp@test.com', firstName: 'Alex' },
+          },
           provider: null,
         },
       ] as unknown as Session[];

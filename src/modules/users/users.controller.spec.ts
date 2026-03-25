@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
+import { OutlookService } from '@/integrations/outlook/outlook.service';
 import { CreateUserDto, ListUsersDto, UpdateUserDto } from './dto';
 import { PermissionGuard } from '@/common/guards';
 
@@ -29,7 +30,13 @@ describe('UsersController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [UsersController],
-      providers: [{ provide: UsersService, useValue: service }],
+      providers: [
+        { provide: UsersService, useValue: service },
+        {
+          provide: OutlookService,
+          useValue: { syncSessionToCalendar: jest.fn(), deleteCalendarEvent: jest.fn() },
+        },
+      ],
     })
       .overrideGuard(PermissionGuard)
       .useValue({ canActivate: () => true })

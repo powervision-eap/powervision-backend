@@ -16,6 +16,7 @@ import { AzureBlobModule } from '@/integrations/azure-blob/azure-blob.module';
 import { AzureEmailModule } from '@/integrations/azure-email/azure-email.module';
 import { AzureNotificationHubsModule } from '@/integrations/azure-notification-hubs/azure-notification-hubs.module';
 import { AuditModule } from '@/modules/audit/audit.module';
+import { EmailTemplatesModule } from '@/modules/email-templates/email-templates.module';
 import {
   UserSession,
   Otp,
@@ -64,6 +65,7 @@ const ENTITIES = [
     TypeOrmModule.forFeature(ENTITIES),
     AzureBlobModule,
     AzureEmailModule,
+    EmailTemplatesModule,
     AzureNotificationHubsModule,
     AuditModule,
   ],

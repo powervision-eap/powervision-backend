@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   ForbiddenException,
@@ -7,9 +8,12 @@ import {
   Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { InjectQueue } from '@nestjs/bullmq';
 import { Repository, IsNull } from 'typeorm';
+import { Queue } from 'bullmq';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+import { ConfigService } from '@nestjs/config';
 import { User, Role } from '@/database/entities';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
 import {
@@ -18,19 +22,22 @@ import {
   PASSWORD_MAX_LENGTH,
 } from '@/common/validators';
 import { AuditService } from '../audit/audit.service';
-import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
+
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     @InjectRepository(Role)
     private readonly roleRepository: Repository<Role>,
     private readonly auditService: AuditService,
-    private readonly azureEmailService: AzureEmailService,
+    private readonly configService: ConfigService,
+    @InjectQueue('email') private readonly emailQueue: Queue,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
 
@@ -153,13 +160,23 @@ export class UsersService {
     // create a credential-exposure risk.
     if (!dto.password) {
       try {
-        await this.azureEmailService.sendEmail({
+        const loginUrl = this.configService.get<string>('app.frontendUrl') ?? '';
+        await this.emailQueue.add('send-welcome', {
           to: saved.email,
+          templateCode: 'WELCOME',
+          templateVariables: {
+            firstName: saved.firstName,
+            tempPassword: plainPassword,
+            loginUrl,
+          },
           subject: 'Your PowerVision Account',
-          body: `Welcome to PowerVision! Your account has been created.\n\nEmail: ${saved.email}\nTemporary Password: ${plainPassword}\n\nPlease login and change your password immediately.`,
+          htmlContent: `<p>Welcome to PowerVision!</p><p>Your temporary password is: <strong>${plainPassword}</strong></p><p>Please log in and change your password immediately.</p>`,
         });
-      } catch {
-        // Non-fatal — user is created even if email fails
+      } catch (error) {
+        // Non-fatal — user is created even if welcome email queueing fails
+        this.logger.warn(
+          `Failed to queue welcome email for user ${saved.id}: ${(error as Error).message}`,
+        );
       }
     }
 
@@ -453,94 +470,22 @@ export class UsersService {
     if (user.failedLoginAttempts >= 5) {
       user.lockedUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 min
 
-      // Send lockout notification email (non-fatal)
+      // Send lockout notification email via template (non-fatal)
       try {
-        await this.azureEmailService.sendEmail({
+        await this.emailQueue.add('account-locked', {
           to: user.email,
+          templateCode: 'ACCOUNT_LOCKED',
+          templateVariables: {
+            firstName: user.firstName,
+            lockDuration: '15 minutes',
+          },
           subject: 'Your PowerVision Account Has Been Locked',
-          body: `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Account Locked</title>
-  <style>
-    body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #F5F5F5; }
-    .email-wrapper { width: 100%; background-color: #F5F5F5; padding: 40px 0; }
-    .email-content { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-    .header { background-color: #1B7B3D; padding: 32px 40px; text-align: center; }
-    .logo-text { color: #ffffff; font-size: 28px; font-weight: 700; margin: 0; letter-spacing: -0.5px; }
-    .body-content { padding: 40px; color: #262626; }
-    .greeting { font-size: 20px; font-weight: 600; margin: 0 0 16px 0; color: #262626; }
-    .message { font-size: 15px; line-height: 24px; margin: 0 0 16px 0; color: #525252; }
-    .unlock-notice { background-color: #FFF7ED; border-left: 4px solid #F59E0B; padding: 16px; margin: 24px 0; border-radius: 4px; }
-    .unlock-notice p { margin: 0; font-size: 14px; color: #92400E; }
-    .security-notice { font-size: 13px; color: #525252; line-height: 20px; margin: 24px 0 0 0; padding-top: 24px; border-top: 1px solid #E5E7EB; }
-    .footer { background-color: #FAFAFA; padding: 24px 40px; text-align: center; border-top: 1px solid #E5E7EB; }
-    .footer p { margin: 0; font-size: 12px; color: #525252; line-height: 18px; }
-    @media only screen and (max-width: 600px) {
-      .email-content { margin: 0 16px; }
-      .header, .body-content, .footer { padding: 24px 20px; }
-    }
-  </style>
-</head>
-<body>
-  <table class="email-wrapper" cellpadding="0" cellspacing="0" border="0" width="100%">
-    <tr>
-      <td align="center">
-        <table class="email-content" cellpadding="0" cellspacing="0" border="0" width="600">
-          <!-- External Email Warning Banner -->
-          <tr>
-            <td style="background-color: #FEF3CD; padding: 12px 40px; text-align: center; border-bottom: 2px solid #FFC107;">
-              <p style="margin: 0; font-size: 12px; color: #856404; font-weight: 600;">
-                ⚠️ EXTERNAL EMAIL: Do not click any links or open any attachments unless you trust the sender and know the content is safe.
-              </p>
-            </td>
-          </tr>
-          <!-- Header -->
-          <tr>
-            <td class="header">
-              <h1 class="logo-text">PowerVision EAP</h1>
-            </td>
-          </tr>
-          <!-- Body Content -->
-          <tr>
-            <td class="body-content">
-              <h2 class="greeting">Account Temporarily Locked</h2>
-              <p class="message">
-                Your PowerVision account has been temporarily locked due to <strong>5 consecutive failed login attempts</strong>.
-              </p>
-              <div class="unlock-notice">
-                <p><strong>⏱ Your account will automatically unlock in 15 minutes.</strong> If you need immediate access, please contact your system administrator.</p>
-              </div>
-              <p class="message">
-                You can also reset your password to regain immediate access to your account.
-              </p>
-              <p class="security-notice">
-                <strong>🔒 Security Notice</strong><br>
-                If this was not you, your account credentials may have been compromised. Please contact support immediately at <a href="mailto:support@powervisioneap.com" style="color: #1B7B3D;">support@powervisioneap.com</a> to secure your account.
-              </p>
-            </td>
-          </tr>
-          <!-- Footer -->
-          <tr>
-            <td class="footer">
-              <p>
-                © 2025 PowerVision Employee Assistance Program<br>
-                This is an automated message, please do not reply to this email.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`,
-          isHtml: true,
+          htmlContent: `<p>Your account has been temporarily locked due to 5 consecutive failed login attempts. It will automatically unlock in 15 minutes.</p>`,
         });
-      } catch {
-        // Non-fatal
+      } catch (error) {
+        this.logger.warn(
+          `Failed to queue account locked email for user ${user.id}: ${(error as Error).message}`,
+        );
       }
 
       await this.userRepository.save(user);
@@ -561,5 +506,61 @@ export class UsersService {
     }
 
     await this.userRepository.save(user);
+  }
+
+  /**
+   * Re-invite an existing user: generate a new temp password, update the hash,
+   * and queue a fresh welcome email. Used by "Resend Invite" flows where the
+   * user account already exists but the original credentials expired or were lost.
+   */
+  async reinvite(email: string): Promise<void> {
+    const user = await this.findByEmail(email);
+    if (!user) {
+      this.logger.warn(`reinvite: no user found for ${email}`);
+      return;
+    }
+
+    // Generate new temp password (same logic as create())
+    const plainPassword =
+      crypto
+        .randomBytes(12)
+        .toString('base64')
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, 16) + '@1Aa';
+    const passwordHash = await bcrypt.hash(plainPassword, 10);
+
+    // Reset password + force first-login password change
+    await this.userRepository.update(user.id, {
+      passwordHash,
+      isFirstLogin: true,
+    });
+
+    // Queue welcome email with new credentials
+    try {
+      const loginUrl = this.configService.get<string>('app.frontendUrl') ?? '';
+      await this.emailQueue.add('send-welcome', {
+        to: user.email,
+        templateCode: 'WELCOME',
+        templateVariables: {
+          firstName: user.firstName,
+          tempPassword: plainPassword,
+          loginUrl,
+        },
+        subject: 'Your PowerVision Account',
+        htmlContent: `<p>Welcome to PowerVision!</p><p>Your temporary password is: <strong>${plainPassword}</strong></p><p>Please log in and change your password immediately.</p>`,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to queue reinvite email for user ${user.id}: ${(error as Error).message}`,
+      );
+    }
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'user',
+      entityId: user.id,
+      actorId: user.id,
+      newValue: { action: 'reinvite', passwordHash: '[REDACTED]' },
+    });
   }
 }

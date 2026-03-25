@@ -63,15 +63,16 @@ export class OtpService {
       newValue: { type },
     });
 
-    // Queue email delivery
+    // Queue email delivery via template
+    const isLogin = type === 'login_mfa';
     await this.emailQueue.add('send-otp', {
       to: email,
-      subject:
-        type === 'login_mfa'
-          ? 'PowerVision - Login Verification Code'
-          : 'PowerVision - Password Reset Code',
+      templateCode: isLogin ? 'OTP_LOGIN' : 'OTP_PASSWORD_RESET',
+      templateVariables: { otpCode: code },
+      subject: isLogin
+        ? 'PowerVision - Login Verification Code'
+        : 'PowerVision - Password Reset Code',
       htmlContent: `<p>Your verification code is: <strong>${code}</strong></p><p>This code expires in 5 minutes.</p>`,
-      textContent: `Your verification code is: ${code}. This code expires in 5 minutes.`,
     });
 
     this.logger.log(`OTP generated for user ${userId} (type: ${type})`);

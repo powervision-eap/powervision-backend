@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
@@ -28,6 +29,7 @@ import {
   SubmitHeadcountDto,
 } from './dto';
 import { AuditService } from '../audit/audit.service';
+import { ACCOUNT_POC_ROLE_NAME } from '@/common/constants/system.constants';
 import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 import { PaginatedResponseDto } from '@/common/dto';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
@@ -36,6 +38,8 @@ import { randomUUID } from 'crypto';
 
 @Injectable()
 export class AccountsService {
+  private readonly logger = new Logger(AccountsService.name);
+
   constructor(
     @InjectRepository(Account)
     private readonly accountRepository: Repository<Account>,
@@ -573,11 +577,14 @@ export class AccountsService {
 
     // 1. Look up the HR role
     const hrRole = await this.roleRepository.findOne({
-      where: { name: 'Regular_User_Admin', deletedAt: IsNull() },
+      where: { name: ACCOUNT_POC_ROLE_NAME, deletedAt: IsNull() },
     });
     if (!hrRole) {
+      this.logger.error(
+        `POC creation failed: role "${ACCOUNT_POC_ROLE_NAME}" not found in roles table. Ensure database seeds have been run.`,
+      );
       throw new BadRequestException(
-        'HR role (Regular_User_Admin) not found — please ensure the database is seeded.',
+        `HR role (${ACCOUNT_POC_ROLE_NAME}) not found — please ensure the database is seeded.`,
       );
     }
 

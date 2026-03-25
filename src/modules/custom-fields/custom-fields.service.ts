@@ -133,7 +133,7 @@ export class CustomFieldsService {
       if (existing) {
         throw new ConflictException(`A field with key "${newKey}" already exists for this account`);
       }
-      (item as any).fieldKey = newKey;
+      item.fieldKey = newKey;
     }
 
     // System fields: only allow label, isActive, and fieldType changes
@@ -197,19 +197,36 @@ export class CustomFieldsService {
     const options: Record<string, number> = {};
 
     // ── Query 1: All mapped columns in one shot ──
+    // Allowlist of employee table columns that may appear as mappedColumn.
+    // Guards against future seed data mistakes; column names must be simple identifiers.
+    const ALLOWED_MAPPED_COLUMNS = new Set([
+      'department',
+      'division',
+      'office_location',
+      'business_unit',
+    ]);
+
     const mappedDefs = defs.filter((d) => d.mappedColumn);
     if (mappedDefs.length > 0) {
-      // Build a single UNION ALL query: one SELECT per mapped column
+      // Validate all mappedColumn values against the allowlist before interpolating as SQL identifiers
+      for (const d of mappedDefs) {
+        if (!ALLOWED_MAPPED_COLUMNS.has(d.mappedColumn!)) {
+          throw new Error(`Unexpected mappedColumn value: ${d.mappedColumn}`);
+        }
+      }
+
+      // Build a single UNION ALL query: one SELECT per mapped column.
+      // accountId is bound as $1 (parameterised); column names are safe identifiers from allowlist.
       const unions = mappedDefs.map(
         (d) =>
           `SELECT '${d.fieldKey}' AS field_key, "${d.mappedColumn}" AS option_value, COUNT(*)::int AS count
            FROM "employees"
-           WHERE "account_id" = '${accountId}' AND "deleted_at" IS NULL
+           WHERE "account_id" = $1 AND "deleted_at" IS NULL
              AND "${d.mappedColumn}" IS NOT NULL AND "${d.mappedColumn}" != ''
            GROUP BY "${d.mappedColumn}"`,
       );
       const rows: { field_key: string; option_value: string; count: number }[] =
-        await this.dataSource.query(unions.join(' UNION ALL '));
+        await this.dataSource.query(unions.join(' UNION ALL '), [accountId]);
 
       // Aggregate: field-level = sum of rows, option-level = individual rows
       for (const def of mappedDefs) {
