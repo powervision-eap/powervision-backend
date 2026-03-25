@@ -169,8 +169,8 @@ export class UsersService {
             tempPassword: plainPassword,
             loginUrl,
           },
-          subject: 'Your PowerVision Account',
-          htmlContent: `<p>Welcome to PowerVision!</p><p>Your temporary password is: <strong>${plainPassword}</strong></p><p>Please log in and change your password immediately.</p>`,
+          subject: 'Welcome to PowerVision EAP',
+          htmlContent: `<p>Welcome to PowerVision!</p><p>Your temporary password is: <strong>${plainPassword}</strong></p><p>Please <a href="${loginUrl}">log in</a> and change your password immediately.</p>`,
         });
       } catch (error) {
         // Non-fatal — user is created even if welcome email queueing fails
@@ -546,8 +546,8 @@ export class UsersService {
           tempPassword: plainPassword,
           loginUrl,
         },
-        subject: 'Your PowerVision Account',
-        htmlContent: `<p>Welcome to PowerVision!</p><p>Your temporary password is: <strong>${plainPassword}</strong></p><p>Please log in and change your password immediately.</p>`,
+        subject: 'Welcome to PowerVision EAP',
+        htmlContent: `<p>Welcome to PowerVision!</p><p>Your temporary password is: <strong>${plainPassword}</strong></p><p>Please <a href="${loginUrl}">log in</a> and change your password immediately.</p>`,
       });
     } catch (error) {
       this.logger.warn(

@@ -395,21 +395,6 @@ describe('AzureEmailService', () => {
     });
   });
 
-  describe('sendWelcomeEmail', () => {
-    it('should send welcome email with correct content', async () => {
-      const sendEmailSpy = jest.spyOn(service, 'sendEmail').mockResolvedValue();
-
-      await service.sendWelcomeEmail('user@example.com', 'John');
-
-      expect(sendEmailSpy).toHaveBeenCalledWith({
-        to: 'user@example.com',
-        subject: 'Welcome to PowerVision EAP',
-        body: expect.stringContaining('Hello John'),
-        isHtml: true,
-      });
-    });
-  });
-
   describe('sendPasswordResetEmail', () => {
     it('should send password reset email with correct content', async () => {
       const mockTemplate = {
@@ -504,26 +489,6 @@ describe('AzureEmailService', () => {
         body: expect.stringContaining('reset-token-123'),
         isHtml: true,
         plainText: undefined,
-      });
-    });
-  });
-
-  describe('sendFromTemplate', () => {
-    it('should send email from template', async () => {
-      const sendEmailSpy = jest.spyOn(service, 'sendEmail').mockResolvedValue();
-
-      await service.sendFromTemplate(
-        'user@example.com',
-        'Template Subject',
-        '<p>Template HTML</p>',
-        'Template Text',
-      );
-
-      expect(sendEmailSpy).toHaveBeenCalledWith({
-        to: 'user@example.com',
-        subject: 'Template Subject',
-        body: '<p>Template HTML</p>',
-        isHtml: true,
       });
     });
   });

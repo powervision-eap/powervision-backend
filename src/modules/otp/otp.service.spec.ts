@@ -87,7 +87,7 @@ describe('OtpService', () => {
         'send-otp',
         expect.objectContaining({
           to: 'user@test.com',
-          subject: expect.stringContaining('Login Verification'),
+          subject: expect.stringContaining('Login Code'),
         }),
       );
     });

@@ -85,7 +85,13 @@ export class EmailProcessor extends WorkerHost {
         template,
         job.data.templateVariables ?? {},
       );
-      return { htmlContent: rendered, subject: template.subject };
+      // Render subject through Handlebars too — allows {{variables}} in template subjects
+      // (e.g. "Contract Expiry — {{contractNumber}}")
+      const vars = job.data.templateVariables ?? {};
+      const renderedSubject = template.subject.includes('{{')
+        ? this.emailTemplatesService.renderTemplate(template.subject, vars)
+        : template.subject;
+      return { htmlContent: rendered, subject: renderedSubject };
     } catch (error) {
       if (error instanceof NotFoundException) {
         this.logger.warn(

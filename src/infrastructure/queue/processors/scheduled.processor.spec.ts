@@ -381,7 +381,7 @@ describe('ScheduledProcessor', () => {
         expect.objectContaining({
           to: 'emp1@test.com',
           subject: 'Session Reminder - Tomorrow',
-          templateCode: 'SESSION_REMINDER',
+          templateCode: 'APPOINTMENT_REMINDER',
           templateVariables: expect.objectContaining({ firstName: 'Jane', reminderType: '24h' }),
           htmlContent: expect.any(String),
         }),
@@ -499,7 +499,7 @@ describe('ScheduledProcessor', () => {
         expect.objectContaining({
           to: 'emp2@test.com',
           subject: 'Session Reminder - Starting Soon',
-          templateCode: 'SESSION_REMINDER',
+          templateCode: 'APPOINTMENT_REMINDER',
           templateVariables: expect.objectContaining({ firstName: 'Bob', reminderType: '1h' }),
           htmlContent: expect.any(String),
         }),
@@ -758,6 +758,7 @@ describe('ScheduledProcessor', () => {
         id: 'prov-1',
         firstName: 'Alice',
         lastName: 'Walker',
+        email: 'alice@test.com',
         providerStatus: 'active',
         licenses: [
           {
@@ -778,11 +779,15 @@ describe('ScheduledProcessor', () => {
       expect(emailQueue.add).toHaveBeenCalledWith(
         'send-license-expiry-alert',
         expect.objectContaining({
-          providerId: 'prov-1',
-          providerName: 'Alice Walker',
-          licenseNumber: 'LIC-001',
-          licenseType: 'LCSW',
-          alertWindow: 30,
+          to: 'alice@test.com',
+          templateCode: 'LICENSE_EXPIRY_ALERT',
+          templateVariables: expect.objectContaining({
+            providerName: 'Alice Walker',
+            licenseNumber: 'LIC-001',
+            licenseType: 'LCSW',
+          }),
+          subject: expect.any(String),
+          htmlContent: expect.any(String),
         }),
         expect.objectContaining({ jobId: 'license-expiry-30d-prov-1:LIC-001' }),
       );
@@ -793,12 +798,40 @@ describe('ScheduledProcessor', () => {
       );
     });
 
+    it('should warn and skip when provider has no email (30-day)', async () => {
+      const in20Days = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+      const provider = {
+        id: 'prov-no-email',
+        firstName: 'No',
+        lastName: 'Email',
+        providerStatus: 'active',
+        licenses: [
+          {
+            licenseNumber: 'LIC-NE',
+            licenseType: 'LCSW',
+            licenseExpiration: in20Days.toISOString(),
+          },
+        ],
+      } as any;
+
+      providerRepo.find.mockResolvedValue([provider]);
+      cacheManager.get.mockResolvedValue(null);
+      cacheManager.set.mockResolvedValue(undefined as any);
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
+
+      await processor.process(makeJob());
+
+      expect(emailQueue.add).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('has no email'));
+    });
+
     it('should send 90-day alert (else branch) when license expires in 31–90 days', async () => {
       const in60Days = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
       const provider = {
         id: 'prov-2',
         firstName: 'Bob',
         lastName: 'Martin',
+        email: 'bob@test.com',
         providerStatus: 'active',
         licenses: [
           {
@@ -819,8 +852,15 @@ describe('ScheduledProcessor', () => {
       expect(emailQueue.add).toHaveBeenCalledWith(
         'send-license-expiry-alert',
         expect.objectContaining({
-          providerId: 'prov-2',
-          alertWindow: 90,
+          to: 'bob@test.com',
+          templateCode: 'LICENSE_EXPIRY_ALERT',
+          templateVariables: expect.objectContaining({
+            providerName: 'Bob Martin',
+            licenseNumber: 'LIC-002',
+            licenseType: 'LPC',
+          }),
+          subject: expect.any(String),
+          htmlContent: expect.any(String),
         }),
         expect.objectContaining({ jobId: 'license-expiry-90d-prov-2:LIC-002' }),
       );

@@ -143,7 +143,7 @@ describe('UsersService', () => {
         'send-welcome',
         expect.objectContaining({
           to: 'welcome@test.com',
-          subject: 'Your PowerVision Account',
+          subject: 'Welcome to PowerVision EAP',
           templateCode: 'WELCOME',
           templateVariables: expect.objectContaining({
             firstName: 'Welcome',

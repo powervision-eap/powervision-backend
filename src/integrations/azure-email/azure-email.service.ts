@@ -179,18 +179,6 @@ export class AzureEmailService {
   }
 
   /**
-   * Send welcome email to new user
-   */
-  async sendWelcomeEmail(email: string, firstName: string): Promise<void> {
-    await this.sendEmail({
-      to: email,
-      subject: 'Welcome to PowerVision EAP',
-      body: `<p>Hello ${firstName},</p><p>Welcome to PowerVision! Your account has been created.</p><p>Best regards,<br>The PowerVision Team</p>`,
-      isHtml: true,
-    });
-  }
-
-  /**
    * Send password reset email using branded template
    */
   async sendPasswordResetEmail(email: string, resetToken: string): Promise<void> {
@@ -241,23 +229,6 @@ export class AzureEmailService {
       body: renderedHtml,
       isHtml: true,
       plainText: renderedText || undefined,
-    });
-  }
-
-  /**
-   * Send from a handlebars-rendered template
-   */
-  async sendFromTemplate(
-    to: string,
-    subject: string,
-    htmlContent: string,
-    _textContent?: string,
-  ): Promise<void> {
-    await this.sendEmail({
-      to,
-      subject,
-      body: htmlContent,
-      isHtml: true,
     });
   }
 }

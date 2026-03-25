@@ -850,9 +850,11 @@ async function seed() {
       name: 'Welcome Email',
       subject: 'Welcome to PowerVision EAP',
       bodyHtml:
-        '<h1>Welcome, {{firstName}}!</h1><p>Your account has been created. Your temporary password is: <strong>{{tempPassword}}</strong></p><p>Please log in and change your password immediately.</p>',
+        '<h1>Welcome, {{firstName}}!</h1>' +
+        '<p>Your account has been created. Your temporary password is: <strong>{{tempPassword}}</strong></p>' +
+        '<p>Please <a href="{{loginUrl}}">log in</a> and change your password immediately.</p>',
       bodyText:
-        'Welcome, {{firstName}}! Your temporary password is: {{tempPassword}}. Please log in and change your password immediately.',
+        'Welcome, {{firstName}}! Your temporary password is: {{tempPassword}}. Please log in at {{loginUrl}} and change your password immediately.',
       variables: ['firstName', 'tempPassword', 'loginUrl'],
       isActive: true,
     },
@@ -1004,13 +1006,13 @@ async function seed() {
     {
       code: 'APPOINTMENT_REMINDER',
       name: 'Appointment Reminder',
-      subject: 'Reminder: Your Upcoming Session',
+      subject: 'Session Reminder — {{reminderType}}',
       bodyHtml:
         '<p>Dear {{firstName}},</p>' +
-        '<p>This is a reminder about your upcoming session with <strong>{{providerName}}</strong> scheduled for <strong>{{scheduledAt}}</strong>.</p>' +
+        '<p>This is a <strong>{{reminderType}}</strong> reminder about your upcoming session with <strong>{{providerName}}</strong> scheduled for <strong>{{scheduledAt}}</strong>.</p>' +
         '<p>Please be available and on time. If you need to cancel, contact your HR team as soon as possible.</p>',
       bodyText:
-        'Reminder: Your session with {{providerName}} is scheduled for {{scheduledAt}}. Please be available on time.',
+        '{{reminderType}} reminder: Your session with {{providerName}} is scheduled for {{scheduledAt}}. Please be available on time.',
       variables: ['firstName', 'providerName', 'scheduledAt', 'reminderType'],
       isActive: true,
     },
@@ -1145,6 +1147,54 @@ async function seed() {
       isActive: true, // Active — manual notify() trigger wired in Sprint 3
     },
     {
+      code: 'CONTRACT_EXPIRY_ALERT',
+      name: 'Contract Expiry Alert',
+      subject: 'Contract Expiry Notice — {{contractNumber}}',
+      bodyHtml:
+        '<p>Dear {{recipientName}},</p>' +
+        '<p>Contract <strong>{{contractNumber}}</strong> for account ' +
+        '<strong>{{accountName}}</strong> will expire in ' +
+        '<strong>{{daysUntilExpiry}} day(s)</strong> on ' +
+        '<strong>{{expiryDate}}</strong>.</p>' +
+        '<p>Please take action to renew or extend this contract.</p>',
+      bodyText:
+        'Dear {{recipientName}}, contract {{contractNumber}} for account {{accountName}} ' +
+        'will expire in {{daysUntilExpiry}} day(s) on {{expiryDate}}. ' +
+        'Please take action to renew or extend this contract.',
+      variables: [
+        'recipientName',
+        'contractNumber',
+        'accountName',
+        'daysUntilExpiry',
+        'expiryDate',
+      ],
+      isActive: true,
+    },
+    {
+      code: 'LICENSE_EXPIRY_ALERT',
+      name: 'License Expiry Alert',
+      subject: 'License Expiry Notice — {{licenseType}} #{{licenseNumber}}',
+      bodyHtml:
+        '<p>Dear {{providerName}},</p>' +
+        '<p>Your <strong>{{licenseType}}</strong> license ' +
+        '(<strong>{{licenseNumber}}</strong>) will expire on ' +
+        '<strong>{{expirationDate}}</strong> ' +
+        '(<strong>{{daysRemaining}} day(s)</strong> remaining).</p>' +
+        '<p>Please renew before expiration to avoid service disruption.</p>',
+      bodyText:
+        'Dear {{providerName}}, your {{licenseType}} license ({{licenseNumber}}) ' +
+        'will expire on {{expirationDate}} ({{daysRemaining}} day(s) remaining). ' +
+        'Please renew before expiration to avoid service disruption.',
+      variables: [
+        'providerName',
+        'licenseNumber',
+        'licenseType',
+        'expirationDate',
+        'daysRemaining',
+      ],
+      isActive: true,
+    },
+    {
       code: 'ACCOUNT_LOCKED',
       name: 'Account Locked',
       subject: 'Your PowerVision Account Has Been Locked',
@@ -1198,13 +1248,13 @@ async function seed() {
           <!-- Body Content -->
           <tr>
             <td class="body-content">
-              <h2 class="greeting">Account Temporarily Locked</h2>
+              <h2 class="greeting">Hi {{firstName}}, Your Account Has Been Locked</h2>
               <p class="message">
                 Your PowerVision account has been temporarily locked due to <strong>5 consecutive failed login attempts</strong>.
               </p>
 
               <div class="unlock-notice">
-                <p><strong>⏱ Your account will automatically unlock in 15 minutes.</strong> If you need immediate access, please contact your system administrator.</p>
+                <p><strong>⏱ Your account will automatically unlock in {{lockDuration}}.</strong> If you need immediate access, please contact your system administrator.</p>
               </div>
 
               <p class="message">
@@ -1235,8 +1285,8 @@ async function seed() {
 </html>
       `,
       bodyText:
-        'Your PowerVision account has been temporarily locked due to 5 consecutive failed login attempts. Your account will automatically unlock in 15 minutes. If this was not you, please contact support immediately.',
-      variables: [],
+        'Hi {{firstName}}, your PowerVision account has been temporarily locked due to 5 consecutive failed login attempts. Your account will automatically unlock in {{lockDuration}}. If this was not you, please contact support immediately.',
+      variables: ['firstName', 'lockDuration'],
       isActive: true,
     },
   ];
@@ -1247,6 +1297,11 @@ async function seed() {
     'ACCOUNT_LOCKED',
     'PASSWORD_RESET',
     'CRITICAL_CASE_ALERT',
+    'OTP_PASSWORD_RESET',
+    'CONTRACT_EXPIRY_ALERT',
+    'LICENSE_EXPIRY_ALERT',
+    'WELCOME',
+    'APPOINTMENT_REMINDER',
     // Placeholder templates — ensure isActive: false is enforced on re-seed
     'SESSION_REMINDER',
     'APPOINTMENT_CANCELLATION',

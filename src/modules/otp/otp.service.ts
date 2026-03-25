@@ -69,9 +69,7 @@ export class OtpService {
       to: email,
       templateCode: isLogin ? 'OTP_LOGIN' : 'OTP_PASSWORD_RESET',
       templateVariables: { otpCode: code },
-      subject: isLogin
-        ? 'PowerVision - Login Verification Code'
-        : 'PowerVision - Password Reset Code',
+      subject: isLogin ? 'Your PowerVision Login Code' : 'PowerVision - Password Reset Code',
       htmlContent: `<p>Your verification code is: <strong>${code}</strong></p><p>This code expires in 5 minutes.</p>`,
     });
 
