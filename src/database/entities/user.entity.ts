@@ -2,6 +2,7 @@ import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { Exclude } from 'class-transformer';
 import { BaseEntity } from './base.entity';
 import { Role } from './role.entity';
+import { Account } from './account.entity';
 
 /**
  * User entity - System users (admins, managers, consultants, HR POCs)
@@ -82,4 +83,16 @@ export class User extends BaseEntity {
 
   @Column({ name: 'is_hr_poc', type: 'boolean', default: false })
   isHrPoc: boolean;
+
+  /**
+   * Account scoping — ties employee / HR POC users to a specific company.
+   * Null for admin/consultant users who have cross-account access.
+   * Included in the JWT payload so frontend + backend can scope data access.
+   */
+  @Column({ name: 'account_id', type: 'uuid', nullable: true })
+  accountId: string | null;
+
+  @ManyToOne(() => Account, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'account_id' })
+  account: Account | null;
 }

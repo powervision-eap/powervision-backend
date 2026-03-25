@@ -648,6 +648,7 @@ export class AccountsService {
           roleId: hrRole.id,
           isHrPoc: true,
           isActive: dto.isActive ?? true,
+          accountId,
         },
         actorId,
       );

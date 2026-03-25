@@ -113,6 +113,8 @@ describe('User entity serialization', () => {
       'avatarUrl',
       'isProvider',
       'isHrPoc',
+      'accountId',
+      'account', // ManyToOne relation — not excluded, intentionally public
     ]);
 
     for (const key of Object.keys(plain)) {

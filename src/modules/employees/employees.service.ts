@@ -373,6 +373,7 @@ export class EmployeesService {
           lastName: employee.lastName,
           roleId: employeeRole.id,
           isActive: true,
+          accountId: employee.accountId,
         },
         actorId,
       );

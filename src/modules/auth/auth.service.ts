@@ -654,6 +654,7 @@ export class AuthService {
     dto.avatarUrl = user.avatarUrl;
     dto.createdAt = user.createdAt;
     dto.updatedAt = user.updatedAt;
+    dto.accountId = user.accountId ?? null;
     dto.roleEntity = roleData;
     return dto;
   }
@@ -1023,6 +1024,7 @@ export class AuthService {
       cmsAccess: roleEntity?.cmsAccess || false,
       mobileAccess: roleEntity?.mobileAccess || false,
       permissionsVersion: roleEntity?.permissionsVersion?.getTime() ?? Date.now(),
+      accountId: user.accountId ?? null, // Company scoping for employee/POC users
     };
 
     const accessToken = this.jwtService.sign(payload, {

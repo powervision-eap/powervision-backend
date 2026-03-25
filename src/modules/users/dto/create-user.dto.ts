@@ -71,4 +71,11 @@ export class CreateUserDto {
   @IsBoolean()
   @IsOptional()
   isHrPoc?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Account (company) this user is scoped to — for employees and HR POCs',
+  })
+  @IsUUID()
+  @IsOptional()
+  accountId?: string;
 }

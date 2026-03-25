@@ -50,6 +50,13 @@ export class ProfileResponseDto {
   createdAt: Date;
   updatedAt: Date;
 
+  /**
+   * Account (company) scoping — non-null for employee and HR POC users.
+   * Null for admin/consultant users who have cross-account access.
+   * Frontend uses this to scope navigation, data fetching, and UI visibility.
+   */
+  accountId: string | null;
+
   /** Role metadata joined from the roles table. Null if role is unassigned. */
   roleEntity: {
     name: string;
