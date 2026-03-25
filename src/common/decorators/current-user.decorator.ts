@@ -9,6 +9,7 @@ export interface JwtPayload {
   cmsAccess?: boolean;
   mobileAccess?: boolean;
   permissionsVersion?: number;
+  accountId?: string | null; // Company scoping for employee/POC users
   iat?: number;
   exp?: number;
 }

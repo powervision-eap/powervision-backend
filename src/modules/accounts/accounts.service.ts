@@ -316,12 +316,18 @@ export class AccountsService {
 
   async findAll(
     query: ListAccountsQueryDto = new ListAccountsQueryDto(),
+    userAccountId?: string,
   ): Promise<PaginatedResponseDto<Account>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
 
     // Build base filter — always exclude soft-deleted rows
     const base: FindOptionsWhere<Account> = { deletedAt: IsNull() };
+
+    // Account scoping: POC/employee users only see their own company
+    if (userAccountId) {
+      base.id = userAccountId;
+    }
 
     // topLevelOnly: restrict to root accounts (no parent)
     if (query.topLevelOnly === true) {

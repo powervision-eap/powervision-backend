@@ -114,8 +114,8 @@ describe('AccountsController', () => {
       const result = { data: [], total: 0, page: 1, limit: 20 };
       service.findAll.mockResolvedValue(result as any);
 
-      expect(await controller.findAll(query)).toEqual(result);
-      expect(service.findAll).toHaveBeenCalledWith(query);
+      expect(await controller.findAll(query, undefined)).toEqual(result);
+      expect(service.findAll).toHaveBeenCalledWith(query, undefined);
     });
   });
 

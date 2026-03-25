@@ -62,8 +62,11 @@ export class AccountsController {
   @Get()
   @NoCache()
   @ApiOperation({ summary: 'Get all accounts' })
-  findAll(@Query() query: ListAccountsQueryDto) {
-    return this.accountsService.findAll(query);
+  findAll(
+    @Query() query: ListAccountsQueryDto,
+    @CurrentUser('accountId') userAccountId?: string | null,
+  ) {
+    return this.accountsService.findAll(query, userAccountId ?? undefined);
   }
 
   @Get('check-company-code')
