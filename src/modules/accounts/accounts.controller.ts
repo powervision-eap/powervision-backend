@@ -66,6 +66,20 @@ export class AccountsController {
     return this.accountsService.findAll(query);
   }
 
+  @Get('check-company-code')
+  @NoCache()
+  @ApiOperation({
+    summary: 'Check if a company code is available',
+    description:
+      'Returns { available: true } if the code is free, or { available: false, existingAccountName } if taken. Exact case-insensitive match.',
+  })
+  async checkCompanyCode(@Query('code') code: string, @Query('excludeId') excludeId?: string) {
+    if (!code || code.trim().length < 2) {
+      throw new BadRequestException('code query parameter is required (min 2 characters)');
+    }
+    return this.accountsService.checkCompanyCode(code.trim(), excludeId);
+  }
+
   @Get(':id/sub-accounts')
   @NoCache()
   @RequirePermission('account_management', 'read')

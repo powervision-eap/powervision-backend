@@ -41,6 +41,7 @@ describe('AccountsController', () => {
     getActiveContract: jest.Mock;
     getSubAccounts: jest.Mock;
     getAccountHierarchy: jest.Mock;
+    checkCompanyCode: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -67,6 +68,7 @@ describe('AccountsController', () => {
       deleteScope: jest.fn(),
       updateBranding: jest.fn(),
       getSubAccounts: jest.fn(),
+      checkCompanyCode: jest.fn(),
       getAccountHierarchy: jest.fn(),
     };
 
@@ -415,6 +417,44 @@ describe('AccountsController', () => {
 
       expect(await controller.getAccountHierarchy(id)).toEqual(result);
       expect(service.getAccountHierarchy).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('checkCompanyCode', () => {
+    it('should return available: true when code is free', async () => {
+      service.checkCompanyCode.mockResolvedValue({ available: true });
+
+      const result = await controller.checkCompanyCode('ACME-001');
+
+      expect(result).toEqual({ available: true });
+      expect(service.checkCompanyCode).toHaveBeenCalledWith('ACME-001', undefined);
+    });
+
+    it('should return available: false with account name when code is taken', async () => {
+      service.checkCompanyCode.mockResolvedValue({
+        available: false,
+        existingAccountName: 'Existing Corp',
+      });
+
+      const result = await controller.checkCompanyCode('ACME-001');
+
+      expect(result).toEqual({ available: false, existingAccountName: 'Existing Corp' });
+    });
+
+    it('should pass excludeId when provided', async () => {
+      service.checkCompanyCode.mockResolvedValue({ available: true });
+
+      await controller.checkCompanyCode('ACME-001', 'exclude-id');
+
+      expect(service.checkCompanyCode).toHaveBeenCalledWith('ACME-001', 'exclude-id');
+    });
+
+    it('should throw BadRequestException when code is empty', async () => {
+      await expect(controller.checkCompanyCode('')).rejects.toThrow();
+    });
+
+    it('should throw BadRequestException when code is too short', async () => {
+      await expect(controller.checkCompanyCode('A')).rejects.toThrow();
     });
   });
 });

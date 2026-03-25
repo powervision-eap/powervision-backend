@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
-import { IsNull, Not } from 'typeorm';
+import { IsNull, Not, ILike } from 'typeorm';
 import { AccountsService } from './accounts.service';
 import {
   Account,
@@ -1655,6 +1655,55 @@ describe('AccountsService', () => {
         expect(result.parentAccount).toBeNull();
         expect(result.subAccounts).toHaveLength(2);
       });
+    });
+  });
+
+  describe('checkCompanyCode', () => {
+    it('should return available: true when code is not taken', async () => {
+      accountRepo.findOne.mockResolvedValue(null);
+
+      const result = await service.checkCompanyCode('ACME-001');
+
+      expect(accountRepo.findOne).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          companyCode: ILike('ACME-001'),
+          deletedAt: IsNull(),
+        }),
+        select: ['id', 'name'],
+      });
+      expect(result).toEqual({ available: true });
+    });
+
+    it('should return available: false with existing account name when code is taken', async () => {
+      accountRepo.findOne.mockResolvedValue({ id: 'existing-id', name: 'Existing Corp' });
+
+      const result = await service.checkCompanyCode('ACME-001');
+
+      expect(result).toEqual({ available: false, existingAccountName: 'Existing Corp' });
+    });
+
+    it('should exclude a specific account ID when provided', async () => {
+      accountRepo.findOne.mockResolvedValue(null);
+
+      await service.checkCompanyCode('ACME-001', 'exclude-id');
+
+      expect(accountRepo.findOne).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          companyCode: ILike('ACME-001'),
+          deletedAt: IsNull(),
+          id: Not('exclude-id'),
+        }),
+        select: ['id', 'name'],
+      });
+    });
+
+    it('should not include id filter when excludeAccountId is not provided', async () => {
+      accountRepo.findOne.mockResolvedValue(null);
+
+      await service.checkCompanyCode('ACME-001');
+
+      const callArgs = accountRepo.findOne.mock.calls[0][0];
+      expect(callArgs.where.id).toBeUndefined();
     });
   });
 });

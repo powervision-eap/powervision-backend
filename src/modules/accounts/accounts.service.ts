@@ -246,6 +246,31 @@ export class AccountsService {
     return { account, parentAccount, subAccounts };
   }
 
+  /**
+   * Check if a company code is already taken (exact case-insensitive match).
+   * Returns { available: true } if the code is free, or
+   * { available: false, existingAccountName: string } if taken.
+   */
+  async checkCompanyCode(
+    code: string,
+    excludeAccountId?: string,
+  ): Promise<{ available: boolean; existingAccountName?: string }> {
+    const where: FindOptionsWhere<Account> = {
+      companyCode: ILike(code),
+      deletedAt: IsNull(),
+    };
+    if (excludeAccountId) {
+      where.id = Not(excludeAccountId);
+    }
+
+    const existing = await this.accountRepository.findOne({ where, select: ['id', 'name'] });
+
+    if (existing) {
+      return { available: false, existingAccountName: existing.name };
+    }
+    return { available: true };
+  }
+
   async create(dto: CreateAccountDto, actorId: string): Promise<Account> {
     if (dto.parentAccountId) {
       await this.validateParentAccount(dto.parentAccountId);
