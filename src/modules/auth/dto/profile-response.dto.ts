@@ -50,6 +50,12 @@ export class ProfileResponseDto {
   createdAt: Date;
   updatedAt: Date;
 
+  /** Whether this user is a provider (counselor) */
+  isProvider: boolean;
+
+  /** Whether this user is an HR Point of Contact for a client company */
+  isHrPoc: boolean;
+
   /**
    * Account (company) scoping — non-null for employee and HR POC users.
    * Null for admin/consultant users who have cross-account access.

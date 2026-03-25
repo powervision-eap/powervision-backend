@@ -654,6 +654,8 @@ export class AuthService {
     dto.avatarUrl = user.avatarUrl;
     dto.createdAt = user.createdAt;
     dto.updatedAt = user.updatedAt;
+    dto.isProvider = user.isProvider ?? false;
+    dto.isHrPoc = user.isHrPoc ?? false;
     dto.accountId = user.accountId ?? null;
     dto.roleEntity = roleData;
     return dto;
