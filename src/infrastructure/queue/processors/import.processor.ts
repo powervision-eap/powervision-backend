@@ -16,6 +16,7 @@ export interface ImportJobData {
   accountId: string;
   fileUrl: string;
   type: 'employees' | 'dependents';
+  companyCode?: string | null;
 }
 
 interface ParsedRow {
@@ -28,6 +29,7 @@ interface ParsedRow {
   department?: string;
   position?: string;
   hireDate?: string;
+  officeLocation?: string;
   division?: string;
   businessUnit?: string;
   entity?: string;
@@ -65,7 +67,7 @@ export class ImportProcessor extends WorkerHost {
   }
 
   async process(job: Job<ImportJobData>): Promise<void> {
-    const { importJobId, accountId, fileUrl, type } = job.data;
+    const { importJobId, accountId, fileUrl, type, companyCode } = job.data;
     this.logger.log(`Processing import job ${importJobId} for account ${accountId} (${type})`);
 
     // Mark as processing
@@ -170,7 +172,9 @@ export class ImportProcessor extends WorkerHost {
                 phone: row.phone || null,
                 department: row.department || null,
                 position: row.position || null,
+                companyCode: companyCode ?? null,
                 hireDate: row.hireDate ? new Date(row.hireDate) : null,
+                officeLocation: row.officeLocation || null,
                 division: row.division || null,
                 businessUnit: row.businessUnit || null,
                 entity: row.entity || null,
@@ -212,7 +216,9 @@ export class ImportProcessor extends WorkerHost {
               phone: existing.phone,
               department: existing.department,
               position: existing.position,
+              companyCode: existing.companyCode,
               hireDate: existing.hireDate,
+              officeLocation: existing.officeLocation,
               division: existing.division,
               businessUnit: existing.businessUnit,
               entity: existing.entity,
@@ -232,7 +238,9 @@ export class ImportProcessor extends WorkerHost {
               phone: row.phone || existing.phone,
               department: row.department || existing.department,
               position: row.position || existing.position,
+              companyCode: companyCode ?? existing.companyCode,
               hireDate: row.hireDate ? new Date(row.hireDate) : existing.hireDate,
+              officeLocation: row.officeLocation || existing.officeLocation,
               division: row.division || existing.division,
               businessUnit: row.businessUnit || existing.businessUnit,
               entity: row.entity || existing.entity,
@@ -352,6 +360,8 @@ export class ImportProcessor extends WorkerHost {
         department: row['department'] || undefined,
         position: row['position'] || row['job_title'] || undefined,
         hireDate: row['hire_date'] || row['hiredate'] || undefined,
+        officeLocation:
+          row['work_location'] || row['office_location'] || row['location'] || undefined,
         division: row['division'] || undefined,
         businessUnit: row['business_unit'] || row['businessunit'] || undefined,
         entity: row['entity'] || undefined,
@@ -406,6 +416,14 @@ export class ImportProcessor extends WorkerHost {
     }
     if (!row.hireDate) {
       return { error: `Row ${rowNumber}: Missing hire date` };
+    }
+    if (isNaN(Date.parse(row.hireDate))) {
+      return { error: `Row ${rowNumber}: Invalid hire date format "${row.hireDate}"` };
+    }
+    if (row.separationDate && isNaN(Date.parse(row.separationDate))) {
+      return {
+        error: `Row ${rowNumber}: Invalid separation date format "${row.separationDate}"`,
+      };
     }
     if (row.status && !['active', 'pending', 'inactive', 'separated'].includes(row.status)) {
       return {

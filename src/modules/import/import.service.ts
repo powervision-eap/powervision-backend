@@ -24,6 +24,7 @@ export class ImportService {
     fileUrl: string | null,
     totalRows: number,
     actorId: string,
+    companyCode?: string | null,
   ): Promise<ImportJob> {
     const job = this.importJobRepository.create({
       accountId,
@@ -49,6 +50,7 @@ export class ImportService {
       accountId,
       type,
       fileUrl,
+      companyCode: companyCode ?? null,
     });
 
     return saved;
@@ -60,6 +62,13 @@ export class ImportService {
       throw new NotFoundException(`Import job ${id} not found`);
     }
     return job;
+  }
+
+  async findAll(): Promise<ImportJob[]> {
+    return this.importJobRepository.find({
+      order: { createdAt: 'DESC' },
+      take: 50,
+    });
   }
 
   async findByAccount(accountId: string): Promise<ImportJob[]> {

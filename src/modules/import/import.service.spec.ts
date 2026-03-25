@@ -106,6 +106,7 @@ describe('ImportService', () => {
         accountId,
         type,
         fileUrl,
+        companyCode: null,
       });
       expect(result).toEqual(mockJob);
     });
