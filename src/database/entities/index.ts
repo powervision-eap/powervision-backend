@@ -24,7 +24,7 @@ export { Role } from './role.entity';
 export { RolePermission } from './role-permission.entity';
 
 // Phase 3 entities
-export { AccountPoc } from './account-poc.entity';
+export { AccountPoc, ACCOUNT_POC_STATUS, type AccountPocStatus } from './account-poc.entity';
 export { ProgramScope } from './program-scope.entity';
 export { CategorySet } from './category-set.entity';
 

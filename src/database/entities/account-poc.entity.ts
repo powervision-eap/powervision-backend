@@ -60,4 +60,10 @@ export class AccountPoc extends BaseEntity {
 
   @Column({ name: 'is_primary', type: 'boolean', default: false })
   isPrimary: boolean;
+
+  @Column({ type: 'varchar', length: 20, default: 'pending' })
+  status: string;
 }
+
+export const ACCOUNT_POC_STATUS = ['pending', 'active', 'inactive'] as const;
+export type AccountPocStatus = (typeof ACCOUNT_POC_STATUS)[number];

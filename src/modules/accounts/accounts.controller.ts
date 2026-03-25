@@ -268,6 +268,17 @@ export class AccountsController {
     return this.accountsService.updatePoc(accountId, pocId, dto, actorId);
   }
 
+  @Post(':id/pocs/:pocId/send-credentials')
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Queue welcome/credential email for POC' })
+  sendPocCredentials(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('pocId', ParseUuidPipe) pocId: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.triggerPocCredentialEmail(accountId, pocId, actorId);
+  }
+
   @Delete(':id/pocs/:pocId')
   @HttpCode(204)
   @RequirePermission('account_management', 'delete')

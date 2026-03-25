@@ -22,14 +22,24 @@ interface ResolvedEmailContent {
 /**
  * Email processor - Sends emails via Azure Communication Services
  * Concurrency: 5 per pod
- * lockDuration: 60s (default 30s is too short — Azure email API can take 3-10s
- *   per send, and template resolution adds DB queries on top)
+ * lockDuration: 120s — Azure email API can take 3-10s per send, template
+ *   resolution adds DB queries, and Docker-local Redis can lose locks on
+ *   brief connection hiccups between process() and moveToFinished().
+ * stalledInterval: 120s — matches lockDuration to prevent premature stall
+ *   detection from stealing the lock while a job is still completing.
+ * maxStalledCount: 2 — tolerate one stalled check before marking as failed
+ *   (default 1 is too aggressive for Docker-local Redis).
  *
  * When `templateCode` is provided the processor resolves and renders the
  * named template before dispatch; `htmlContent` / `subject` are fallbacks
  * used when the template is not found (e.g. seed not yet run).
  */
-@Processor('email', { concurrency: 5, lockDuration: 60000 })
+@Processor('email', {
+  concurrency: 5,
+  lockDuration: 120_000,
+  stalledInterval: 120_000,
+  maxStalledCount: 2,
+})
 export class EmailProcessor extends WorkerHost {
   private readonly logger = new Logger(EmailProcessor.name);
 
@@ -113,5 +123,20 @@ export class EmailProcessor extends WorkerHost {
     if (job.attemptsMade >= (job.opts.attempts ?? 3)) {
       await this.deadLetterService.sendToDeadLetter('email', job.id ?? '', job.data, error.message);
     }
+  }
+
+  /**
+   * Catch worker-level errors (e.g. "Missing lock for job" after the email was
+   * already sent). These are non-fatal — the email is delivered, only the
+   * BullMQ bookkeeping (moveToFinished) failed. Logging at warn level keeps
+   * the console clean while preserving observability.
+   */
+  @OnWorkerEvent('error')
+  onError(error: Error) {
+    if (error.message?.includes('Missing lock')) {
+      this.logger.warn(`BullMQ lock lost (non-fatal — email was already sent): ${error.message}`);
+      return;
+    }
+    this.logger.error(`Email worker error: ${error.message}`, error.stack);
   }
 }

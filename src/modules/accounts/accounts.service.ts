@@ -276,22 +276,42 @@ export class AccountsService {
       await this.validateParentAccount(dto.parentAccountId);
     }
 
+    // Application-level uniqueness check (friendly error before DB constraint fires)
+    if (dto.companyCode) {
+      const { available } = await this.checkCompanyCode(dto.companyCode);
+      if (!available) {
+        throw new ConflictException(
+          `Company code "${dto.companyCode}" is already in use. Please choose a different code.`,
+        );
+      }
+    }
+
     const account = this.accountRepository.create({
       ...dto,
       createdBy: actorId,
     });
 
-    const saved = await this.accountRepository.save(account);
+    try {
+      const saved = await this.accountRepository.save(account);
 
-    await this.auditService.log({
-      action: 'CREATE',
-      entityType: 'account',
-      entityId: saved.id,
-      actorId,
-      newValue: saved,
-    });
+      await this.auditService.log({
+        action: 'CREATE',
+        entityType: 'account',
+        entityId: saved.id,
+        actorId,
+        newValue: saved,
+      });
 
-    return saved;
+      return saved;
+    } catch (err) {
+      // Catch DB unique constraint violation (race condition fallback)
+      if ((err as { code?: string }).code === '23505') {
+        throw new ConflictException(
+          `Company code "${dto.companyCode}" is already in use. Please choose a different code.`,
+        );
+      }
+      throw err;
+    }
   }
 
   async findAll(
@@ -647,6 +667,7 @@ export class AccountsService {
       code,
       accountId,
       userId: user.id,
+      status: 'pending',
       createdBy: actorId,
     });
 
@@ -831,6 +852,64 @@ export class AccountsService {
       actorId,
       oldValue: poc,
     });
+  }
+
+  /** Minimum seconds between resend-invite calls for the same POC. */
+  private static readonly POC_RESEND_COOLDOWN_SECONDS = 60;
+  /** In-memory cooldown tracker: pocId → last send timestamp (epoch ms). */
+  private readonly lastPocCredentialSend = new Map<string, number>();
+
+  /**
+   * Re-send welcome/credential email for an existing POC.
+   * Mirrors the employee `triggerCredentialEmail` pattern:
+   * - Enforces a 60-second cooldown per POC to prevent spam.
+   * - Delegates to UsersService.reinvite() to reset temp password + queue email.
+   */
+  async triggerPocCredentialEmail(
+    accountId: string,
+    pocId: string,
+    actorId: string,
+  ): Promise<{ queued: boolean; cooldownSeconds: number }> {
+    await this.findById(accountId);
+    const poc = await this.pocRepository.findOne({
+      where: { id: pocId, accountId, deletedAt: IsNull() },
+    });
+    if (!poc) {
+      throw new NotFoundException(`POC ${pocId} not found`);
+    }
+
+    if (!poc.email) {
+      throw new BadRequestException('Cannot send credentials — POC has no email address.');
+    }
+
+    // Cooldown check — prevent rapid resends
+    const lastSend = this.lastPocCredentialSend.get(pocId);
+    if (lastSend) {
+      const elapsed = (Date.now() - lastSend) / 1000;
+      const remaining = Math.ceil(AccountsService.POC_RESEND_COOLDOWN_SECONDS - elapsed);
+      if (remaining > 0) {
+        throw new BadRequestException(
+          `Please wait ${remaining} seconds before resending the invite.`,
+        );
+      }
+    }
+
+    // Delegate to UsersService.reinvite() — resets temp password + queues welcome email.
+    // Same as employee flow's createLinkedUser when user already exists.
+    await this.usersService.reinvite(poc.email);
+
+    // Record send time for cooldown
+    this.lastPocCredentialSend.set(pocId, Date.now());
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'account_poc',
+      entityId: pocId,
+      actorId,
+      newValue: { action: 'credentials_email_queued' },
+    });
+
+    return { queued: true, cooldownSeconds: AccountsService.POC_RESEND_COOLDOWN_SECONDS };
   }
 
   async submitHeadcount(
