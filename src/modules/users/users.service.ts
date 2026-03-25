@@ -529,10 +529,15 @@ export class UsersService {
         .slice(0, 16) + '@1Aa';
     const passwordHash = await bcrypt.hash(plainPassword, 10);
 
-    // Reset password + force first-login password change
+    // Reset password + force first-login password change.
+    // Also clear failed login counters — the user is receiving fresh credentials,
+    // so any prior lockout or failed-attempt state is stale and should not block
+    // the new login (fixes: resend invite → temp password rejected due to old lockout).
     await this.userRepository.update(user.id, {
       passwordHash,
       isFirstLogin: true,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
     });
 
     // Queue welcome email with new credentials
