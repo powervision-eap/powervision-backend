@@ -127,6 +127,38 @@ describe('AccountsService', () => {
 
       expect(headcountHistoryRepo.save).not.toHaveBeenCalled();
     });
+
+    it('should throw ConflictException when companyCode is already taken', async () => {
+      accountRepo.findOne.mockResolvedValue({ id: 'existing-id', name: 'Existing Corp' });
+
+      const dto = { name: 'New Account', companyCode: 'TAKEN-CODE', address: '123 Main St' };
+
+      await expect(service.create(dto as any, 'actor-uuid')).rejects.toThrow(ConflictException);
+      await expect(service.create(dto as any, 'actor-uuid')).rejects.toThrow(/already in use/);
+      expect(accountRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('should catch DB unique constraint violation (23505) as ConflictException', async () => {
+      // First findOne returns null (passes app-level check), then save throws 23505 (race condition)
+      accountRepo.findOne.mockResolvedValue(null);
+      accountRepo.save.mockRejectedValue({ code: '23505' });
+
+      const dto = { name: 'Race Account', companyCode: 'RACE-CODE', address: '456 Oak Ave' };
+
+      await expect(service.create(dto as any, 'actor-uuid')).rejects.toThrow(ConflictException);
+    });
+
+    it('should allow creation when companyCode is not provided', async () => {
+      const dto = { name: 'No Code Account', address: '789 Pine Rd' };
+      const saved = { id: 'no-code-id', ...dto };
+      accountRepo.save.mockResolvedValue(saved);
+
+      const result = await service.create(dto as any, 'actor-uuid');
+
+      // checkCompanyCode should NOT be called when no code is provided
+      expect(accountRepo.findOne).not.toHaveBeenCalled();
+      expect(result.id).toBe('no-code-id');
+    });
   });
 
   describe('findAll', () => {

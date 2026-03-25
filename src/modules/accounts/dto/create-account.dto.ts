@@ -65,6 +65,7 @@ export class CreateAccountDto {
 
   @ApiPropertyOptional()
   @IsString()
+  @MaxLength(20)
   @IsOptional()
   companyCode?: string;
 
