@@ -52,7 +52,7 @@ export class AccountsController {
   @RequirePermission('account_management', 'create')
   @ApiOperation({ summary: 'Create account' })
   create(@Body() dto: CreateAccountDto, @CurrentUser() actor: JwtPayload) {
-    return this.accountsService.create(dto, actor.sub, actor.accountId);
+    return this.accountsService.create(dto, actor.sub);
   }
 
   /**
