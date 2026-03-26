@@ -1023,6 +1023,12 @@ export class AuthService {
         })
       : null;
 
+    // Generate the session ID before signing — it is embedded as jti in the access
+    // token so SessionActivityGuard can verify this exact token against this exact
+    // session row, rather than just checking whether any active session exists for
+    // the user (which would let a revoked browser pass if another browser is logged in).
+    const sessionId = crypto.randomUUID();
+
     const payload = {
       sub: user.id,
       email: user.email,
@@ -1033,6 +1039,7 @@ export class AuthService {
       mobileAccess: roleEntity?.mobileAccess || false,
       permissionsVersion: roleEntity?.permissionsVersion?.getTime() ?? Date.now(),
       accountId: user.accountId ?? null, // Company scoping for employee/POC users
+      jti: sessionId,
     };
 
     const accessToken = this.jwtService.sign(payload, {
@@ -1060,6 +1067,7 @@ export class AuthService {
       await manager.update(UserSession, { userId: user.id, isRevoked: false }, { isRevoked: true });
       await manager.save(
         manager.create(UserSession, {
+          id: sessionId,
           userId: user.id,
           refreshTokenHash,
           lastActivityAt: new Date(),

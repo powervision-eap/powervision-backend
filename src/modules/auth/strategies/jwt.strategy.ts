@@ -27,6 +27,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     cmsAccess?: boolean;
     mobileAccess?: boolean;
     permissionsVersion?: number;
+    jti?: string;
     purpose?: string;
     iat?: number;
     exp?: number;
@@ -50,6 +51,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       cmsAccess: payload.cmsAccess || false,
       mobileAccess: payload.mobileAccess || false,
       permissionsVersion: payload.permissionsVersion,
+      jti: payload.jti,
     };
   }
 }

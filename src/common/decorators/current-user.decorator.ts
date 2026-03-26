@@ -10,6 +10,7 @@ export interface JwtPayload {
   mobileAccess?: boolean;
   permissionsVersion?: number;
   accountId?: string | null; // Company scoping for employee/POC users
+  jti?: string; // session ID — ties the token to a specific UserSession row
   iat?: number;
   exp?: number;
 }

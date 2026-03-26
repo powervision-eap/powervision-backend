@@ -93,16 +93,22 @@ export class SessionActivityGuard implements CanActivate {
       return true;
     }
 
-    const session = await this.sessionRepository.findOne({
-      where: { userId: user.sub, isRevoked: false },
-      order: { lastActivityAt: 'DESC' },
-    });
+    // Look up the exact session this token was issued for via jti.
+    // Tokens issued before this change lack jti — fall back to the old
+    // "any active session" check so existing sessions survive the deploy.
+    const session = user.jti
+      ? await this.sessionRepository.findOne({
+          where: { id: user.jti, userId: user.sub, isRevoked: false },
+        })
+      : await this.sessionRepository.findOne({
+          where: { userId: user.sub, isRevoked: false },
+          order: { lastActivityAt: 'DESC' },
+        });
 
     if (!session) {
-      // No active session means it was revoked externally — most commonly by a
-      // concurrent login from another browser or device (issueTokens revokes all
-      // sessions on new login). Distinct message so the frontend can show a
-      // specific "signed in from another device" warning instead of generic expiry.
+      // No matching active session — either this exact session was revoked by a
+      // concurrent login from another browser/device, or it was forcibly ended.
+      // Distinct message so the frontend shows a specific security warning.
       throw new UnauthorizedException('Session revoked by concurrent login');
     }
 
