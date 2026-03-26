@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConflictException } from '@nestjs/common';
 import { ReferenceDataController } from './reference-data.controller';
 import { ReferenceDataService } from './reference-data.service';
 import { CreateReferenceItemDto, UpdateReferenceItemDto, ReorderReferenceItemsDto } from './dto';
@@ -172,6 +173,17 @@ describe('ReferenceDataController', () => {
       await controller.remove('ri-uuid', 'actor-uuid');
 
       expect(service.softDelete).toHaveBeenCalledWith('ri-uuid', 'actor-uuid');
+    });
+
+    it('should propagate 409 ConflictException from service', async () => {
+      service.softDelete.mockRejectedValue(
+        new ConflictException('This item is in use and cannot be deleted'),
+      );
+
+      await expect(controller.remove('ri-uuid', 'actor-uuid')).rejects.toThrow(ConflictException);
+      await expect(controller.remove('ri-uuid', 'actor-uuid')).rejects.toThrow(
+        'This item is in use and cannot be deleted',
+      );
     });
   });
 });

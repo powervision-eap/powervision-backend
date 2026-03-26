@@ -12,7 +12,7 @@ describe('ReferenceDataService', () => {
   let service: ReferenceDataService;
   let repository: jest.Mocked<Repository<ReferenceItem>>;
   let auditService: jest.Mocked<Partial<AuditService>>;
-  let dataSource: { transaction: jest.Mock };
+  let dataSource: { transaction: jest.Mock; query: jest.Mock };
 
   const mockTransactionManager = { update: jest.fn() };
 
@@ -26,6 +26,8 @@ describe('ReferenceDataService', () => {
       transaction: jest.fn((cb: (manager: typeof mockTransactionManager) => Promise<void>) =>
         cb(mockTransactionManager),
       ),
+      // Default: item is NOT in use — overridden per test when usage is needed
+      query: jest.fn().mockResolvedValue([]),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -634,6 +636,218 @@ describe('ReferenceDataService', () => {
       repository.find.mockResolvedValue([]);
       await service.findByCategory('license_type');
       expect(repository.find).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // checkIsInUse (tested indirectly via softDelete — method is private)
+  // --------------------------------------------------------------------------
+
+  describe('checkIsInUse (via softDelete)', () => {
+    const id = 'ri-uuid';
+    const actorId = 'actor-uuid';
+
+    it('should soft-delete when item is NOT in use', async () => {
+      const item = { id, category: 'license_type', value: 'lpc', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([]); // empty = not in use
+
+      await service.softDelete(id, actorId);
+
+      expect(repository.softDelete).toHaveBeenCalledWith(id);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'DELETE', entityId: id }),
+      );
+    });
+
+    it('should throw 409 when provider varchar column references item (license_type)', async () => {
+      const item = { id, category: 'license_type', value: 'lpc', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      await expect(service.softDelete(id, actorId)).rejects.toThrow('in use');
+      expect(repository.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('should throw 409 when provider JSONB array contains item value (specialization)', async () => {
+      const item = { id, category: 'specialization', value: 'anxiety', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      // Param must be a JSON array
+      expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('specializations @>'), [
+        JSON.stringify(['anxiety']),
+      ]);
+    });
+
+    it('should throw 409 when employee mapped column references item (employee_department)', async () => {
+      const item = { id, category: 'employee_department', value: 'engineering', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('employees WHERE department'),
+        ['engineering'],
+      );
+    });
+
+    it('should throw 409 when employee mapped column references item (employee_work_location → office_location)', async () => {
+      const item = { id, category: 'employee_work_location', value: 'makati', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      // Must check office_location column, NOT custom_fields JSONB
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('employees WHERE office_location'),
+        ['makati'],
+      );
+    });
+
+    it('should throw 409 when employee entity mapped column references item (employee_entity)', async () => {
+      const item = { id, category: 'employee_entity', value: 'holding_co', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      // Must check entity column, NOT custom_fields JSONB
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('employees WHERE entity'),
+        ['holding_co'],
+      );
+    });
+
+    it('should throw 409 when employee custom_fields JSONB contains item value (employee_cost_center)', async () => {
+      const item = { id, category: 'employee_cost_center', value: 'cc_100', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      // Key is derived by stripping 'employee_' prefix → 'cost_center'
+      expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('custom_fields @>'), [
+        JSON.stringify({ cost_center: 'cc_100' }),
+      ]);
+    });
+
+    it('should throw 409 when provider JSONB array contains item value (language)', async () => {
+      const item = { id, category: 'language', value: 'filipino_tagalog', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('languages @>'), [
+        JSON.stringify(['filipino_tagalog']),
+      ]);
+    });
+
+    it('should throw 409 when provider JSONB array contains item value (dialect)', async () => {
+      const item = { id, category: 'dialect', value: 'tagalog_metro_manila', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('dialects @>'), [
+        JSON.stringify(['tagalog_metro_manila']),
+      ]);
+    });
+
+    it('should throw 409 when account varchar column references item (account_type)', async () => {
+      const item = { id, category: 'account_type', value: 'private_company', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('accounts WHERE account_type'),
+        ['private_company'],
+      );
+    });
+
+    it('should throw 409 when account varchar column references item (infomercials_format)', async () => {
+      const item = { id, category: 'infomercials_format', value: 'email', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('accounts WHERE infomercials_format'),
+        ['email'],
+      );
+    });
+
+    it('should throw 409 when account_poc designation references item (poc_type)', async () => {
+      const item = { id, category: 'poc_type', value: 'primary', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('account_pocs WHERE designation'),
+        ['primary'],
+      );
+    });
+
+    it('should throw 409 when contract program_type references item (eap_plan_type)', async () => {
+      const item = { id, category: 'eap_plan_type', value: 'standard', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('contracts WHERE program_type'),
+        ['standard'],
+      );
+    });
+
+    it('should throw 409 when service_code category references item (service_code_category)', async () => {
+      const item = { id, category: 'service_code_category', value: 'individual', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('service_codes WHERE category'),
+        ['individual'],
+      );
+    });
+
+    it('should throw 409 when contract nested JSONB contains modality value (modality)', async () => {
+      const item = { id, category: 'modality', value: 'face_to_face', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining("alloc -> 'modalities'"),
+        [JSON.stringify(['face_to_face'])],
+      );
+    });
+
+    it('should allow delete when category has no known usage table (custom_flag)', async () => {
+      const item = { id, category: 'custom_flag', value: 'x', isSystem: false };
+      repository.findOne.mockResolvedValue(item as any);
+
+      await service.softDelete(id, actorId);
+
+      // No DB query should be issued for unmapped categories
+      expect(dataSource.query).not.toHaveBeenCalled();
+      expect(repository.softDelete).toHaveBeenCalledWith(id);
     });
   });
 

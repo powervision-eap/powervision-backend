@@ -11,6 +11,199 @@ import { AuditService } from '../audit/audit.service';
 import { PaginatedResponseDto } from '@/common/dto';
 import { CreateReferenceItemDto, UpdateReferenceItemDto, ReorderItemDto } from './dto';
 
+// ── Category-aware usage checks ───────────────────────────────────────────────
+
+interface CategoryUsageCheck {
+  /** Exact category key or RegExp that matches item.category */
+  category: string | RegExp;
+  /** Returns a parameterized SQL EXISTS query and its positional params */
+  buildSql: (item: ReferenceItem) => { sql: string; params: unknown[] };
+}
+
+/**
+ * Maps each known reference-data category to the table/column(s) that store
+ * references to it.  Used by `ReferenceDataService.checkIsInUse()` to prevent
+ * deletion of items that are still actively referenced.
+ *
+ * Category → table/column mapping:
+ *   license_type              → providers.license_type_value       (varchar)
+ *   provider_type             → providers.provider_type_value      (varchar)
+ *   specialization            → providers.specializations          (jsonb array)
+ *   session_mode              → providers.session_modes            (jsonb array)
+ *   service_type              → providers.service_types            (jsonb array)
+ *   employee_department       → employees.department               (varchar)
+ *   employee_division         → employees.division                 (varchar)
+ *   employee_office_location  → employees.office_location          (varchar)
+ *   employee_business_unit    → employees.business_unit            (varchar)
+ *   employee_* (dynamic)      → employees.custom_fields            (jsonb object,
+ *                               key = category with 'employee_' prefix stripped)
+ *
+ * NOTE: specific employee_* entries MUST precede the dynamic RegExp fallback so
+ * that Array.find() matches the more-specific rule first.
+ */
+const CATEGORY_USAGE_CHECKS: CategoryUsageCheck[] = [
+  // ── Provider varchar columns ──────────────────────────────────────────────
+  {
+    category: 'license_type',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE license_type_value = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  {
+    category: 'provider_type',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE provider_type_value = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  // ── Provider JSONB array columns ──────────────────────────────────────────
+  {
+    category: 'specialization',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE specializations @> $1::jsonb AND deleted_at IS NULL)',
+      params: [JSON.stringify([item.value])],
+    }),
+  },
+  {
+    category: 'language',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE languages @> $1::jsonb AND deleted_at IS NULL)',
+      params: [JSON.stringify([item.value])],
+    }),
+  },
+  {
+    category: 'dialect',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE dialects @> $1::jsonb AND deleted_at IS NULL)',
+      params: [JSON.stringify([item.value])],
+    }),
+  },
+  {
+    category: 'session_mode',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE session_modes @> $1::jsonb AND deleted_at IS NULL)',
+      params: [JSON.stringify([item.value])],
+    }),
+  },
+  {
+    category: 'service_type',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE service_types @> $1::jsonb AND deleted_at IS NULL)',
+      params: [JSON.stringify([item.value])],
+    }),
+  },
+  // ── Account varchar columns ───────────────────────────────────────────────
+  {
+    category: 'account_type',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM accounts WHERE account_type = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  // ── Additional account varchar columns ───────────────────────────────────
+  {
+    category: 'infomercials_format',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM accounts WHERE infomercials_format = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  // ── Account POC varchar column ────────────────────────────────────────────
+  // poc_type reference values are stored in account_pocs.designation
+  {
+    category: 'poc_type',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM account_pocs WHERE designation = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  // ── Contract program_type (eap_plan_type options) ────────────────────────
+  {
+    category: 'eap_plan_type',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM contracts WHERE program_type = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  // ── Service code category ─────────────────────────────────────────────────
+  {
+    category: 'service_code_category',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM service_codes WHERE category = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  // ── Contract nested JSONB (modalities[] inside service_type_allocations[]) ─
+  {
+    category: 'modality',
+    buildSql: (item) => ({
+      // service_type_allocations is a JSONB array of objects, each of which may
+      // contain a "modalities" string array.  We unnest the outer array and check
+      // whether any element's "modalities" key contains the target value.
+      sql: `SELECT EXISTS (
+        SELECT 1 FROM contracts, jsonb_array_elements(service_type_allocations) AS alloc
+        WHERE deleted_at IS NULL
+          AND service_type_allocations IS NOT NULL
+          AND (alloc -> 'modalities') @> $1::jsonb
+      )`,
+      params: [JSON.stringify([item.value])],
+    }),
+  },
+  // ── Employee mapped columns (must precede dynamic employee_* catch-all) ───
+  // Category names match the reference_items.category seeded in migration
+  // 1776700000000-SeedEmployeeFieldCategories. mappedColumn values come from
+  // 1777000000000-CreateCustomFieldDefinitions.
+  {
+    category: 'employee_department',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM employees WHERE department = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  {
+    category: 'employee_division',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM employees WHERE division = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  {
+    // fieldKey: 'work_location', mappedColumn: 'office_location'
+    category: 'employee_work_location',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM employees WHERE office_location = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  {
+    category: 'employee_business_unit',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM employees WHERE business_unit = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  {
+    // fieldKey: 'entity', mappedColumn: 'entity'
+    category: 'employee_entity',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM employees WHERE entity = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
+  // ── Dynamic employee custom_fields catch-all (remaining employee_* categories) ──
+  {
+    category: /^employee_/,
+    buildSql: (item) => {
+      const fieldKey = item.category.replace('employee_', '');
+      return {
+        sql: 'SELECT EXISTS (SELECT 1 FROM employees WHERE custom_fields @> $1::jsonb AND deleted_at IS NULL)',
+        params: [JSON.stringify({ [fieldKey]: item.value })],
+      };
+    },
+  },
+];
+
 @Injectable()
 export class ReferenceDataService {
   /**
@@ -194,6 +387,8 @@ export class ReferenceDataService {
       throw new BadRequestException('System reference items cannot be deleted');
     }
 
+    await this.checkIsInUse(item);
+
     await this.referenceItemRepository.softDelete(id);
 
     await this.auditService.log({
@@ -232,6 +427,31 @@ export class ReferenceDataService {
   }
 
   // ------------------------------------------------------------------ private
+
+  /**
+   * Throws `ConflictException` if `item` is currently referenced by any active
+   * provider or employee record.
+   *
+   * Looks up the appropriate EXISTS query from `CATEGORY_USAGE_CHECKS`.
+   * Categories with no entry in the map are silently allowed (nothing references them).
+   */
+  private async checkIsInUse(item: ReferenceItem): Promise<void> {
+    const check = CATEGORY_USAGE_CHECKS.find((c) =>
+      typeof c.category === 'string'
+        ? c.category === item.category
+        : c.category.test(item.category),
+    );
+
+    if (!check) return;
+
+    const { sql, params } = check.buildSql(item);
+
+    const rows: Array<{ exists: boolean }> = await this.dataSource.query(sql, params);
+
+    if (rows.length > 0 && rows[0]?.exists) {
+      throw new ConflictException('This item is in use and cannot be deleted');
+    }
+  }
 
   private bustCache(): void {
     this.cache.clear();
