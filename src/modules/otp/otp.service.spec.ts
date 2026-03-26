@@ -87,7 +87,7 @@ describe('OtpService', () => {
         'send-otp',
         expect.objectContaining({
           to: 'user@test.com',
-          subject: expect.stringContaining('Login Code'),
+          subject: expect.stringContaining('Verification Code'),
         }),
       );
     });
@@ -100,7 +100,7 @@ describe('OtpService', () => {
       expect(emailQueue.add).toHaveBeenCalledWith(
         'send-otp',
         expect.objectContaining({
-          subject: expect.stringContaining('Password Reset'),
+          subject: expect.stringContaining('Password Reset Code'),
         }),
       );
     });

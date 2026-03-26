@@ -17,6 +17,7 @@ export interface EmailJobData {
 interface ResolvedEmailContent {
   htmlContent: string;
   subject: string;
+  plainText?: string;
 }
 
 /**
@@ -66,13 +67,14 @@ export class EmailProcessor extends WorkerHost {
     const maskedEmail = job.data.to ? job.data.to.replace(/(.{2}).*(@.*)/, '$1***$2') : '[MISSING]';
     this.logger.log(`Processing email job ${job.id} to ${maskedEmail}`);
 
-    const { htmlContent, subject } = await this.resolveEmailContent(job);
+    const { htmlContent, subject, plainText } = await this.resolveEmailContent(job);
 
     await this.azureEmailService.sendEmail({
       to: job.data.to,
       subject,
       body: htmlContent,
       isHtml: true,
+      ...(plainText && { plainText }),
     });
 
     this.logger.log(`Email job ${job.id} completed`);
@@ -101,7 +103,12 @@ export class EmailProcessor extends WorkerHost {
       const renderedSubject = template.subject.includes('{{')
         ? this.emailTemplatesService.renderTemplate(template.subject, vars)
         : template.subject;
-      return { htmlContent: rendered, subject: renderedSubject };
+      // Include plain text alternative when the template provides bodyText — improves
+      // deliverability and spam score (multipart/alternative is best practice for HTML emails).
+      const plainText = template.bodyText
+        ? this.emailTemplatesService.renderTemplate(template.bodyText, vars)
+        : undefined;
+      return { htmlContent: rendered, subject: renderedSubject, plainText };
     } catch (error) {
       if (error instanceof NotFoundException) {
         this.logger.warn(

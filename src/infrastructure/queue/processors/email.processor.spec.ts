@@ -24,6 +24,7 @@ describe('EmailProcessor', () => {
     emailTemplatesService = {
       findByCode: jest.fn(),
       renderFullTemplate: jest.fn(),
+      renderTemplate: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -123,6 +124,45 @@ describe('EmailProcessor', () => {
         subject: 'Welcome from Template',
         body: renderedHtml,
         isHtml: true,
+      });
+    });
+
+    it('should pass plainText when template has bodyText', async () => {
+      const mockTemplate = {
+        subject: 'Your Login Verification Code',
+        bodyHtml: '<p>Code: <strong>{{otpCode}}</strong></p>',
+        bodyText: 'Your login code is: {{otpCode}}. Expires in 5 minutes.',
+      } as any;
+      const renderedHtml = '<p>Code: <strong>123456</strong></p>';
+      const renderedText = 'Your login code is: 123456. Expires in 5 minutes.';
+
+      (emailTemplatesService.findByCode as jest.Mock).mockResolvedValue(mockTemplate);
+      (emailTemplatesService.renderFullTemplate as jest.Mock).mockResolvedValue(renderedHtml);
+      (emailTemplatesService.renderTemplate as jest.Mock).mockReturnValue(renderedText);
+
+      const jobData: EmailJobData = {
+        to: 'user@example.com',
+        subject: 'Fallback Subject',
+        htmlContent: '<p>Fallback</p>',
+        templateCode: 'OTP_LOGIN',
+        templateVariables: { otpCode: '123456' },
+      };
+
+      const mockJob = {
+        id: 'job-plaintext',
+        data: jobData,
+      } as unknown as Job<EmailJobData>;
+
+      azureEmailService.sendEmail.mockResolvedValue(undefined);
+
+      await processor.process(mockJob);
+
+      expect(azureEmailService.sendEmail).toHaveBeenCalledWith({
+        to: 'user@example.com',
+        subject: 'Your Login Verification Code',
+        body: renderedHtml,
+        isHtml: true,
+        plainText: renderedText,
       });
     });
 
