@@ -1,5 +1,6 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Patch,
@@ -77,15 +78,29 @@ export class UsersController {
    */
   @Get(':id/calendar')
   @NoCache()
-  @RequirePermission('user_role_security', 'read')
-  @ApiOperation({ summary: 'Get Outlook calendar events for any user with an org-domain email' })
+  @ApiOperation({
+    summary:
+      'Get Outlook calendar events for the requesting user (self-only; admins can fetch any user)',
+  })
   @ApiQuery({ name: 'start', required: true, description: 'ISO start date' })
   @ApiQuery({ name: 'end', required: true, description: 'ISO end date' })
   async getCalendar(
     @Param('id') id: string,
     @Query('start') start: string,
     @Query('end') end: string,
+    @CurrentUser('sub') actorId: string,
+    @CurrentUser('role') actorRole: string,
   ) {
+    // Self-only access: any authenticated user can fetch their own calendar.
+    // Admins (Super_Admin, InformationSystems_Admin, SystemsMaintenance_Admin)
+    // can fetch any user's calendar (e.g. for support/debugging).
+    const ADMIN_ROLES = ['Super_Admin', 'InformationSystems_Admin', 'SystemsMaintenance_Admin'];
+    const isAdmin = ADMIN_ROLES.includes(actorRole);
+
+    if (id !== actorId && !isAdmin) {
+      throw new ForbiddenException('You can only view your own calendar');
+    }
+
     const user = await this.usersService.findById(id);
     return this.outlookService.getProviderCalendar(user.email, new Date(start), new Date(end));
   }
