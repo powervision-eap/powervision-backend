@@ -11,7 +11,8 @@ import { EmailTemplatesService } from '@/modules/email-templates/email-templates
  */
 const FALLBACK_PASSWORD_RESET_HTML = `
 <p>A password reset was requested for your PowerVision account (<strong>{{recipientEmail}}</strong>).</p>
-<p><a href="{{resetLink}}">Click here to reset your password</a> — this link expires in <strong>{{expiresIn}}</strong>.</p>
+<p>Please click the link below to reset your password:<br><a href="{{resetLink}}">Reset Password</a></p>
+<p>This link expires in <strong>{{expiresIn}}</strong>.</p>
 <p>If you did not request this, please ignore this email.</p>
 `;
 const FALLBACK_PASSWORD_RESET_SUBJECT = 'Reset Your PowerVision Password';
@@ -188,7 +189,7 @@ export class AzureEmailService {
 
     const variables = {
       resetLink: resetUrl,
-      expiresIn: '1 hour',
+      expiresIn: '24 hours',
       recipientEmail: email,
     };
 

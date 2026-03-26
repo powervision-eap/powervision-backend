@@ -1084,12 +1084,12 @@ async function seed() {
                 We received a request to reset the password for your PowerVision account (<strong>{{recipientEmail}}</strong>).
               </p>
               <p class="message">
-                Click the button below to create a new password:
+                Please click the link below to reset your password:
               </p>
               <a href="{{resetLink}}" class="cta-button">Reset Password</a>
               
               <div class="expiry-notice">
-                <p><strong>⏱ Important:</strong> This link will expire in <strong>{{expiresIn}}</strong> for security reasons.</p>
+                <p>This link expires in <strong>{{expiresIn}}</strong>.</p>
               </div>
               
               <p class="security-notice">

@@ -326,10 +326,9 @@ export class AuthService {
       userId: user.id,
       tokenHash,
       tokenPrefix,
-      // Password reset token expires in 1 hour (OWASP recommendation for healthcare environments)
-      // This short window balances security with usability. Alternative: 24 hours for less sensitive contexts.
-      // Sprint 1 Requirement: 1-hour expiry aligns with SOC 2 Type II compliance and HIPAA guidelines.
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      // Password reset token expires in 24 hours (client requirement per TC-3.4).
+      // EAP context: 24-hour window balances usability with security for this platform.
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     });
     await this.resetTokenRepository.save(resetToken);
 
