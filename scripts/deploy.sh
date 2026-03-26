@@ -346,6 +346,29 @@ else
   ok "No migration needed"
 fi
 
+step "Syncing Azure AD / Graph client secret into backend-secrets"
+# AZURE-AD-CLIENT-SECRET (Key Vault) → AZURE_AD_CLIENT_SECRET (K8s secret key).
+# Both AZURE_AD_CLIENT_SECRET and MICROSOFT_GRAPH_CLIENT_SECRET env vars reference
+# this same K8s key (see k8s/base/deployment.yaml). Without it, Outlook Calendar
+# integration runs in no-op mode and returns 0 events — silently, because both
+# secretKeyRefs are optional:true.
+# This step is idempotent: patch add is a no-op if the key already has the right value.
+GRAPH_SECRET=$(az keyvault secret show \
+  --vault-name "$KEY_VAULT" \
+  --name "AZURE-AD-CLIENT-SECRET" \
+  --query value -o tsv 2>/dev/null || true)
+if [ -n "$GRAPH_SECRET" ]; then
+  GRAPH_SECRET_B64=$(echo -n "$GRAPH_SECRET" | base64)
+  kubectl patch secret backend-secrets -n "$NAMESPACE" --type='json' \
+    -p="[{\"op\":\"add\",\"path\":\"/data/AZURE_AD_CLIENT_SECRET\",\"value\":\"$GRAPH_SECRET_B64\"}]" \
+    2>/dev/null || \
+  kubectl patch secret backend-secrets -n "$NAMESPACE" --type='json' \
+    -p="[{\"op\":\"replace\",\"path\":\"/data/AZURE_AD_CLIENT_SECRET\",\"value\":\"$GRAPH_SECRET_B64\"}]"
+  ok "AZURE_AD_CLIENT_SECRET synced into backend-secrets"
+else
+  warn "AZURE-AD-CLIENT-SECRET not found in Key Vault — Outlook Calendar will run in no-op mode"
+fi
+
 step "Deploying with Kustomize ($TARGET_ENV)"
 cd "k8s/overlays/$K8S_OVERLAY"
 kustomize edit set image \
