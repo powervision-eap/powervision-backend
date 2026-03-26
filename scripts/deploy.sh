@@ -365,8 +365,12 @@ kubectl rollout status deployment/backend \
   --timeout=300s
 
 step "Health check"
-kubectl wait --for=condition=ready pod \
-  -l app=powervision,component=backend \
+# Wait only for pods that are NOT terminating (i.e. not in DeletionTimestamp state).
+# `kubectl wait --for=condition=ready` with a label selector includes terminating pods,
+# which always time out — causing false-negative failures after every rolling update.
+# Instead, wait for the deployment's ready replica count to reach the desired count.
+kubectl wait deployment/backend \
+  --for=jsonpath='{.status.readyReplicas}'=1 \
   --namespace="$NAMESPACE" \
   --timeout=120s
 
