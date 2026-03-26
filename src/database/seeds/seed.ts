@@ -66,7 +66,7 @@ dotenv.config();
  *
  * All 42 entities registered for synchronize/migrations.
  * Seeds: roles, permissions, super admin, service codes, problem categories,
- *        assessment templates, email templates, FAQ content.
+ *        screening templates, email templates, FAQ content.
  */
 async function seed() {
   const dataSource = new DataSource({
@@ -113,7 +113,7 @@ async function seed() {
       // Phase 7 - Critical Cases
       RiskFactor,
       SafetyPlan,
-      // Phase 9 - Assessments
+      // Phase 9 - Screenings
       AssessmentTemplate,
       AssessmentResponse,
       AccountAssessmentConfig,
@@ -569,7 +569,7 @@ async function seed() {
   }
   console.log(`Seeded ${problemCategoryData.length} primary presenting issue categories`);
 
-  // 6. Seed assessment templates (WOS, GAD-7, PHQ-9)
+  // 6. Seed screening templates (WOS, GAD-7, PHQ-9)
   const assessmentTemplates = [
     {
       code: 'WOS',
@@ -842,7 +842,7 @@ async function seed() {
       await assessmentTemplateRepo.save(assessmentTemplateRepo.create(data));
     }
   }
-  console.log(`Seeded ${assessmentTemplates.length} assessment templates`);
+  console.log(`Seeded ${assessmentTemplates.length} screening templates`);
 
   // 7. Seed default email templates
   const emailTemplates: Array<{

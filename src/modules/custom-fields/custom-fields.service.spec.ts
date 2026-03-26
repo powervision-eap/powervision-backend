@@ -434,9 +434,14 @@ describe('CustomFieldsService', () => {
     it('should soft-delete a non-system field', async () => {
       const field = { ...mockField, isSystem: false } as CustomFieldDefinition;
       repository.findOne.mockResolvedValue(field as any);
+      dataSource.query.mockResolvedValueOnce([{ exists: false }]);
 
       await service.softDelete('cf-uuid', actorId);
 
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('EXISTS'),
+        expect.any(Array),
+      );
       expect(repository.softDelete).toHaveBeenCalledWith('cf-uuid');
       expect(auditService.log).toHaveBeenCalledWith({
         action: 'DELETE',
@@ -462,6 +467,80 @@ describe('CustomFieldsService', () => {
       repository.findOne.mockResolvedValue(null);
 
       await expect(service.softDelete('bad-id', actorId)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // checkIsInUse (via softDelete)
+  // --------------------------------------------------------------------------
+
+  describe('checkIsInUse (via softDelete)', () => {
+    it('should throw ConflictException when mapped-column field is in use', async () => {
+      const field = { ...mockField, isSystem: false } as CustomFieldDefinition;
+      repository.findOne.mockResolvedValue(field as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete('cf-uuid', actorId)).rejects.toThrow(ConflictException);
+      await expect(service.softDelete('cf-uuid', actorId)).rejects.toThrow('in use');
+      expect(repository.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('should throw ConflictException when JSONB dynamic field is in use', async () => {
+      const dynamicField = {
+        id: 'cf-dyn',
+        accountId,
+        formTarget: 'employee',
+        fieldKey: 'team',
+        label: 'Team',
+        fieldType: 'select' as const,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 0,
+        mappedColumn: null,
+      } as CustomFieldDefinition;
+      repository.findOne.mockResolvedValue(dynamicField as any);
+      dataSource.query.mockResolvedValue([{ exists: true }]);
+
+      await expect(service.softDelete('cf-dyn', actorId)).rejects.toThrow(ConflictException);
+      expect(repository.softDelete).not.toHaveBeenCalled();
+      expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('custom_fields'), [
+        'team',
+        accountId,
+      ]);
+    });
+
+    it('should soft-delete when mapped-column field is NOT in use', async () => {
+      const field = { ...mockField, isSystem: false } as CustomFieldDefinition;
+      repository.findOne.mockResolvedValue(field as any);
+      dataSource.query.mockResolvedValue([{ exists: false }]);
+
+      await service.softDelete('cf-uuid', actorId);
+
+      expect(repository.softDelete).toHaveBeenCalledWith('cf-uuid');
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'DELETE', entityId: 'cf-uuid', actorId }),
+      );
+    });
+
+    it('should soft-delete when JSONB dynamic field is NOT in use', async () => {
+      const dynamicField = {
+        id: 'cf-dyn',
+        accountId,
+        formTarget: 'employee',
+        fieldKey: 'team',
+        label: 'Team',
+        fieldType: 'select' as const,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 0,
+        mappedColumn: null,
+      } as CustomFieldDefinition;
+      repository.findOne.mockResolvedValue(dynamicField as any);
+      dataSource.query.mockResolvedValue([{ exists: false }]);
+
+      await service.softDelete('cf-dyn', actorId);
+
+      expect(repository.softDelete).toHaveBeenCalledWith('cf-dyn');
     });
   });
 

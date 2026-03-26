@@ -17,6 +17,18 @@ export interface FieldUsageCounts {
   options: Record<string, number>;
 }
 
+/**
+ * Allowlist of employee table columns that may appear as mappedColumn.
+ * Shared by getUsageCounts() and checkIsInUse() to prevent SQL injection
+ * via interpolated column identifiers.
+ */
+const ALLOWED_MAPPED_COLUMNS = new Set([
+  'department',
+  'division',
+  'office_location',
+  'business_unit',
+]);
+
 @Injectable()
 export class CustomFieldsService {
   constructor(
@@ -167,6 +179,7 @@ export class CustomFieldsService {
       throw new BadRequestException('System fields cannot be deleted');
     }
 
+    await this.checkIsInUse(item);
     await this.repo.softDelete(id);
 
     await this.auditService.log({
@@ -197,14 +210,7 @@ export class CustomFieldsService {
     const options: Record<string, number> = {};
 
     // ── Query 1: All mapped columns in one shot ──
-    // Allowlist of employee table columns that may appear as mappedColumn.
-    // Guards against future seed data mistakes; column names must be simple identifiers.
-    const ALLOWED_MAPPED_COLUMNS = new Set([
-      'department',
-      'division',
-      'office_location',
-      'business_unit',
-    ]);
+    // ALLOWED_MAPPED_COLUMNS is defined at module level and shared with checkIsInUse().
 
     const mappedDefs = defs.filter((d) => d.mappedColumn);
     if (mappedDefs.length > 0) {
@@ -271,5 +277,53 @@ export class CustomFieldsService {
     }
 
     return { fields, options };
+  }
+
+  /**
+   * Guards against deleting a custom field definition that is actively referenced
+   * by employee records. Mirrors the checkIsInUse pattern in ReferenceDataService.
+   * Note: softDelete() rejects system fields before reaching this method, so
+   * field.accountId is guaranteed non-null for all callers.
+   */
+  private async checkIsInUse(field: CustomFieldDefinition): Promise<void> {
+    if (field.accountId === null) {
+      // System fields (accountId = null) are guarded by softDelete() before this
+      // method is reached, but guard here defensively: WHERE account_id = NULL
+      // never matches in PostgreSQL, so we must not proceed with a null value.
+      return;
+    }
+
+    let rows: Array<{ exists: boolean }>;
+
+    if (field.mappedColumn) {
+      if (!ALLOWED_MAPPED_COLUMNS.has(field.mappedColumn)) {
+        throw new Error(`Unexpected mappedColumn value: ${field.mappedColumn}`);
+      }
+      rows = await this.dataSource.query(
+        `SELECT EXISTS (
+           SELECT 1 FROM "employees"
+           WHERE "${field.mappedColumn}" IS NOT NULL
+             AND "${field.mappedColumn}" != ''
+             AND "deleted_at" IS NULL
+             AND "account_id" = $1
+         ) AS "exists"`,
+        [field.accountId],
+      );
+    } else {
+      rows = await this.dataSource.query(
+        `SELECT EXISTS (
+           SELECT 1 FROM "employees"
+           WHERE "custom_fields" ->> $1 IS NOT NULL
+             AND "custom_fields" ->> $1 != ''
+             AND "deleted_at" IS NULL
+             AND "account_id" = $2
+         ) AS "exists"`,
+        [field.fieldKey, field.accountId],
+      );
+    }
+
+    if (rows.length > 0 && rows[0]?.exists) {
+      throw new ConflictException('This field is in use by employees and cannot be deleted');
+    }
   }
 }
