@@ -1086,6 +1086,60 @@ describe('AuthService', () => {
     });
   });
 
+  // ── validateResetToken ──────────────────────────────────────────────────────
+  // Pre-flight check called by the reset-password page on mount.
+  // Determines whether "Link Expired or Invalid" UI shows before the user
+  // interacts with the form (TC-3.7).  Zero tests here was the reason every
+  // reset link ever showed "Link Expired or Invalid" — the hash-mismatch and
+  // not-found paths were never verified at the service layer.
+
+  describe('validateResetToken', () => {
+    const RAW_TOKEN = 'abcdefghijklmnop_suffix';
+    const TOKEN_PREFIX = RAW_TOKEN.substring(0, 16); // 'abcdefghijklmnop'
+
+    const validDbToken = {
+      id: 'token-1',
+      userId: 'user-1',
+      tokenHash: 'hashed-token',
+      tokenPrefix: TOKEN_PREFIX,
+      isUsed: false,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    };
+
+    it('returns { valid: true } when token exists, is unused, not expired, and hash matches', async () => {
+      resetTokenRepo.findOne.mockResolvedValue(validDbToken);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      const result = await service.validateResetToken(RAW_TOKEN);
+
+      expect(result).toEqual({ valid: true });
+      expect(resetTokenRepo.findOne).toHaveBeenCalledWith({
+        where: expect.objectContaining({ tokenPrefix: TOKEN_PREFIX, isUsed: false }),
+      });
+      expect(bcrypt.compare).toHaveBeenCalledWith(RAW_TOKEN, validDbToken.tokenHash);
+    });
+
+    it('returns { valid: false } when token is not found (used, expired, or non-existent)', async () => {
+      // Covers all three "not found" cases: isUsed:true, expiresAt<=now, no record.
+      resetTokenRepo.findOne.mockResolvedValue(null);
+
+      const result = await service.validateResetToken(RAW_TOKEN);
+
+      expect(result).toEqual({ valid: false });
+      // bcrypt.compare must NOT be called on a null record — would throw with null hash
+      expect(bcrypt.compare).not.toHaveBeenCalled();
+    });
+
+    it('returns { valid: false } when token record exists but hash does not match (tampered token)', async () => {
+      resetTokenRepo.findOne.mockResolvedValue(validDbToken);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      const result = await service.validateResetToken(RAW_TOKEN);
+
+      expect(result).toEqual({ valid: false });
+    });
+  });
+
   describe('refreshToken', () => {
     it('should return new tokens with valid refresh token', async () => {
       const rawToken = 'valid-refresh-token';
