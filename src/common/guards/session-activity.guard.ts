@@ -99,7 +99,11 @@ export class SessionActivityGuard implements CanActivate {
     });
 
     if (!session) {
-      throw new UnauthorizedException('Session expired due to inactivity');
+      // No active session means it was revoked externally — most commonly by a
+      // concurrent login from another browser or device (issueTokens revokes all
+      // sessions on new login). Distinct message so the frontend can show a
+      // specific "signed in from another device" warning instead of generic expiry.
+      throw new UnauthorizedException('Session revoked by concurrent login');
     }
 
     const config = await this.getTimeoutConfig();
