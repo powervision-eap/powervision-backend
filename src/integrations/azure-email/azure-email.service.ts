@@ -189,7 +189,7 @@ export class AzureEmailService {
 
     const variables = {
       resetLink: resetUrl,
-      expiresIn: '24 hours',
+      expiresIn: '1 hour',
       recipientEmail: email,
     };
 
