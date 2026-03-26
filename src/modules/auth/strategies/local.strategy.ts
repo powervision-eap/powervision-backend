@@ -14,7 +14,7 @@ export class LocalStrategy extends PassportStrategy(Strategy) {
     const user = await this.authService.validateUser(email, password);
     if (!user) {
       throw new UnauthorizedException(
-        'The email or password you entered is incorrect. Please check your details and try again.',
+        "Sorry, we couldn't sign you in. Please check if you entered a correct email and password, or reset your password.",
       );
     }
     return user;
