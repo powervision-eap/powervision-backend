@@ -27,6 +27,7 @@ const ALLOWED_MAPPED_COLUMNS = new Set([
   'division',
   'office_location',
   'business_unit',
+  'entity',
 ]);
 
 @Injectable()
