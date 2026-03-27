@@ -2,12 +2,6 @@ import { Entity, Column, Index, ManyToOne, JoinColumn } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { User } from './user.entity';
 
-export const VAT_STATUS = ['vat_registered', 'non_vat', 'vat_exempt', 'zero_rated'] as const;
-export type VatStatus = (typeof VAT_STATUS)[number];
-
-export const ACCOUNT_TYPE = ['government_agency', 'ngo', 'private_company'] as const;
-export type AccountType = (typeof ACCOUNT_TYPE)[number];
-
 export const INDUSTRY = [
   'technology',
   'healthcare',
@@ -72,7 +66,7 @@ export class Account extends BaseEntity {
   brandName: string | null;
 
   @Column({ name: 'vat_status', type: 'varchar', length: 20, nullable: true })
-  vatStatus: VatStatus | null;
+  vatStatus: string | null;
 
   @Column({ type: 'varchar', length: 20, nullable: true })
   tin: string | null;
