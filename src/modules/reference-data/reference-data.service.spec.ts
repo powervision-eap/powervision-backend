@@ -749,18 +749,6 @@ describe('ReferenceDataService', () => {
       ]);
     });
 
-    it('should throw 409 when provider JSONB array contains item value (dialect)', async () => {
-      const item = { id, category: 'dialect', value: 'tagalog_metro_manila', isSystem: false };
-      repository.findOne.mockResolvedValue(item as any);
-      dataSource.query.mockResolvedValue([{ exists: true }]);
-
-      await expect(service.softDelete(id, actorId)).rejects.toThrow(ConflictException);
-      expect(repository.softDelete).not.toHaveBeenCalled();
-      expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('dialects @>'), [
-        JSON.stringify(['tagalog_metro_manila']),
-      ]);
-    });
-
     it('should throw 409 when account varchar column references item (account_type)', async () => {
       const item = { id, category: 'account_type', value: 'private_company', isSystem: false };
       repository.findOne.mockResolvedValue(item as any);

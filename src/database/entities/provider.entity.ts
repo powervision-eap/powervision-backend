@@ -108,13 +108,6 @@ export class Provider extends BaseEntity {
   languages: string[] | null;
 
   /**
-   * Dialects the provider can use during sessions.
-   * Stores reference-data values from category `dialect` (e.g. `tagalog`, `cebuano`).
-   */
-  @Column({ type: 'jsonb', nullable: true })
-  dialects: string[] | null;
-
-  /**
    * Session delivery modalities the provider supports.
    * Stores reference-data values from category `modality`
    * (e.g. `online`, `face_to_face`, `pv_office`, `client_office`).

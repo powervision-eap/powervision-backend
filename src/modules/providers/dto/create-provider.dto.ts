@@ -191,16 +191,6 @@ export class CreateProviderDto {
   @ApiPropertyOptional({
     type: [String],
     description:
-      'Dialects the provider can use during sessions (reference-data values from category `dialect`)',
-  })
-  @IsArray()
-  @IsString({ each: true })
-  @IsOptional()
-  dialects?: string[];
-
-  @ApiPropertyOptional({
-    type: [String],
-    description:
       'Session delivery modalities the provider supports (reference-data values from category `modality`, e.g. online, face_to_face)',
   })
   @IsArray()

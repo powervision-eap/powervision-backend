@@ -73,13 +73,6 @@ const CATEGORY_USAGE_CHECKS: CategoryUsageCheck[] = [
     }),
   },
   {
-    category: 'dialect',
-    buildSql: (item) => ({
-      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE dialects @> $1::jsonb AND deleted_at IS NULL)',
-      params: [JSON.stringify([item.value])],
-    }),
-  },
-  {
     category: 'session_mode',
     buildSql: (item) => ({
       sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE session_modes @> $1::jsonb AND deleted_at IS NULL)',
