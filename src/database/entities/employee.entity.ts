@@ -2,6 +2,7 @@ import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { Account } from './account.entity';
 import { User } from './user.entity';
+import { Role } from './role.entity';
 
 @Index(['accountId'])
 @Index(['employeeNumber', 'accountId'])
@@ -109,6 +110,19 @@ export class Employee extends BaseEntity {
   /** Dynamic custom field values — keyed by CustomFieldDefinition.fieldKey */
   @Column({ name: 'custom_fields', type: 'jsonb', default: '{}' })
   customFields: Record<string, string>;
+
+  /**
+   * Role assigned to this employee for mobile-app RBAC.
+   * Defaults to Regular_User for all client employees.
+   * Internal PV staff with mobile access (e.g., EAPIntakeSupport_Staff)
+   * have their role set explicitly during onboarding.
+   */
+  @Column({ name: 'role_id', type: 'uuid', nullable: true })
+  roleId: string | null;
+
+  @ManyToOne(() => Role, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'role_id' })
+  roleEntity: Role | null;
 }
 
 export const EMPLOYEE_STATUS = ['pending', 'active', 'inactive', 'separated'] as const;

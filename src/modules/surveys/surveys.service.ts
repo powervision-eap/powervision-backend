@@ -1,9 +1,14 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import { SatisfactionSurvey, Session } from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
-import { SubmitSurveyDto } from './dto';
+import { SubmitSurveyDto, UpdateSurveyDto } from './dto';
 
 @Injectable()
 export class SurveysService {
@@ -54,6 +59,41 @@ export class SurveysService {
       entityId: saved.id,
       actorId: employeeId,
       newValue: { sessionId: dto.sessionId, overallRating: dto.overallRating },
+    });
+
+    return saved;
+  }
+
+  async updateSurvey(surveyId: string, employeeId: string, dto: UpdateSurveyDto) {
+    const survey = await this.surveyRepository.findOne({
+      where: { id: surveyId, deletedAt: IsNull() },
+    });
+    if (!survey) {
+      throw new NotFoundException('Survey not found');
+    }
+    if (survey.employeeId !== employeeId) {
+      throw new ForbiddenException("Cannot edit another employee's survey");
+    }
+
+    const previousSurvey = { ...survey };
+
+    if (dto.overallRating !== undefined) survey.overallRating = dto.overallRating;
+    if (dto.counselorRating !== undefined) survey.counselorRating = dto.counselorRating;
+    if (dto.comments !== undefined) survey.comments = dto.comments;
+    if (dto.isAnonymous !== undefined) survey.isAnonymous = dto.isAnonymous;
+
+    const saved = await this.surveyRepository.save(survey);
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'satisfaction_survey',
+      entityId: saved.id,
+      actorId: employeeId,
+      oldValue: {
+        overallRating: previousSurvey.overallRating,
+        counselorRating: previousSurvey.counselorRating,
+      },
+      newValue: { overallRating: saved.overallRating, counselorRating: saved.counselorRating },
     });
 
     return saved;

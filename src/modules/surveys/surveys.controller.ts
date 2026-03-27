@@ -1,7 +1,7 @@
-import { Controller, Get, Post, Body, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Query, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { SurveysService } from './surveys.service';
-import { SubmitSurveyDto } from './dto';
+import { SubmitSurveyDto, UpdateSurveyDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 
@@ -16,6 +16,22 @@ export class SurveysController {
   @ApiOperation({ summary: 'Submit a post-session satisfaction survey' })
   async submit(@CurrentUser('sub') employeeId: string, @Body() dto: SubmitSurveyDto) {
     return this.surveysService.submit(employeeId, dto);
+  }
+
+  /**
+   * Edit an existing survey (allowed for roles with mobile_feedback: 'write' or above,
+   * which maps to canCreate + canUpdate flags).
+   * Employees can only edit their own surveys.
+   */
+  @Patch(':id')
+  @RequirePermission('mobile_feedback', 'update')
+  @ApiOperation({ summary: 'Edit a previously submitted satisfaction survey' })
+  async update(
+    @Param('id', ParseUUIDPipe) surveyId: string,
+    @CurrentUser('sub') employeeId: string,
+    @Body() dto: UpdateSurveyDto,
+  ) {
+    return this.surveysService.updateSurvey(surveyId, employeeId, dto);
   }
 
   /**

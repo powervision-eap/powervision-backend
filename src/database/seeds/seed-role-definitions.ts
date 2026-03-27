@@ -113,7 +113,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: true,
     cmsAccess: true,
-    mobileAccess: false,
+    mobileAccess: true,
   },
   {
     name: 'SystemsMaintenance_Admin',
@@ -140,7 +140,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: false,
+    mobileAccess: true,
   },
   {
     name: 'EAPCounseling_Counselor',
@@ -149,7 +149,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: false,
+    mobileAccess: true,
   },
   {
     name: 'EAPIntakeSupport_Manager',
@@ -176,7 +176,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: false,
+    mobileAccess: true,
   },
   {
     name: 'AccountManagement_Staff',
@@ -185,7 +185,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: false,
+    mobileAccess: true,
   },
   {
     name: 'TrainingServices_Manager',
@@ -194,7 +194,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: false,
+    mobileAccess: true,
   },
   {
     name: 'TrainingServices_Staff',
@@ -203,7 +203,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: false,
+    mobileAccess: true,
   },
   {
     name: 'Accounting_Manager',
@@ -260,7 +260,7 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
   ),
 
   InformationSystems_Admin: defaultPerms(
-    Object.fromEntries(ALL_CMS_MODULES.map((m) => [m, 'full'])) as Partial<
+    Object.fromEntries(ALL_MODULES.map((m) => [m, 'full'])) as Partial<
       Record<(typeof ALL_MODULES)[number], AL>
     >,
   ),
@@ -312,6 +312,11 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     feedbacks: 'read',
     dashboard: 'read',
     mobile_client_portal: 'write',
+    mobile_scheduler: 'read',
+    mobile_client_history: 'read',
+    mobile_feedback: 'read',
+    mobile_dashboard: 'read',
+    mobile_reports: 'read',
   }),
 
   EAPCounseling_Counselor: defaultPerms({
@@ -324,6 +329,11 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     assessments: 'write',
     dashboard: 'navigate',
     mobile_client_portal: 'write',
+    mobile_scheduler: 'read',
+    mobile_client_history: 'read',
+    mobile_feedback: 'read',
+    mobile_dashboard: 'navigate',
+    mobile_reports: 'none',
   }),
 
   EAPIntakeSupport_Manager: defaultPerms({
@@ -344,6 +354,7 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     mobile_client_history: 'read',
     mobile_feedback: 'read',
     mobile_dashboard: 'read',
+    mobile_reports: 'read',
   }),
 
   EAPIntakeSupport_Staff: defaultPerms({
@@ -359,7 +370,9 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     mobile_client_portal: 'read',
     mobile_scheduler: 'write',
     mobile_client_history: 'read',
+    mobile_feedback: 'read',
     mobile_dashboard: 'navigate',
+    mobile_reports: 'none',
   }),
 
   AccountManagement_Manager: defaultPerms({
@@ -374,6 +387,12 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     utilization_reports: 'full',
     regular_reports: 'read',
     dashboard: 'read',
+    mobile_client_portal: 'read',
+    mobile_scheduler: 'read',
+    mobile_client_history: 'read',
+    mobile_feedback: 'read',
+    mobile_dashboard: 'read',
+    mobile_reports: 'read',
   }),
 
   AccountManagement_Staff: defaultPerms({
@@ -387,6 +406,10 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     utilization_reports: 'read',
     regular_reports: 'read',
     dashboard: 'navigate',
+    mobile_client_portal: 'read',
+    mobile_scheduler: 'read',
+    mobile_client_history: 'read',
+    mobile_dashboard: 'navigate',
   }),
 
   TrainingServices_Manager: defaultPerms({
@@ -397,6 +420,11 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     utilization_reports: 'read',
     regular_reports: 'read',
     dashboard: 'navigate',
+    mobile_client_portal: 'read',
+    mobile_scheduler: 'read',
+    mobile_client_history: 'read',
+    mobile_dashboard: 'navigate',
+    mobile_reports: 'read',
   }),
 
   TrainingServices_Staff: defaultPerms({
@@ -405,6 +433,9 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     org_services_portal: 'write',
     org_services_log: 'write',
     dashboard: 'navigate',
+    mobile_client_portal: 'read',
+    mobile_scheduler: 'read',
+    mobile_dashboard: 'navigate',
   }),
 
   Accounting_Manager: defaultPerms({
@@ -445,7 +476,7 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     mobile_client_portal: 'write',
     mobile_scheduler: 'write',
     mobile_client_history: 'read',
-    mobile_feedback: 'create',
+    mobile_feedback: 'write',
     mobile_dashboard: 'read',
     mobile_reports: 'read',
   }),
@@ -462,7 +493,7 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     mobile_client_portal: 'write',
     mobile_scheduler: 'write',
     mobile_client_history: 'read',
-    mobile_feedback: 'create',
+    mobile_feedback: 'write',
     mobile_dashboard: 'read',
     mobile_reports: 'read',
   }),
