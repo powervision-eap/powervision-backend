@@ -2,10 +2,12 @@ name: CI/CD
 
 on:
   push:
-    branches: [main, develop, staging]
+    branches: [develop, staging, main]
+    paths:
+      - 'package.json'   # version bump is the only trigger for push runs
   pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches: [main]     # PRs to main always run (required status check)
+  workflow_dispatch:     # manual trigger always runs
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
