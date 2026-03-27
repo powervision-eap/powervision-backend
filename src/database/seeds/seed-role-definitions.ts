@@ -259,7 +259,9 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     >,
   ),
 
-  // IS Admin: full CMS + full mobile; audit trails read-only per matrix
+  // IS Admin: full CMS + full mobile; audit trails read-only per matrix.
+  // content_pages and settings_management are app-level modules not in the xlsx
+  // but required for CMS settings/content page access (TC-6.9 SSR guards).
   InformationSystems_Admin: defaultPerms({
     user_profile: 'full',
     user_role_security: 'full',
@@ -283,6 +285,8 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     assessments: 'full',
     feedbacks: 'full',
     dashboard: 'full',
+    content_pages: 'full',
+    settings_management: 'full',
     mobile_client_portal: 'full',
     mobile_scheduler: 'full',
     mobile_client_history: 'full',
@@ -297,7 +301,8 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     >,
   ),
 
-  // Managing Director: full CMS + mobile module rows (gated by mobileAccess=false)
+  // Managing Director: full CMS + mobile module rows (gated by mobileAccess=false).
+  // content_pages and settings_management: app-level modules for CMS settings (TC-6.9).
   AccountManagement_Admin: defaultPerms({
     user_profile: 'full',
     user_role_security: 'full',
@@ -320,6 +325,8 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     regular_reports: 'full',
     assessments: 'full',
     feedbacks: 'full',
+    content_pages: 'full',
+    settings_management: 'full',
     dashboard: 'full',
     mobile_client_portal: 'full',
     mobile_scheduler: 'full',
