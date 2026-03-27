@@ -34,9 +34,10 @@ import { legacyLevelToFlags } from '../entities/role-permission.entity';
  * role_permissions has no deleted_at (not a soft-delete table).
  */
 
-/** Role names whose permissions need reseeding. */
+/** Role names whose permissions need reseeding — all 14 changed roles. */
 const CHANGED_ROLES = [
   'InformationSystems_Admin',
+  'AccountManagement_Admin',
   'EAPCounseling_Manager',
   'EAPCounseling_Counselor',
   'EAPIntakeSupport_Manager',
@@ -45,20 +46,14 @@ const CHANGED_ROLES = [
   'AccountManagement_Staff',
   'TrainingServices_Manager',
   'TrainingServices_Staff',
+  'Accounting_Manager',
+  'Accounting_Staff',
   'Regular_User',
   'Regular_User_Admin',
 ] as const;
 
 /** Roles whose mobile_access flag changes from false to true. */
-const MOBILE_ACCESS_ENABLED = [
-  'InformationSystems_Admin',
-  'EAPCounseling_Manager',
-  'EAPCounseling_Counselor',
-  'AccountManagement_Manager',
-  'AccountManagement_Staff',
-  'TrainingServices_Manager',
-  'TrainingServices_Staff',
-] as const;
+const MOBILE_ACCESS_ENABLED = ['InformationSystems_Admin'] as const;
 
 export class ResyncMobilePermissions1778200000000 implements MigrationInterface {
   name = 'ResyncMobilePermissions1778200000000';

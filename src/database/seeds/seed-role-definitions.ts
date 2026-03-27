@@ -140,7 +140,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: true,
+    mobileAccess: false,
   },
   {
     name: 'EAPCounseling_Counselor',
@@ -149,7 +149,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: true,
+    mobileAccess: false,
   },
   {
     name: 'EAPIntakeSupport_Manager',
@@ -176,7 +176,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: true,
+    mobileAccess: false,
   },
   {
     name: 'AccountManagement_Staff',
@@ -185,7 +185,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: true,
+    mobileAccess: false,
   },
   {
     name: 'TrainingServices_Manager',
@@ -194,7 +194,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: true,
+    mobileAccess: false,
   },
   {
     name: 'TrainingServices_Staff',
@@ -203,7 +203,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     isSystem: true,
     adminAccess: false,
     cmsAccess: true,
-    mobileAccess: true,
+    mobileAccess: false,
   },
   {
     name: 'Accounting_Manager',
@@ -259,21 +259,10 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     >,
   ),
 
-  InformationSystems_Admin: defaultPerms(
-    Object.fromEntries(ALL_MODULES.map((m) => [m, 'full'])) as Partial<
-      Record<(typeof ALL_MODULES)[number], AL>
-    >,
-  ),
-
-  SystemsMaintenance_Admin: defaultPerms(
-    Object.fromEntries(ALL_MODULES.map((m) => [m, 'full'])) as Partial<
-      Record<(typeof ALL_MODULES)[number], AL>
-    >,
-  ),
-
-  AccountManagement_Admin: defaultPerms({
-    user_profile: 'read',
-    user_role_security: 'none',
+  // IS Admin: full CMS + full mobile; audit trails read-only per matrix
+  InformationSystems_Admin: defaultPerms({
+    user_profile: 'full',
+    user_role_security: 'full',
     counselor_availability: 'full',
     account_management: 'full',
     eap_contract: 'full',
@@ -294,204 +283,223 @@ export const ROLE_PERMISSIONS: Record<string, Record<string, AL>> = {
     assessments: 'full',
     feedbacks: 'full',
     dashboard: 'full',
+    mobile_client_portal: 'full',
+    mobile_scheduler: 'full',
+    mobile_client_history: 'full',
+    mobile_feedback: 'full',
+    mobile_dashboard: 'full',
+    mobile_reports: 'full',
   }),
 
-  EAPCounseling_Manager: defaultPerms({
-    user_profile: 'read',
+  SystemsMaintenance_Admin: defaultPerms(
+    Object.fromEntries(ALL_MODULES.map((m) => [m, 'full'])) as Partial<
+      Record<(typeof ALL_MODULES)[number], AL>
+    >,
+  ),
+
+  // Managing Director: full CMS + mobile module rows (gated by mobileAccess=false)
+  AccountManagement_Admin: defaultPerms({
+    user_profile: 'full',
+    user_role_security: 'full',
     counselor_availability: 'full',
-    scheduler_portal: 'read',
-    provider_portal: 'full',
-    session_log: 'full',
-    critical_case: 'full',
-    org_services_portal: 'write',
-    org_services_log: 'write',
-    provider_audit: 'read',
-    utilization_reports: 'read',
-    regular_reports: 'read',
-    assessments: 'write',
-    feedbacks: 'read',
-    dashboard: 'read',
-    mobile_client_portal: 'write',
-    mobile_scheduler: 'read',
-    mobile_client_history: 'read',
-    mobile_feedback: 'read',
-    mobile_dashboard: 'read',
-    mobile_reports: 'read',
-  }),
-
-  EAPCounseling_Counselor: defaultPerms({
-    user_profile: 'read',
-    counselor_availability: 'write',
-    scheduler_portal: 'read',
-    provider_portal: 'write',
-    session_log: 'write',
-    critical_case: 'write',
-    assessments: 'write',
-    dashboard: 'navigate',
-    mobile_client_portal: 'write',
-    mobile_scheduler: 'read',
-    mobile_client_history: 'read',
-    mobile_feedback: 'read',
-    mobile_dashboard: 'navigate',
-    mobile_reports: 'none',
-  }),
-
-  EAPIntakeSupport_Manager: defaultPerms({
-    user_profile: 'read',
-    counselor_availability: 'write',
-    scheduler_portal: 'write',
-    provider_portal: 'read',
-    session_log: 'read',
-    hotline_portal: 'full',
-    hotline_session_log: 'full',
-    critical_case: 'write',
-    hotline_audit: 'read',
-    utilization_reports: 'read',
-    regular_reports: 'read',
-    dashboard: 'read',
-    mobile_client_portal: 'read',
-    mobile_scheduler: 'write',
-    mobile_client_history: 'read',
-    mobile_feedback: 'read',
-    mobile_dashboard: 'read',
-    mobile_reports: 'read',
-  }),
-
-  EAPIntakeSupport_Staff: defaultPerms({
-    user_profile: 'read',
-    counselor_availability: 'read',
-    scheduler_portal: 'write',
-    provider_portal: 'read',
-    session_log: 'read',
-    hotline_portal: 'write',
-    hotline_session_log: 'write',
-    critical_case: 'write',
-    dashboard: 'navigate',
-    mobile_client_portal: 'read',
-    mobile_scheduler: 'write',
-    mobile_client_history: 'read',
-    mobile_feedback: 'read',
-    mobile_dashboard: 'navigate',
-    mobile_reports: 'none',
-  }),
-
-  AccountManagement_Manager: defaultPerms({
-    user_profile: 'read',
     account_management: 'full',
     eap_contract: 'full',
     employee_bulk_upload: 'full',
-    scheduler_portal: 'read',
+    scheduler_portal: 'full',
+    provider_portal: 'full',
+    session_log: 'full',
+    hotline_portal: 'full',
+    hotline_session_log: 'full',
+    critical_case: 'full',
     org_services_portal: 'full',
-    org_services_log: 'read',
+    org_services_log: 'full',
     account_audit: 'read',
+    provider_audit: 'read',
+    hotline_audit: 'read',
     utilization_reports: 'full',
-    regular_reports: 'read',
-    dashboard: 'read',
-    mobile_client_portal: 'read',
-    mobile_scheduler: 'read',
-    mobile_client_history: 'read',
-    mobile_feedback: 'read',
-    mobile_dashboard: 'read',
-    mobile_reports: 'read',
+    regular_reports: 'full',
+    assessments: 'full',
+    feedbacks: 'full',
+    dashboard: 'full',
+    mobile_client_portal: 'full',
+    mobile_scheduler: 'full',
+    mobile_client_history: 'full',
+    mobile_feedback: 'full',
+    mobile_dashboard: 'full',
+    mobile_reports: 'full',
   }),
 
-  AccountManagement_Staff: defaultPerms({
+  // EAP Services Manager / Counseling Lead — CMS only (mobileAccess=false)
+  EAPCounseling_Manager: defaultPerms({
+    user_profile: 'write',
+    counselor_availability: 'full',
+    account_management: 'read',
+    eap_contract: 'read',
+    provider_portal: 'write',
+    session_log: 'full',
+    hotline_portal: 'read',
+    hotline_session_log: 'read',
+    critical_case: 'write',
+    org_services_portal: 'write',
+    org_services_log: 'full',
+    provider_audit: 'read',
+    hotline_audit: 'read',
+    utilization_reports: 'write',
+    regular_reports: 'write',
+    assessments: 'write',
+    feedbacks: 'write',
+    dashboard: 'read',
+  }),
+
+  // EAP Counselors / Consultants — CMS only (mobileAccess=false)
+  EAPCounseling_Counselor: defaultPerms({
     user_profile: 'read',
+    counselor_availability: 'full',
+    account_management: 'read',
+    eap_contract: 'read',
+    provider_portal: 'write',
+    session_log: 'write',
+    critical_case: 'write',
+    org_services_portal: 'write',
+    org_services_log: 'full',
+    dashboard: 'read',
+  }),
+
+  // EAP Hotline Lead — CMS + mobile (mobile_scheduler: read only)
+  EAPIntakeSupport_Manager: defaultPerms({
+    user_profile: 'read',
+    counselor_availability: 'read',
+    account_management: 'read',
+    eap_contract: 'read',
+    scheduler_portal: 'read',
+    provider_portal: 'write',
+    session_log: 'read',
+    hotline_portal: 'write',
+    hotline_session_log: 'full',
+    critical_case: 'write',
+    org_services_portal: 'write',
+    org_services_log: 'read',
+    provider_audit: 'read',
+    hotline_audit: 'read',
+    utilization_reports: 'write',
+    regular_reports: 'write',
+    assessments: 'write',
+    feedbacks: 'write',
+    dashboard: 'read',
+    mobile_scheduler: 'read',
+  }),
+
+  // EAP Hotline / Intake Specialist — CMS + mobile (mobile_scheduler: read only)
+  EAPIntakeSupport_Staff: defaultPerms({
+    user_profile: 'read',
+    counselor_availability: 'read',
+    account_management: 'read',
+    eap_contract: 'read',
+    scheduler_portal: 'read',
+    provider_portal: 'write',
+    session_log: 'read',
+    hotline_portal: 'write',
+    hotline_session_log: 'full',
+    critical_case: 'write',
+    org_services_portal: 'write',
+    org_services_log: 'read',
+    utilization_reports: 'write',
+    regular_reports: 'write',
+    dashboard: 'read',
+    mobile_scheduler: 'read',
+  }),
+
+  // Sales & Marketing Manager — CMS only (mobileAccess=false)
+  AccountManagement_Manager: defaultPerms({
     account_management: 'write',
     eap_contract: 'write',
     employee_bulk_upload: 'write',
-    scheduler_portal: 'read',
     org_services_portal: 'write',
-    org_services_log: 'read',
-    utilization_reports: 'read',
-    regular_reports: 'read',
-    dashboard: 'navigate',
-    mobile_client_portal: 'read',
-    mobile_scheduler: 'read',
-    mobile_client_history: 'read',
-    mobile_dashboard: 'navigate',
-  }),
-
-  TrainingServices_Manager: defaultPerms({
-    user_profile: 'read',
-    scheduler_portal: 'write',
-    org_services_portal: 'full',
     org_services_log: 'full',
-    utilization_reports: 'read',
-    regular_reports: 'read',
-    dashboard: 'navigate',
-    mobile_client_portal: 'read',
-    mobile_scheduler: 'read',
-    mobile_client_history: 'read',
-    mobile_dashboard: 'navigate',
-    mobile_reports: 'read',
-  }),
-
-  TrainingServices_Staff: defaultPerms({
-    user_profile: 'read',
-    scheduler_portal: 'write',
-    org_services_portal: 'write',
-    org_services_log: 'write',
-    dashboard: 'navigate',
-    mobile_client_portal: 'read',
-    mobile_scheduler: 'read',
-    mobile_dashboard: 'navigate',
-  }),
-
-  Accounting_Manager: defaultPerms({
-    user_profile: 'read',
-    // 'write' = canCreate + canUpdate (implied by canRead + canNavigate).
-    // Accounting_Manager may register new accounts and update existing ones
-    // for billing and contract tracking purposes.
-    account_management: 'write',
-    eap_contract: 'read',
-    org_services_log: 'read',
     account_audit: 'read',
-    // 'write' allows creating and updating provider records; delete is
-    // reserved for EAPCounseling_Manager and above.
-    provider_portal: 'write',
-    utilization_reports: 'full',
-    regular_reports: 'full',
+    utilization_reports: 'write',
+    regular_reports: 'write',
+    assessments: 'read',
+    feedbacks: 'read',
     dashboard: 'read',
   }),
 
-  Accounting_Staff: defaultPerms({
-    user_profile: 'read',
-    account_management: 'read',
-    eap_contract: 'read',
-    utilization_reports: 'read',
-    regular_reports: 'read',
-    dashboard: 'navigate',
+  // RDO / BDO / Multimedia Content Associate — CMS only (mobileAccess=false)
+  AccountManagement_Staff: defaultPerms({
+    account_management: 'write',
+    eap_contract: 'write',
+    employee_bulk_upload: 'write',
+    org_services_portal: 'write',
+    org_services_log: 'full',
+    account_audit: 'read',
+    utilization_reports: 'write',
+    regular_reports: 'write',
+    assessments: 'read',
+    feedbacks: 'read',
+    dashboard: 'read',
   }),
 
+  // Training Services Lead — CMS only (mobileAccess=false)
+  TrainingServices_Manager: defaultPerms({
+    counselor_availability: 'read',
+    account_management: 'read',
+    eap_contract: 'read',
+    org_services_portal: 'write',
+    org_services_log: 'full',
+    regular_reports: 'write',
+    assessments: 'write',
+    feedbacks: 'write',
+    dashboard: 'read',
+  }),
+
+  // Training Specialists / Associates — CMS only (mobileAccess=false)
+  TrainingServices_Staff: defaultPerms({
+    counselor_availability: 'read',
+    account_management: 'read',
+    eap_contract: 'read',
+    org_services_portal: 'write',
+    org_services_log: 'full',
+    regular_reports: 'write',
+    assessments: 'read',
+    feedbacks: 'read',
+    dashboard: 'read',
+  }),
+
+  // Accounting Manager — CMS only (mobileAccess=false)
+  Accounting_Manager: defaultPerms({
+    account_management: 'read',
+    eap_contract: 'read',
+    utilization_reports: 'write',
+    regular_reports: 'write',
+    dashboard: 'read',
+  }),
+
+  // Accounting Associate — CMS only (mobileAccess=false)
+  Accounting_Staff: defaultPerms({
+    account_management: 'read',
+    eap_contract: 'read',
+    utilization_reports: 'write',
+    regular_reports: 'write',
+    dashboard: 'read',
+  }),
+
+  // Client Employee / Dependent — mobile only (cmsAccess=false)
   Regular_User: defaultPerms({
     // Defensive: ensures dashboard permission exists if cmsAccess is ever enabled.
-    // cmsAccess is currently false for Regular_User, so this DB row has no runtime
-    // effect today. Practical enforcement is frontend-only: the users/invite page
-    // filters selectable roles to cmsAccess=true, so Regular_User accounts are
-    // never provisioned with a CMS password.
-    // cmsAccess enforcement: AuthService.assertCmsAccess() rejects roles with
-    // cmsAccess=false at login. See POW-208 (completed).
     dashboard: 'navigate',
     mobile_client_portal: 'write',
-    mobile_scheduler: 'write',
+    mobile_scheduler: 'read',
     mobile_client_history: 'read',
     mobile_feedback: 'write',
-    mobile_dashboard: 'read',
-    mobile_reports: 'read',
   }),
 
-  // Client HR and People Leader — CMS read access to accounts/employees + mobile
+  // Client HR and People Leader — CMS read for employee mgmt + mobile
   Regular_User_Admin: defaultPerms({
-    user_profile: 'read',
-    account_management: 'read',
-    eap_contract: 'read',
     employee_bulk_upload: 'write',
     utilization_reports: 'read',
-    regular_reports: 'read',
     dashboard: 'read',
     mobile_client_portal: 'write',
-    mobile_scheduler: 'write',
+    mobile_scheduler: 'read',
     mobile_client_history: 'read',
     mobile_feedback: 'write',
     mobile_dashboard: 'read',
