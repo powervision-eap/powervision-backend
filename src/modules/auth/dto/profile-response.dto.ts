@@ -72,4 +72,26 @@ export class ProfileResponseDto {
     mobileAccess: boolean;
     permissionsVersion: number;
   } | null;
+
+  /**
+   * Per-module permission map for the user's role.
+   * Keyed by module name (e.g. 'settings_management', 'assessments').
+   * Each entry has canNavigate/canRead/canCreate/canUpdate/canDelete flags
+   * plus a computed accessLevel for legacy compatibility.
+   *
+   * Used by SSR layout guards (assertPermission) for per-role page access
+   * without a second API call. Admin users (adminAccess=true) bypass this
+   * map entirely — it only matters for non-admin roles.
+   */
+  modulePermissions: Record<
+    string,
+    {
+      canNavigate: boolean;
+      canRead: boolean;
+      canCreate: boolean;
+      canUpdate: boolean;
+      canDelete: boolean;
+      accessLevel: string;
+    }
+  >;
 }

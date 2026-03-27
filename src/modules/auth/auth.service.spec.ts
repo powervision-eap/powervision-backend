@@ -650,6 +650,17 @@ describe('AuthService', () => {
   });
 
   describe('getProfile', () => {
+    /** Helper: mock getRepository to return a User repo and a RolePermission repo */
+    const mockGetProfileRepos = (userRepoOverride: Record<string, jest.Mock>) => {
+      const mockPermRepo = { find: jest.fn().mockResolvedValue([]) };
+      dataSource.getRepository.mockImplementation((entity: unknown) => {
+        const entityName = typeof entity === 'function' ? entity.name : String(entity);
+        if (entityName === 'RolePermission') return mockPermRepo;
+        return userRepoOverride;
+      });
+      return mockPermRepo;
+    };
+
     it('should return user profile without sensitive fields', async () => {
       const mockUserRepo = {
         findOne: jest.fn().mockResolvedValue({
@@ -664,7 +675,7 @@ describe('AuthService', () => {
           },
         }),
       };
-      dataSource.getRepository.mockReturnValue(mockUserRepo);
+      mockGetProfileRepos(mockUserRepo);
 
       const result = (await service.getProfile('user-1')) as any;
 
@@ -695,7 +706,7 @@ describe('AuthService', () => {
       const mockUserRepo = {
         findOne: jest.fn().mockResolvedValue(sensitiveUser),
       };
-      dataSource.getRepository.mockReturnValue(mockUserRepo);
+      mockGetProfileRepos(mockUserRepo);
 
       const result = (await service.getProfile('user-1')) as any;
 
@@ -717,7 +728,7 @@ describe('AuthService', () => {
       const mockUserRepo = {
         findOne: jest.fn().mockResolvedValue(null),
       };
-      dataSource.getRepository.mockReturnValue(mockUserRepo);
+      mockGetProfileRepos(mockUserRepo);
 
       await expect(service.getProfile('nonexistent-user')).rejects.toThrow(NotFoundException);
     });
@@ -755,7 +766,7 @@ describe('AuthService', () => {
         },
       };
       const mockUserRepo = { findOne: jest.fn().mockResolvedValue(fullUser) };
-      dataSource.getRepository.mockReturnValue(mockUserRepo);
+      mockGetProfileRepos(mockUserRepo);
 
       const result = (await service.getProfile('user-1')) as any;
 
@@ -765,6 +776,7 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('mfaEnabled', true); // intentionally exposed
       expect(result).toHaveProperty('isActive', true);
       expect(result).toHaveProperty('roleEntity');
+      expect(result).toHaveProperty('modulePermissions');
 
       // Sensitive fields must be absent
       expect(result).not.toHaveProperty('passwordHash');

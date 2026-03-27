@@ -30,6 +30,7 @@ import {
   Role,
   AuditLog,
 } from '@/database/entities';
+import { RolePermission, flagsToLegacyLevel } from '@/database/entities/role-permission.entity';
 
 @Injectable()
 export class AuthService {
@@ -680,6 +681,28 @@ export class AuthService {
     dto.isHrPoc = user.isHrPoc ?? false;
     dto.accountId = user.accountId ?? null;
     dto.roleEntity = roleData;
+
+    // Load module permissions for SSR layout guards (assertPermission).
+    // Admin users bypass permission checks entirely, but we include the map
+    // for all roles so the frontend can show/hide UI elements consistently.
+    dto.modulePermissions = {};
+    if (user.roleId) {
+      const permissions = await this.dataSource
+        .getRepository(RolePermission)
+        .find({ where: { roleId: user.roleId }, order: { module: 'ASC' } });
+
+      for (const p of permissions) {
+        dto.modulePermissions[p.module] = {
+          canNavigate: p.canNavigate,
+          canRead: p.canRead,
+          canCreate: p.canCreate,
+          canUpdate: p.canUpdate,
+          canDelete: p.canDelete,
+          accessLevel: flagsToLegacyLevel(p),
+        };
+      }
+    }
+
     return dto;
   }
 
