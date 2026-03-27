@@ -178,13 +178,12 @@ async function seed() {
   //  Module keys match the PV Account Matrix column groups.
   //  CMS modules (cols 9-162 in matrix) + Mobile modules (cols 163-204).
   //
-  //  Access levels (7-tier, matching matrix RE/NA/N/R/C/W/D):
-  //    'none'       = NA – no access
-  //    'restricted' = RE – limited/partial view
-  //    'navigate'   = N  – can see menu item, no content
-  //    'read'       = R  – full read (implies navigate)
-  //    'create'     = C  – can create (implies read)
-  //    'write'      = W  – can create + edit (implies create + read)
+  //  Access levels (6-tier, matching matrix NA/N/R/C/W/D):
+  //    'none'     = NA – no access
+  //    'navigate' = N  – can see menu item, no content
+  //    'read'     = R  – full read (implies navigate)
+  //    'create'   = C  – can create (implies read)
+  //    'write'    = W  – can create + edit (implies create + read)
   //    'full'       = D  – full CRUD incl. delete
   //
   //  Role permissions are maintained in seed-role-definitions.ts for testability.

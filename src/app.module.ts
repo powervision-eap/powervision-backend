@@ -55,7 +55,7 @@ import { AzureEmailModule } from './integrations/azure-email/azure-email.module'
 import { AzureSignalRModule } from './integrations/azure-signalr/azure-signalr.module';
 import { AzureNotificationHubsModule } from './integrations/azure-notification-hubs/azure-notification-hubs.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { UserSession } from './database/entities';
+import { User, UserSession } from './database/entities';
 import { OutlookModule } from './integrations/outlook/outlook.module';
 
 @Module({
@@ -87,7 +87,7 @@ import { OutlookModule } from './integrations/outlook/outlook.module';
 
     // Database
     DatabaseModule,
-    TypeOrmModule.forFeature([UserSession]),
+    TypeOrmModule.forFeature([User, UserSession]),
 
     // Redis + Queues
     RedisModule.forRoot(),

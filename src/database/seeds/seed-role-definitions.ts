@@ -13,15 +13,14 @@
 /**
  * 7-tier access levels matching the PV App Account Matrix.
  *
- *   'none'       = NA – no access
- *   'restricted' = RE – limited/partial view
- *   'navigate'   = N  – can see menu item, no content
- *   'read'       = R  – full read (implies navigate)
- *   'create'     = C  – can create (implies read)
- *   'write'      = W  – can create + edit (implies create + read)
- *   'full'       = D  – full CRUD incl. delete
+ *   'none'     = NA – no access
+ *   'navigate' = N  – can see menu item, no content
+ *   'read'     = R  – full read (implies navigate)
+ *   'create'   = C  – can create (implies read)
+ *   'write'    = W  – can create + edit (implies create + read)
+ *   'full'     = D  – full CRUD incl. delete
  */
-export type AL = 'none' | 'restricted' | 'navigate' | 'read' | 'create' | 'write' | 'full';
+export type AL = 'none' | 'navigate' | 'read' | 'create' | 'write' | 'full';
 
 // ── Module lists ───────────────────────────────────────────────────────────────
 

@@ -66,7 +66,8 @@ export class AuthService {
       return null;
     }
 
-    // Check if account is deactivated
+    // Check if account is deactivated — throw (not null) so the HTTP layer
+    // can surface a specific error message instead of a generic "bad credentials" response.
     if (!user.isActive) {
       await this.auditService.log({
         action: 'LOGIN_FAILED',
@@ -77,7 +78,9 @@ export class AuthService {
         userAgent,
         newValue: { reason: 'account_deactivated' },
       });
-      return null;
+      throw new UnauthorizedException(
+        'Your account has been deactivated. Please contact your administrator.',
+      );
     }
 
     // Check if account is currently locked
@@ -576,13 +579,26 @@ export class AuthService {
         throw new UnauthorizedException('Invalid refresh token');
       }
 
+      // GAP-001: Reject refresh attempts from deactivated accounts. The access
+      // token may still be valid for up to 15 min after deactivation — blocking
+      // refresh here ensures the session cannot silently extend.
+      if (!user.isActive) {
+        throw new UnauthorizedException(
+          'Your account has been deactivated. Please contact your administrator.',
+        );
+      }
+
       // Req 9.7 — Single-session enforcement applies across all tabs.
       // When the active tab refreshes its token, the old session is revoked and a new one is
       // issued. Other open tabs will be forcibly logged out the next time they attempt to
       // refresh their access token (typically within 15 min when it expires), because their
       // refresh token is now stale.
       return this.issueTokens(user, ipAddress, userAgent);
-    } catch {
+    } catch (error) {
+      // Re-throw deactivation and other specific auth errors as-is so the
+      // caller receives the correct message (e.g. "Your account has been
+      // deactivated") instead of the generic "Invalid refresh token" fallback.
+      if (error instanceof UnauthorizedException) throw error;
       throw new UnauthorizedException('Invalid refresh token');
     }
   }
@@ -954,6 +970,23 @@ export class AuthService {
     // Link Entra ID if not yet linked
     if (!user.entraId) {
       await this.usersService.update(user.id, { entraId: entraUser.oid }, user.id);
+    }
+
+    // GAP-007: Block deactivated accounts from SSO login — Entra ID authenticates
+    // the identity, but account status is authoritative in PowerVision's DB.
+    if (!user.isActive) {
+      await this.auditService.log({
+        action: 'LOGIN_FAILED',
+        entityType: 'user',
+        entityId: user.id,
+        actorId: user.id,
+        ipAddress,
+        userAgent,
+        newValue: { reason: 'account_deactivated' },
+      });
+      throw new UnauthorizedException(
+        'Your account has been deactivated. Please contact your administrator.',
+      );
     }
 
     // Gate: SSO-provisioned users must also have cmsAccess to reach the web portal.

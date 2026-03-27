@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, FindOptionsWhere, Between } from 'typeorm';
+import { Repository, FindOptionsWhere, Between, EntityManager } from 'typeorm';
 import { ClsService } from 'nestjs-cls';
 import { AuditLog, User } from '@/database/entities';
 import { CreateAuditLogDto, AuditQueryDto, AuditSortDto, AuditLogResponseDto } from './dto';
@@ -124,6 +124,29 @@ export class AuditService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * Log an audit entry within an existing transaction manager.
+   *
+   * Unlike `log()`, this method does NOT swallow errors — failures propagate
+   * to the caller so the surrounding transaction can roll back atomically.
+   * Use this when the audit write must be part of the same DB transaction as
+   * the primary mutation (e.g. deactivation + session revocation).
+   */
+  async logWithManager(dto: CreateAuditLogDto, manager: EntityManager): Promise<void> {
+    const ipAddress = dto.ipAddress ?? this.cls.get('ipAddress');
+    const userAgent = dto.userAgent ?? this.cls.get('userAgent');
+
+    const auditLog = manager.create(AuditLog, {
+      ...dto,
+      ipAddress,
+      userAgent,
+      oldValue: dto.oldValue ? JSON.stringify(this.stripSensitive(dto.oldValue)) : null,
+      newValue: dto.newValue ? JSON.stringify(this.stripSensitive(dto.newValue)) : null,
+    });
+
+    await manager.save(AuditLog, auditLog);
   }
 
   /**

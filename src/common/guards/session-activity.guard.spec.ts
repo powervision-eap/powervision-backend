@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { SessionActivityGuard } from './session-activity.guard';
-import { UserSession } from '@/database/entities';
+import { User, UserSession } from '@/database/entities';
 import { SettingsService } from '@/modules/settings/settings.service';
 
 describe('SessionActivityGuard', () => {
@@ -13,12 +13,19 @@ describe('SessionActivityGuard', () => {
     findOne: jest.Mock;
     update: jest.Mock;
   };
+  let mockUserRepo: {
+    findOne: jest.Mock;
+  };
   let mockSettingsService: { getSessionTimeoutConfig: jest.Mock };
 
   beforeEach(async () => {
     mockSessionRepo = {
       findOne: jest.fn(),
       update: jest.fn(),
+    };
+
+    mockUserRepo = {
+      findOne: jest.fn().mockResolvedValue({ id: 'user-1', isActive: true }),
     };
 
     mockSettingsService = {
@@ -33,6 +40,7 @@ describe('SessionActivityGuard', () => {
         SessionActivityGuard,
         Reflector,
         { provide: getRepositoryToken(UserSession), useValue: mockSessionRepo },
+        { provide: getRepositoryToken(User), useValue: mockUserRepo },
         { provide: SettingsService, useValue: mockSettingsService },
       ],
     }).compile();
@@ -278,5 +286,59 @@ describe('SessionActivityGuard', () => {
     await guard.canActivate(context2);
 
     expect(mockSettingsService.getSessionTimeoutConfig).toHaveBeenCalledTimes(2);
+  });
+
+  // ── GAP-005: isActive re-validation ────────────────────────────────────────
+
+  it('should throw UnauthorizedException and revoke session when user is deactivated', async () => {
+    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+    const recentDate = new Date(Date.now() - 5 * 60 * 1000);
+    mockSessionRepo.findOne.mockResolvedValue({
+      id: 'session-1',
+      lastActivityAt: recentDate,
+      isRevoked: false,
+    });
+    mockSessionRepo.update.mockResolvedValue({ affected: 1 });
+    // User is deactivated in DB
+    mockUserRepo.findOne.mockResolvedValue({ id: 'user-1', isActive: false });
+    const context = createMockContext({ sub: 'user-1', adminAccess: false });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+    // Session must be revoked so subsequent requests (e.g., refresh) are also blocked
+    expect(mockSessionRepo.update).toHaveBeenCalledWith('session-1', { isRevoked: true });
+  });
+
+  it('should throw UnauthorizedException when user record is not found (deleted)', async () => {
+    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+    const recentDate = new Date(Date.now() - 5 * 60 * 1000);
+    mockSessionRepo.findOne.mockResolvedValue({
+      id: 'session-2',
+      lastActivityAt: recentDate,
+      isRevoked: false,
+    });
+    mockSessionRepo.update.mockResolvedValue({ affected: 1 });
+    // User deleted — findOne returns null
+    mockUserRepo.findOne.mockResolvedValue(null);
+    const context = createMockContext({ sub: 'user-1', adminAccess: false });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+    expect(mockSessionRepo.update).toHaveBeenCalledWith('session-2', { isRevoked: true });
+  });
+
+  it('should allow active sessions for active users (isActive check passes)', async () => {
+    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+    const recentDate = new Date(Date.now() - 5 * 60 * 1000);
+    mockSessionRepo.findOne.mockResolvedValue({
+      id: 'session-3',
+      lastActivityAt: recentDate,
+      isRevoked: false,
+    });
+    mockSessionRepo.update.mockResolvedValue({ affected: 1 });
+    mockUserRepo.findOne.mockResolvedValue({ id: 'user-1', isActive: true });
+    const context = createMockContext({ sub: 'user-1', adminAccess: false });
+
+    const result = await guard.canActivate(context);
+
+    expect(result).toBe(true);
   });
 });

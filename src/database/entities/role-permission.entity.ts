@@ -2,7 +2,7 @@ import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, Unique }
 import { Role } from './role.entity';
 
 /**
- * RolePermission entity — maps role → module → CRUD permissions + scope
+ * RolePermission entity — maps role → module → CRUD permissions
  *
  * Uses industry-standard CRUD flags for flexible permission configuration:
  *  - can_navigate: Can see the module in navigation
@@ -10,7 +10,6 @@ import { Role } from './role.entity';
  *  - can_create:   Can create new records
  *  - can_update:   Can edit existing records
  *  - can_delete:   Can delete records
- *  - is_restricted: If true, user can only access their own records (ownership scope)
  *
  * Single Responsibility: per-module access configuration for a role
  */
@@ -53,14 +52,6 @@ export class RolePermission {
   /** Can delete records */
   @Column({ name: 'can_delete', type: 'boolean', default: false })
   canDelete: boolean;
-
-  /**
-   * Scope restriction flag.
-   * If true, user can only access records they own (e.g., their own appointments).
-   * Each module must implement ownership filtering in its repository/service layer.
-   */
-  @Column({ name: 'is_restricted', type: 'boolean', default: false })
-  isRestricted: boolean;
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -71,20 +62,13 @@ export class RolePermission {
 export type PermissionAction = 'navigate' | 'read' | 'create' | 'update' | 'delete';
 
 /**
- * Legacy 7-level enum for backward compatibility with UI
- * The UI still uses this familiar model, but the backend stores flexible CRUD flags
+ * Legacy 6-level enum for backward compatibility
+ * The UI uses individual checkboxes, but the backend retains these for
+ * any callers still using the accessLevel field in the SetPermissions payload.
  */
-export type LegacyAccessLevel =
-  | 'none'
-  | 'restricted'
-  | 'navigate'
-  | 'read'
-  | 'create'
-  | 'write'
-  | 'full';
+export type LegacyAccessLevel = 'none' | 'navigate' | 'read' | 'create' | 'write' | 'full';
 export const LEGACY_ACCESS_LEVELS: LegacyAccessLevel[] = [
   'none',
-  'restricted',
   'navigate',
   'read',
   'create',
@@ -94,13 +78,12 @@ export const LEGACY_ACCESS_LEVELS: LegacyAccessLevel[] = [
 
 /**
  * Convert CRUD flags to legacy level for UI display
- * Priority: full > write > create > restricted > read > navigate > none
+ * Priority: full > write > create > read > navigate > none
  */
 export function flagsToLegacyLevel(perm: Partial<RolePermission>): LegacyAccessLevel {
   if (perm.canDelete) return 'full';
   if (perm.canUpdate) return 'write';
   if (perm.canCreate) return 'create';
-  if (perm.canRead && perm.isRestricted) return 'restricted';
   if (perm.canRead) return 'read';
   if (perm.canNavigate) return 'navigate';
   return 'none';
@@ -109,13 +92,12 @@ export function flagsToLegacyLevel(perm: Partial<RolePermission>): LegacyAccessL
 /**
  * Convert legacy level to CRUD flags for database storage
  * Mapping:
- *  none       → all false
- *  restricted → navigate + read + is_restricted
- *  navigate   → navigate only
- *  read       → navigate + read
- *  create     → navigate + read + create
- *  write      → navigate + read + create + update
- *  full       → all permissions (including delete)
+ *  none     → all false
+ *  navigate → navigate only
+ *  read     → navigate + read
+ *  create   → navigate + read + create
+ *  write    → navigate + read + create + update
+ *  full     → all permissions (including delete)
  */
 export function legacyLevelToFlags(level: LegacyAccessLevel): Partial<RolePermission> {
   switch (level) {
@@ -126,16 +108,6 @@ export function legacyLevelToFlags(level: LegacyAccessLevel): Partial<RolePermis
         canCreate: false,
         canUpdate: false,
         canDelete: false,
-        isRestricted: false,
-      };
-    case 'restricted':
-      return {
-        canNavigate: true,
-        canRead: true,
-        canCreate: false,
-        canUpdate: false,
-        canDelete: false,
-        isRestricted: true,
       };
     case 'navigate':
       return {
@@ -144,7 +116,6 @@ export function legacyLevelToFlags(level: LegacyAccessLevel): Partial<RolePermis
         canCreate: false,
         canUpdate: false,
         canDelete: false,
-        isRestricted: false,
       };
     case 'read':
       return {
@@ -153,7 +124,6 @@ export function legacyLevelToFlags(level: LegacyAccessLevel): Partial<RolePermis
         canCreate: false,
         canUpdate: false,
         canDelete: false,
-        isRestricted: false,
       };
     case 'create':
       return {
@@ -162,7 +132,6 @@ export function legacyLevelToFlags(level: LegacyAccessLevel): Partial<RolePermis
         canCreate: true,
         canUpdate: false,
         canDelete: false,
-        isRestricted: false,
       };
     case 'write':
       return {
@@ -171,7 +140,6 @@ export function legacyLevelToFlags(level: LegacyAccessLevel): Partial<RolePermis
         canCreate: true,
         canUpdate: true,
         canDelete: false,
-        isRestricted: false,
       };
     case 'full':
       return {
@@ -180,7 +148,6 @@ export function legacyLevelToFlags(level: LegacyAccessLevel): Partial<RolePermis
         canCreate: true,
         canUpdate: true,
         canDelete: true,
-        isRestricted: false,
       };
   }
 }

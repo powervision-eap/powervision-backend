@@ -174,7 +174,6 @@ describe('RolesService', () => {
           canCreate: false,
           canUpdate: false,
           canDelete: false,
-          isRestricted: false,
         },
         {
           roleId: 'role-1',
@@ -184,7 +183,6 @@ describe('RolesService', () => {
           canCreate: true,
           canUpdate: true,
           canDelete: false,
-          isRestricted: false,
         },
       ];
       mockManager.save.mockResolvedValue(savedPerms);
@@ -314,7 +312,6 @@ describe('RolesService', () => {
           canCreate: false,
           canUpdate: false,
           canDelete: false,
-          isRestricted: false,
         },
         {
           roleId: 'role-1',
@@ -324,7 +321,6 @@ describe('RolesService', () => {
           canCreate: true,
           canUpdate: true,
           canDelete: false,
-          isRestricted: false,
         },
       ];
       permissionRepo.find.mockResolvedValue(permissions);
@@ -356,7 +352,6 @@ describe('RolesService', () => {
         canCreate: false,
         canUpdate: false,
         canDelete: false,
-        isRestricted: false,
       };
       permissionRepo.find.mockResolvedValue([permission]);
 
@@ -372,7 +367,6 @@ describe('RolesService', () => {
         canCreate: false,
         canUpdate: false,
         canDelete: false,
-        isRestricted: false,
       };
       permissionRepo.find.mockResolvedValue([permission]);
 
@@ -388,7 +382,6 @@ describe('RolesService', () => {
         canCreate: true,
         canUpdate: true,
         canDelete: true,
-        isRestricted: false,
       };
       permissionRepo.find.mockResolvedValue([permission]);
 
@@ -403,117 +396,6 @@ describe('RolesService', () => {
       permissionRepo.find.mockResolvedValue([]);
       const result = await service.can('role-1', 'user_profile', 'read');
       expect(result).toBe(false);
-    });
-
-    it('should enforce restricted scope when checking ownership', async () => {
-      const permission = {
-        module: 'provider_portal',
-        canRead: true,
-        isRestricted: true,
-        canNavigate: true,
-        canCreate: false,
-        canUpdate: false,
-        canDelete: false,
-      };
-      permissionRepo.find.mockResolvedValue([permission]);
-
-      const allowed = await service.can(
-        'role-1',
-        'provider_portal',
-        'read',
-        'user-123',
-        'user-123',
-      );
-      const denied = await service.can('role-1', 'provider_portal', 'read', 'user-456', 'user-123');
-
-      expect(allowed).toBe(true);
-      expect(denied).toBe(false);
-    });
-
-    it('should grant access when isRestricted but no ownership check provided', async () => {
-      const permission = {
-        module: 'provider_portal',
-        canRead: true,
-        isRestricted: true,
-        canNavigate: true,
-        canCreate: false,
-        canUpdate: false,
-        canDelete: false,
-      };
-      permissionRepo.find.mockResolvedValue([permission]);
-
-      // If no ownerId/userId provided, we don't enforce restriction
-      const result = await service.can('role-1', 'provider_portal', 'read');
-      expect(result).toBe(true);
-    });
-  });
-
-  describe('isRestricted', () => {
-    it('should return true when permission has isRestricted flag', async () => {
-      const permission = {
-        module: 'provider_portal',
-        canRead: true,
-        isRestricted: true,
-        canNavigate: true,
-        canCreate: false,
-        canUpdate: false,
-        canDelete: false,
-      };
-      permissionRepo.find.mockResolvedValue([permission]);
-
-      const result = await service.isRestricted('role-1', 'provider_portal');
-      expect(result).toBe(true);
-    });
-
-    it('should return false when permission is not restricted', async () => {
-      const permission = {
-        module: 'provider_portal',
-        canRead: true,
-        isRestricted: false,
-        canNavigate: true,
-        canCreate: false,
-        canUpdate: false,
-        canDelete: false,
-      };
-      permissionRepo.find.mockResolvedValue([permission]);
-
-      const result = await service.isRestricted('role-1', 'provider_portal');
-      expect(result).toBe(false);
-    });
-
-    it('should return false when no permission record found', async () => {
-      permissionRepo.find.mockResolvedValue([]);
-      const result = await service.isRestricted('role-1', 'user_profile');
-      expect(result).toBe(false);
-    });
-
-    it('should use CACHE_MANAGER on second call (cache hit path)', async () => {
-      const permission = {
-        module: 'provider_portal',
-        canRead: true,
-        isRestricted: true,
-        canNavigate: true,
-        canCreate: false,
-        canUpdate: false,
-        canDelete: false,
-      };
-
-      // First call — cache miss (get returns null), loads from DB
-      (service as any).cacheManager.get = jest
-        .fn()
-        .mockResolvedValueOnce(null) // first call: miss
-        .mockResolvedValueOnce([permission]); // second call: hit
-      (service as any).cacheManager.set = jest.fn().mockResolvedValue(undefined);
-      permissionRepo.find.mockResolvedValue([permission]);
-
-      const result1 = await service.isRestricted('role-1', 'provider_portal');
-      expect(result1).toBe(true);
-      expect(permissionRepo.find).toHaveBeenCalledTimes(1);
-
-      // Second call — cache hit, no DB query
-      const result2 = await service.isRestricted('role-1', 'provider_portal');
-      expect(result2).toBe(true);
-      expect(permissionRepo.find).toHaveBeenCalledTimes(1); // Still 1, not 2
     });
   });
 

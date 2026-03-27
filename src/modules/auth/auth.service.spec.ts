@@ -197,6 +197,27 @@ describe('AuthService', () => {
         UnauthorizedException,
       );
     });
+
+    // GAP-006: deactivated accounts must throw, not return null, so the HTTP layer
+    // can surface a specific error message rather than a generic "bad credentials" one.
+    it('should throw UnauthorizedException and audit-log when account is deactivated', async () => {
+      const deactivatedUser = createUser({ ...testUser, isActive: false });
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(deactivatedUser);
+
+      await expect(
+        service.validateUser('test@test.com', 'password', mockIp, mockUserAgent),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN_FAILED',
+          entityId: deactivatedUser.id,
+          newValue: { reason: 'account_deactivated' },
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
+        }),
+      );
+    });
   });
 
   describe('register', () => {
@@ -1206,6 +1227,24 @@ describe('AuthService', () => {
 
       await expect(service.refreshToken('invalid-token')).rejects.toThrow(UnauthorizedException);
     });
+
+    // GAP-001: deactivated user must not be able to extend session via refresh token
+    it('should throw UnauthorizedException when user account is deactivated', async () => {
+      const rawToken = 'valid-refresh-token';
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const payload = { sub: 'user-1', email: 'test@test.com', role: 'admin' };
+      const deactivatedUser = createUser({ ...testUser, isActive: false, refreshToken: tokenHash });
+      jwtService.verify.mockReturnValue(payload);
+      cacheManager.get.mockResolvedValue(null); // not blacklisted
+      (usersService.findByIdWithSecrets as jest.Mock).mockResolvedValue(deactivatedUser);
+
+      // Assert both class and message — message assertion guards against the broad
+      // catch block silently overwriting the deactivation error (NEW-001 / GAP-001).
+      await expect(service.refreshToken(rawToken)).rejects.toThrow(UnauthorizedException);
+      await expect(service.refreshToken(rawToken)).rejects.toThrow(
+        'Your account has been deactivated',
+      );
+    });
   });
 
   describe('handleEntraCallback', () => {
@@ -1362,6 +1401,34 @@ describe('AuthService', () => {
           action: 'LOGIN_FAILED',
           entityId: 'user-1',
           newValue: { reason: 'cms_access_denied' },
+        }),
+      );
+    });
+
+    // GAP-007: SSO login must respect PowerVision account status even when Entra ID
+    // successfully authenticates the identity.
+    it('should throw UnauthorizedException and audit-log when existing Entra user is deactivated', async () => {
+      const entraUser = {
+        oid: 'entra-id-123',
+        email: 'test@test.com',
+        name: 'Test User',
+        preferred_username: 'testuser',
+      };
+      const deactivatedUser = createUser({ ...testUser, isActive: false, entraId: 'entra-id-123' });
+      (entraIdStrategy.exchangeCode as jest.Mock).mockResolvedValue(entraUser);
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(deactivatedUser);
+
+      await expect(service.handleEntraCallback('auth-code', mockIp, mockUserAgent)).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN_FAILED',
+          entityId: deactivatedUser.id,
+          newValue: { reason: 'account_deactivated' },
+          ipAddress: mockIp,
+          userAgent: mockUserAgent,
         }),
       );
     });

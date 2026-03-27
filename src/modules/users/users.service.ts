@@ -9,12 +9,12 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, DataSource } from 'typeorm';
 import { Queue } from 'bullmq';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { ConfigService } from '@nestjs/config';
-import { User, Role } from '@/database/entities';
+import { User, Role, UserSession } from '@/database/entities';
 import { CreateUserDto, UpdateUserDto, ListUsersDto } from './dto';
 import {
   STRONG_PASSWORD_REGEX,
@@ -37,6 +37,7 @@ export class UsersService {
     private readonly roleRepository: Repository<Role>,
     private readonly auditService: AuditService,
     private readonly configService: ConfigService,
+    private readonly dataSource: DataSource,
     @InjectQueue('email') private readonly emailQueue: Queue,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
@@ -393,8 +394,39 @@ export class UsersService {
       }
     }
 
+    const isDeactivating = oldUser.isActive === true && updateData.isActive === false;
+
     Object.assign(user, updateData, { updatedBy: actorId });
-    await this.userRepository.save(user);
+
+    // GAP-002: When deactivating, the user save and session revocation must be
+    // atomic. Committing isActive=false before the session-revocation transaction
+    // risks leaving active sessions in DB if the transaction fails — making the
+    // inconsistency undetectable. Both writes go inside a single transaction when
+    // deactivating; non-deactivating updates use the normal repository save.
+    if (isDeactivating) {
+      await this.dataSource.transaction(async (manager) => {
+        await manager.save(User, user);
+        await manager.update(UserSession, { userId: id, isRevoked: false }, { isRevoked: true });
+        await manager.update(User, { id }, { refreshToken: null });
+        // GAP-008: Dedicated audit entry written inside the same transaction so the
+        // security audit is atomic with the state change. If this write fails the
+        // entire transaction rolls back — deactivation never partially commits without
+        // the revocation audit record. Uses logWithManager() so errors propagate.
+        await this.auditService.logWithManager(
+          {
+            action: 'UPDATE',
+            entityType: 'user_session_revocation',
+            entityId: id,
+            actorId,
+            oldValue: { isActive: true },
+            newValue: { isActive: false, sessionsRevoked: true },
+          },
+          manager,
+        );
+      });
+    } else {
+      await this.userRepository.save(user);
+    }
 
     await this.auditService.log({
       action: 'UPDATE',

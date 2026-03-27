@@ -26,7 +26,6 @@ function makePermission(overrides: Partial<RolePermission> = {}): RolePermission
     canCreate: false,
     canUpdate: false,
     canDelete: false,
-    isRestricted: false,
     role: {} as Role,
     ...overrides,
   } as RolePermission;
@@ -246,63 +245,6 @@ describe('RolesService.can()', () => {
     });
   });
 
-  // ── Ownership restriction (isRestricted) ──────────────────────────────────
-
-  describe('isRestricted scope enforcement', () => {
-    it('allows access when isRestricted=true and ownerId matches userId', async () => {
-      permissionRepo.find.mockResolvedValue([
-        makePermission({
-          module: 'user_profile',
-          canRead: true,
-          isRestricted: true,
-        }),
-      ]);
-
-      const result = await service.can('role-1', 'user_profile', 'read', 'user-1', 'user-1');
-      expect(result).toBe(true);
-    });
-
-    it('denies access when isRestricted=true and ownerId differs from userId', async () => {
-      permissionRepo.find.mockResolvedValue([
-        makePermission({
-          module: 'user_profile',
-          canRead: true,
-          isRestricted: true,
-        }),
-      ]);
-
-      const result = await service.can('role-1', 'user_profile', 'read', 'owner-1', 'user-2');
-      expect(result).toBe(false);
-    });
-
-    it('allows access when isRestricted=true but ownerId/userId not provided', async () => {
-      // When ownership params are not passed, restricted check is skipped
-      permissionRepo.find.mockResolvedValue([
-        makePermission({
-          module: 'user_profile',
-          canRead: true,
-          isRestricted: true,
-        }),
-      ]);
-
-      const result = await service.can('role-1', 'user_profile', 'read');
-      expect(result).toBe(true);
-    });
-
-    it('allows access when isRestricted=false regardless of ownership', async () => {
-      permissionRepo.find.mockResolvedValue([
-        makePermission({
-          module: 'user_profile',
-          canRead: true,
-          isRestricted: false,
-        }),
-      ]);
-
-      const result = await service.can('role-1', 'user_profile', 'read', 'owner-1', 'user-2');
-      expect(result).toBe(true);
-    });
-  });
-
   // ── Caching behavior (CACHE_MANAGER — Redis-ready) ─────────────────────────
 
   describe('CACHE_MANAGER permission cache', () => {
@@ -370,43 +312,6 @@ describe('RolesService.can()', () => {
     });
   });
 
-  // ── isRestricted() helper ─────────────────────────────────────────────────
-
-  describe('isRestricted() helper method', () => {
-    it('returns true when permission has isRestricted=true', async () => {
-      permissionRepo.find.mockResolvedValue([
-        makePermission({
-          module: 'user_profile',
-          canRead: true,
-          isRestricted: true,
-        }),
-      ]);
-
-      const result = await service.isRestricted('role-1', 'user_profile');
-      expect(result).toBe(true);
-    });
-
-    it('returns false when permission has isRestricted=false', async () => {
-      permissionRepo.find.mockResolvedValue([
-        makePermission({
-          module: 'user_profile',
-          canRead: true,
-          isRestricted: false,
-        }),
-      ]);
-
-      const result = await service.isRestricted('role-1', 'user_profile');
-      expect(result).toBe(false);
-    });
-
-    it('returns false when module not found in permissions', async () => {
-      permissionRepo.find.mockResolvedValue([]);
-
-      const result = await service.isRestricted('role-1', 'user_profile');
-      expect(result).toBe(false);
-    });
-  });
-
   // ── Multiple modules for same role ────────────────────────────────────────
 
   describe('multiple modules per role', () => {
@@ -435,7 +340,6 @@ describe('RolesService.can()', () => {
           canNavigate: true,
           canRead: true,
           canUpdate: true,
-          isRestricted: true,
         }),
       ]);
 
@@ -446,9 +350,8 @@ describe('RolesService.can()', () => {
       // account_management: full CRUD
       expect(await service.can('role-1', 'account_management', 'delete')).toBe(true);
 
-      // user_profile: restricted update
+      // user_profile: update allowed
       expect(await service.can('role-1', 'user_profile', 'update')).toBe(true);
-      expect(await service.isRestricted('role-1', 'user_profile')).toBe(true);
 
       // unknown module: denied
       expect(await service.can('role-1', 'unknown_module', 'read')).toBe(false);

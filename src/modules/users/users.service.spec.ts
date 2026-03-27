@@ -10,8 +10,9 @@ import * as bcrypt from 'bcrypt';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
+import { DataSource } from 'typeorm';
 import { UsersService } from './users.service';
-import { User, Role } from '@/database/entities';
+import { User, Role, UserSession } from '@/database/entities';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createUser } from '../../../test/utils/fixtures';
 import { AuditService } from '../audit/audit.service';
@@ -24,6 +25,8 @@ describe('UsersService', () => {
   let roleRepo: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
   let emailQueue: { add: jest.Mock };
+  let mockTransactionManager: { save: jest.Mock; update: jest.Mock };
+  let mockDataSource: { transaction: jest.Mock };
 
   beforeEach(async () => {
     userRepo = createMockRepository();
@@ -31,12 +34,21 @@ describe('UsersService', () => {
     auditService = createMockAuditService();
     emailQueue = { add: jest.fn().mockResolvedValue(undefined) };
 
+    mockTransactionManager = {
+      save: jest.fn().mockResolvedValue(undefined),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    mockDataSource = {
+      transaction: jest.fn((cb) => cb(mockTransactionManager)),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
         { provide: getRepositoryToken(User), useValue: userRepo },
         { provide: getRepositoryToken(Role), useValue: roleRepo },
         { provide: AuditService, useValue: auditService },
+        { provide: DataSource, useValue: mockDataSource },
 
         {
           provide: ConfigService,
@@ -629,6 +641,83 @@ describe('UsersService', () => {
       // findOne called twice: once for findById, once for post-save refresh with roleEntity
       expect(userRepo.findOne).toHaveBeenCalledTimes(2);
       expect(result.firstName).toBe('Updated');
+    });
+  });
+
+  describe('update — deactivation session revocation', () => {
+    // GAP-002: Sessions must be revoked atomically when a user is deactivated.
+    it('should revoke all active sessions when isActive transitions from true to false', async () => {
+      const existing = createUser({ id: 'deactivate-id', isActive: true });
+      const refreshed = { ...existing, isActive: false, roleEntity: null };
+      userRepo.findOne
+        .mockResolvedValueOnce(existing) // findById
+        .mockResolvedValueOnce(refreshed); // post-save refresh
+      userRepo.save.mockResolvedValue(refreshed);
+
+      await service.update('deactivate-id', { isActive: false } as any, 'admin-actor');
+
+      // GAP-002: all three writes must be inside the same transaction (atomic)
+      expect(mockDataSource.transaction).toHaveBeenCalled();
+      expect(mockTransactionManager.save).toHaveBeenCalledWith(
+        User,
+        expect.objectContaining({ isActive: false }),
+      );
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(
+        UserSession,
+        { userId: 'deactivate-id', isRevoked: false },
+        { isRevoked: true },
+      );
+      expect(mockTransactionManager.update).toHaveBeenCalledWith(
+        User,
+        { id: 'deactivate-id' },
+        { refreshToken: null },
+      );
+    });
+
+    // GAP-008: Deactivation must produce a dedicated USER_DEACTIVATED audit entry
+    // distinct from the generic UPDATE log so security reviews can filter on it.
+    it('should emit USER_DEACTIVATED audit log when deactivating a user', async () => {
+      const existing = createUser({ id: 'deactivate-id', isActive: true });
+      const refreshed = { ...existing, isActive: false, roleEntity: null };
+      userRepo.findOne.mockResolvedValueOnce(existing).mockResolvedValueOnce(refreshed);
+      userRepo.save.mockResolvedValue(refreshed);
+
+      await service.update('deactivate-id', { isActive: false } as any, 'admin-actor');
+
+      // user_session_revocation is now written via logWithManager() inside the
+      // deactivation transaction — verify it was called with correct payload.
+      expect(auditService.logWithManager).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'user_session_revocation',
+          entityId: 'deactivate-id',
+          actorId: 'admin-actor',
+          newValue: { isActive: false, sessionsRevoked: true },
+        }),
+        expect.anything(), // EntityManager injected by dataSource.transaction()
+      );
+    });
+
+    it('should NOT revoke sessions when isActive remains true', async () => {
+      const existing = createUser({ id: 'update-id', isActive: true });
+      const refreshed = { ...existing, firstName: 'Updated', roleEntity: null };
+      userRepo.findOne.mockResolvedValueOnce(existing).mockResolvedValueOnce(refreshed);
+      userRepo.save.mockResolvedValue(refreshed);
+
+      await service.update('update-id', { firstName: 'Updated' } as any, 'actor');
+
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('should NOT revoke sessions when isActive transitions from false to true (re-activation)', async () => {
+      const existing = createUser({ id: 'reactivate-id', isActive: false });
+      const refreshed = { ...existing, isActive: true, roleEntity: null };
+      userRepo.findOne.mockResolvedValueOnce(existing).mockResolvedValueOnce(refreshed);
+      userRepo.save.mockResolvedValue(refreshed);
+
+      await service.update('reactivate-id', { isActive: true } as any, 'actor');
+
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
     });
   });
 

@@ -15,7 +15,6 @@ function makeFlags(overrides: Partial<RolePermission> = {}): Partial<RolePermiss
     canCreate: false,
     canUpdate: false,
     canDelete: false,
-    isRestricted: false,
     ...overrides,
   };
 }
@@ -29,12 +28,6 @@ describe('flagsToLegacyLevel', () => {
 
   it('returns "navigate" when only canNavigate is true', () => {
     expect(flagsToLegacyLevel(makeFlags({ canNavigate: true }))).toBe('navigate');
-  });
-
-  it('returns "restricted" when canRead + isRestricted are true (no create/update/delete)', () => {
-    expect(
-      flagsToLegacyLevel(makeFlags({ canNavigate: true, canRead: true, isRestricted: true })),
-    ).toBe('restricted');
   });
 
   it('returns "read" when canRead is true and isRestricted is false', () => {
@@ -75,10 +68,8 @@ describe('flagsToLegacyLevel', () => {
     expect(flagsToLegacyLevel(makeFlags({ canDelete: true }))).toBe('full');
   });
 
-  it('prioritises "write" over "restricted" when canUpdate is true', () => {
-    expect(
-      flagsToLegacyLevel(makeFlags({ canRead: true, canUpdate: true, isRestricted: true })),
-    ).toBe('write');
+  it('returns "write" when canUpdate is true', () => {
+    expect(flagsToLegacyLevel(makeFlags({ canRead: true, canUpdate: true }))).toBe('write');
   });
 
   it('handles empty object (all undefined flags) — returns "none"', () => {
@@ -89,17 +80,9 @@ describe('flagsToLegacyLevel', () => {
 // ── legacyLevelToFlags ────────────────────────────────────────────────────────
 
 describe('legacyLevelToFlags', () => {
-  const ALL_LEVELS: LegacyAccessLevel[] = [
-    'none',
-    'restricted',
-    'navigate',
-    'read',
-    'create',
-    'write',
-    'full',
-  ];
+  const ALL_LEVELS: LegacyAccessLevel[] = ['none', 'navigate', 'read', 'create', 'write', 'full'];
 
-  it('covers all 7 legacy levels without throwing', () => {
+  it('covers all 6 legacy levels without throwing', () => {
     ALL_LEVELS.forEach((level) => {
       expect(() => legacyLevelToFlags(level)).not.toThrow();
     });
@@ -114,7 +97,6 @@ describe('legacyLevelToFlags', () => {
         canCreate: false,
         canUpdate: false,
         canDelete: false,
-        isRestricted: false,
       });
     });
   });
@@ -127,19 +109,6 @@ describe('legacyLevelToFlags', () => {
       expect(flags.canCreate).toBe(false);
       expect(flags.canUpdate).toBe(false);
       expect(flags.canDelete).toBe(false);
-      expect(flags.isRestricted).toBe(false);
-    });
-  });
-
-  describe('"restricted"', () => {
-    it('enables canNavigate + canRead + isRestricted only', () => {
-      const flags = legacyLevelToFlags('restricted');
-      expect(flags.canNavigate).toBe(true);
-      expect(flags.canRead).toBe(true);
-      expect(flags.isRestricted).toBe(true);
-      expect(flags.canCreate).toBe(false);
-      expect(flags.canUpdate).toBe(false);
-      expect(flags.canDelete).toBe(false);
     });
   });
 
@@ -148,7 +117,6 @@ describe('legacyLevelToFlags', () => {
       const flags = legacyLevelToFlags('read');
       expect(flags.canNavigate).toBe(true);
       expect(flags.canRead).toBe(true);
-      expect(flags.isRestricted).toBe(false);
       expect(flags.canCreate).toBe(false);
       expect(flags.canUpdate).toBe(false);
       expect(flags.canDelete).toBe(false);
@@ -163,7 +131,6 @@ describe('legacyLevelToFlags', () => {
       expect(flags.canCreate).toBe(true);
       expect(flags.canUpdate).toBe(false);
       expect(flags.canDelete).toBe(false);
-      expect(flags.isRestricted).toBe(false);
     });
   });
 
@@ -175,7 +142,6 @@ describe('legacyLevelToFlags', () => {
       expect(flags.canCreate).toBe(true);
       expect(flags.canUpdate).toBe(true);
       expect(flags.canDelete).toBe(false);
-      expect(flags.isRestricted).toBe(false);
     });
   });
 
@@ -187,7 +153,6 @@ describe('legacyLevelToFlags', () => {
       expect(flags.canCreate).toBe(true);
       expect(flags.canUpdate).toBe(true);
       expect(flags.canDelete).toBe(true);
-      expect(flags.isRestricted).toBe(false);
     });
   });
 

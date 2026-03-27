@@ -263,7 +263,6 @@ export class RolesService {
         return manager.create(RolePermission, {
           roleId,
           module: p.module,
-          isRestricted: p.isRestricted ?? false,
           ...flags,
         });
       });
@@ -332,13 +331,7 @@ export class RolesService {
    * @param userId - Optional: if checking restricted access, pass current user ID
    * @returns true if the role has the required permission
    */
-  async can(
-    roleId: string,
-    module: string,
-    action: PermissionAction,
-    ownerId?: string,
-    userId?: string,
-  ): Promise<boolean> {
+  async can(roleId: string, module: string, action: PermissionAction): Promise<boolean> {
     const permissions = await this.loadPermissions(roleId);
 
     const permission = permissions.find((p) => p.module === module);
@@ -366,25 +359,7 @@ export class RolesService {
 
     if (!hasAccess) return false;
 
-    // If permission is restricted to own records, verify ownership
-    if (permission.isRestricted && ownerId && userId) {
-      return ownerId === userId;
-    }
-
     return true;
-  }
-
-  /**
-   * Check if a module has restricted scope (own records only) for this role.
-   * Uses CACHE_MANAGER to reduce DB queries.
-   * @param roleId - Role UUID
-   * @param module - Module key
-   * @returns true if the permission is restricted to own records
-   */
-  async isRestricted(roleId: string, module: string): Promise<boolean> {
-    const permissions = await this.loadPermissions(roleId);
-    const permission = permissions.find((p) => p.module === module);
-    return permission?.isRestricted ?? false;
   }
 
   /**

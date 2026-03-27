@@ -72,11 +72,6 @@ export class PermissionDto {
   @IsOptional()
   @IsBoolean()
   canDelete?: boolean;
-
-  @ApiPropertyOptional({ description: 'Access is restricted to own records only' })
-  @IsOptional()
-  @IsBoolean()
-  isRestricted?: boolean;
 }
 
 export class SetPermissionsDto {

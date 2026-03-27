@@ -9,7 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { IS_PUBLIC_KEY, JwtPayload } from '@/common/decorators';
-import { UserSession } from '@/database/entities';
+import { User, UserSession } from '@/database/entities';
 import { SettingsService, SessionTimeoutConfig } from '@/modules/settings/settings.service';
 
 interface RequestWithUser {
@@ -38,6 +38,8 @@ export class SessionActivityGuard implements CanActivate {
     private readonly reflector: Reflector,
     @InjectRepository(UserSession)
     private readonly sessionRepository: Repository<UserSession>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
     private readonly settingsService: SettingsService,
   ) {}
 
@@ -110,6 +112,22 @@ export class SessionActivityGuard implements CanActivate {
       // concurrent login from another browser/device, or it was forcibly ended.
       // Distinct message so the frontend shows a specific security warning.
       throw new UnauthorizedException('Session revoked by concurrent login');
+    }
+
+    // GAP-005: Re-validate account status on every authenticated request.
+    // A deactivated user's access token (valid up to 15 min) must be rejected
+    // immediately — not just at next refresh. Primary key lookup is fast and
+    // the guard already performs a DB read for the session.
+    const liveUser = await this.userRepository.findOne({
+      where: { id: user.sub },
+      select: ['id', 'isActive'],
+    });
+
+    if (!liveUser || !liveUser.isActive) {
+      await this.sessionRepository.update(session.id, { isRevoked: true });
+      throw new UnauthorizedException(
+        'Your account has been deactivated. Please contact your administrator.',
+      );
     }
 
     const config = await this.getTimeoutConfig();

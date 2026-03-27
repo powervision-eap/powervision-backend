@@ -76,6 +76,7 @@ export function createMockRepository() {
 export function createMockAuditService() {
   return {
     log: jest.fn().mockResolvedValue({ id: 'audit-uuid' }),
+    logWithManager: jest.fn().mockResolvedValue(undefined),
     findAll: jest.fn().mockResolvedValue({ data: [], meta: { total: 0, page: 1, limit: 20 } }),
   };
 }
