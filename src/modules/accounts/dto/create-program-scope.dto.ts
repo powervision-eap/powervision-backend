@@ -84,9 +84,4 @@ export class CreateProgramScopeDto {
   @IsNumber()
   @IsOptional()
   ppuRate?: number;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  serviceType?: string;
 }

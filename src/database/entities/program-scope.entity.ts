@@ -41,9 +41,6 @@ export class ProgramScope extends BaseEntity {
   @Column({ name: 'ppu_rate', type: 'decimal', precision: 10, scale: 2, nullable: true })
   ppuRate: number | null;
 
-  @Column({ name: 'service_type', type: 'varchar', length: 50, nullable: true })
-  serviceType: string | null;
-
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
 }

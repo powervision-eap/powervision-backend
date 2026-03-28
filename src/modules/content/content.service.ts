@@ -135,7 +135,7 @@ export class ContentService {
         mode: ps.mode,
         sessionsIncludedEmployee: ps.sessionsIncludedEmployee,
         sessionsIncludedDependent: ps.sessionsIncludedDependent,
-        serviceType: ps.serviceType,
+        serviceCodeId: ps.serviceCodeId,
       })),
     };
   }
