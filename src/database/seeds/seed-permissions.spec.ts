@@ -60,10 +60,12 @@ describe('Seed permission matrix', () => {
     expect(perms['dashboard']).toBe('read');
   });
 
-  it('Regular_User_Admin has account_management, employee_bulk_upload, and regular_reports permissions', () => {
+  it('Regular_User_Admin has employee_bulk_upload and utilization_reports per Account Matrix', () => {
     const perms = ROLE_PERMISSIONS['Regular_User_Admin'];
-    expect(NAVIGABLE_LEVELS).toContain(perms['account_management']);
     expect(NAVIGABLE_LEVELS).toContain(perms['employee_bulk_upload']);
-    expect(NAVIGABLE_LEVELS).toContain(perms['regular_reports']);
+    expect(NAVIGABLE_LEVELS).toContain(perms['utilization_reports']);
+    // Account Matrix: Client HR has NO account_management or regular_reports
+    expect(perms['account_management']).toBe('none');
+    expect(perms['regular_reports']).toBe('none');
   });
 });

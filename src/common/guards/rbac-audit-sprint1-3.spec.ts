@@ -158,12 +158,12 @@ describe('RBAC Audit: Seed Permission Matrix Coverage', () => {
     const perms = ROLE_PERMISSIONS['Accounting_Manager'];
 
     it('has dashboard: read', () => expect(perms['dashboard']).toBe('read'));
-    it('has account_management: write', () => expect(perms['account_management']).toBe('write'));
+    it('has account_management: read', () => expect(perms['account_management']).toBe('read'));
     it('has eap_contract: read', () => expect(perms['eap_contract']).toBe('read'));
-    it('has provider_portal: write', () => expect(perms['provider_portal']).toBe('write'));
-    it('has utilization_reports: full', () => expect(perms['utilization_reports']).toBe('full'));
-    it('has regular_reports: full', () => expect(perms['regular_reports']).toBe('full'));
+    it('has utilization_reports: write', () => expect(perms['utilization_reports']).toBe('write'));
+    it('has regular_reports: write', () => expect(perms['regular_reports']).toBe('write'));
     it('has NO user_role_security (none)', () => expect(perms['user_role_security']).toBe('none'));
+    it('has NO provider_portal (none)', () => expect(perms['provider_portal']).toBe('none'));
     it('has NO employee_bulk_upload (none)', () =>
       expect(perms['employee_bulk_upload']).toBe('none'));
   });
@@ -172,12 +172,12 @@ describe('RBAC Audit: Seed Permission Matrix Coverage', () => {
     const perms = ROLE_PERMISSIONS['Regular_User_Admin'];
 
     it('has dashboard: read', () => expect(perms['dashboard']).toBe('read'));
-    it('has account_management: read', () => expect(perms['account_management']).toBe('read'));
-    it('has eap_contract: read', () => expect(perms['eap_contract']).toBe('read'));
     it('has employee_bulk_upload: write', () =>
       expect(perms['employee_bulk_upload']).toBe('write'));
     it('has utilization_reports: read', () => expect(perms['utilization_reports']).toBe('read'));
-    it('has regular_reports: read', () => expect(perms['regular_reports']).toBe('read'));
+    it('has NO account_management (none)', () => expect(perms['account_management']).toBe('none'));
+    it('has NO eap_contract (none)', () => expect(perms['eap_contract']).toBe('none'));
+    it('has NO regular_reports (none)', () => expect(perms['regular_reports']).toBe('none'));
     it('has NO user_role_security (none)', () => expect(perms['user_role_security']).toBe('none'));
     it('has NO provider_portal (none)', () => expect(perms['provider_portal']).toBe('none'));
   });
@@ -185,18 +185,20 @@ describe('RBAC Audit: Seed Permission Matrix Coverage', () => {
   describe('AccountManagement_Manager (Sprint 2-3 modules)', () => {
     const perms = ROLE_PERMISSIONS['AccountManagement_Manager'];
 
-    it('has account_management: full', () => expect(perms['account_management']).toBe('full'));
-    it('has eap_contract: full', () => expect(perms['eap_contract']).toBe('full'));
-    it('has employee_bulk_upload: full', () => expect(perms['employee_bulk_upload']).toBe('full'));
+    it('has account_management: write', () => expect(perms['account_management']).toBe('write'));
+    it('has eap_contract: write', () => expect(perms['eap_contract']).toBe('write'));
+    it('has employee_bulk_upload: write', () =>
+      expect(perms['employee_bulk_upload']).toBe('write'));
   });
 
   describe('EAPCounseling_Counselor (limited Sprint 1-3 access)', () => {
     const perms = ROLE_PERMISSIONS['EAPCounseling_Counselor'];
 
-    it('has dashboard: navigate (lowest level)', () => expect(perms['dashboard']).toBe('navigate'));
+    it('has dashboard: read', () => expect(perms['dashboard']).toBe('read'));
     it('has user_profile: read', () => expect(perms['user_profile']).toBe('read'));
-    it('has NO account_management', () => expect(perms['account_management']).toBe('none'));
-    it('has NO eap_contract', () => expect(perms['eap_contract']).toBe('none'));
+    it('has account_management: read', () => expect(perms['account_management']).toBe('read'));
+    it('has eap_contract: read', () => expect(perms['eap_contract']).toBe('read'));
+    it('has provider_portal: write', () => expect(perms['provider_portal']).toBe('write'));
     it('has NO employee_bulk_upload', () => expect(perms['employee_bulk_upload']).toBe('none'));
     it('has NO utilization_reports', () => expect(perms['utilization_reports']).toBe('none'));
     it('has NO user_role_security', () => expect(perms['user_role_security']).toBe('none'));
@@ -469,19 +471,29 @@ describe('RBAC Audit: Platform Access Flags', () => {
 describe('RBAC Audit: Role Isolation', () => {
   const NON_ADMIN_CMS_ROLES = ROLE_DEFINITIONS.filter((r) => r.cmsAccess && !r.adminAccess);
 
+  // AccountManagement_Admin (Managing Director) is a non-adminAccess role with elevated
+  // permissions (user_role_security, settings_management) per Account Matrix. Exempt from
+  // the "no non-admin role" isolation checks below — they have executive-level CMS access.
+  const EXEMPT_ELEVATED_ROLES = new Set(['AccountManagement_Admin']);
+
   for (const role of NON_ADMIN_CMS_ROLES) {
+    if (EXEMPT_ELEVATED_ROLES.has(role.name)) continue;
     const perms = ROLE_PERMISSIONS[role.name];
 
     it(`${role.name} has NO user_role_security access`, () => {
-      // Only admin roles should manage users/roles. Exceptions:
-      // AccountManagement_Admin is the only non-adminAccess role that might
-      // need user_role_security — verify it doesn't have it.
       expect(perms['user_role_security']).toBe('none');
     });
   }
 
-  it('no non-admin role has settings_management access', () => {
+  it('AccountManagement_Admin (Managing Director) has user_role_security and settings_management per Account Matrix', () => {
+    const perms = ROLE_PERMISSIONS['AccountManagement_Admin'];
+    expect(perms['user_role_security']).toBe('full');
+    expect(perms['settings_management']).toBe('full');
+  });
+
+  it('no non-admin role (except Managing Director) has settings_management access', () => {
     for (const role of NON_ADMIN_CMS_ROLES) {
+      if (EXEMPT_ELEVATED_ROLES.has(role.name)) continue;
       const perms = ROLE_PERMISSIONS[role.name];
       expect(perms['settings_management']).toBe('none');
     }

@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { CreateAccountDto } from './create-account.dto';
-import { ACCOUNT_TYPE, INDUSTRY } from '@/database/entities/account.entity';
+import { INDUSTRY } from '@/database/entities/account.entity';
 
 function makeDto(overrides: Record<string, unknown> = {}): CreateAccountDto {
   return plainToInstance(CreateAccountDto, {
@@ -49,11 +49,11 @@ describe('CreateAccountDto', () => {
       expect(fieldErrors).toHaveLength(0);
     });
 
-    it('should reject invalid vatStatus value', async () => {
+    it('should pass with any valid string vatStatus (no enum constraint)', async () => {
       const dto = makeDto({ vatStatus: 'partially_vat' });
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'vatStatus');
-      expect(fieldErrors.length).toBeGreaterThan(0);
+      expect(fieldErrors).toHaveLength(0);
     });
 
     it('should pass when vatStatus is omitted (optional)', async () => {
@@ -126,15 +126,15 @@ describe('CreateAccountDto', () => {
   });
 
   describe('accountType', () => {
-    it(`should pass with valid accountType "${ACCOUNT_TYPE[0]}"`, async () => {
-      const dto = makeDto({ accountType: ACCOUNT_TYPE[0] });
+    it('should pass with valid accountType string', async () => {
+      const dto = makeDto({ accountType: 'corporate' });
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'accountType');
       expect(fieldErrors).toHaveLength(0);
     });
 
-    it(`should pass with valid accountType "${ACCOUNT_TYPE[2]}"`, async () => {
-      const dto = makeDto({ accountType: ACCOUNT_TYPE[2] });
+    it('should pass with another valid accountType string', async () => {
+      const dto = makeDto({ accountType: 'government' });
       const errors = await validate(dto);
       const fieldErrors = errors.filter((e) => e.property === 'accountType');
       expect(fieldErrors).toHaveLength(0);
