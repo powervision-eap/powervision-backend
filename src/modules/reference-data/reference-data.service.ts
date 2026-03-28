@@ -30,7 +30,6 @@ interface CategoryUsageCheck {
  *   provider_type             → providers.provider_type_value      (varchar)
  *   specialization            → providers.specializations          (jsonb array)
  *   session_mode              → providers.session_modes            (jsonb array)
- *   service_type              → providers.service_types            (jsonb array)
  *   employee_department       → employees.department               (varchar)
  *   employee_division         → employees.division                 (varchar)
  *   employee_office_location  → employees.office_location          (varchar)
@@ -79,13 +78,8 @@ const CATEGORY_USAGE_CHECKS: CategoryUsageCheck[] = [
       params: [JSON.stringify([item.value])],
     }),
   },
-  {
-    category: 'service_type',
-    buildSql: (item) => ({
-      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE service_types @> $1::jsonb AND deleted_at IS NULL)',
-      params: [JSON.stringify([item.value])],
-    }),
-  },
+  // service_type removed — service types are managed via the service_codes table,
+  // not reference_items. providers.service_types stores service_code UUIDs.
   // ── Account varchar columns ───────────────────────────────────────────────
   {
     category: 'account_type',
