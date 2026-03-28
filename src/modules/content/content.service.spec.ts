@@ -46,7 +46,7 @@ describe('ContentService', () => {
   const mockProgramScope: Partial<ProgramScope> = {
     id: 'scope-uuid',
     contractId: 'contract-uuid',
-    serviceType: 'counseling',
+    serviceCodeId: 'service-code-uuid',
     sessionsIncludedEmployee: 5,
     sessionsIncludedDependent: 0,
     mode: 'virtual',
@@ -357,7 +357,7 @@ describe('ContentService', () => {
             mode: mockProgramScope.mode,
             sessionsIncludedEmployee: mockProgramScope.sessionsIncludedEmployee,
             sessionsIncludedDependent: mockProgramScope.sessionsIncludedDependent,
-            serviceType: mockProgramScope.serviceType,
+            serviceCodeId: mockProgramScope.serviceCodeId,
           },
         ],
       });
@@ -420,9 +420,9 @@ describe('ContentService', () => {
 
     it('should return multiple program scopes', async () => {
       const scopes = [
-        { ...mockProgramScope, id: 'scope-1', serviceType: 'counseling' as any },
-        { ...mockProgramScope, id: 'scope-2', serviceType: 'legal' as any },
-        { ...mockProgramScope, id: 'scope-3', serviceType: 'financial' as any },
+        { ...mockProgramScope, id: 'scope-1', serviceCodeId: 'sc-counseling' },
+        { ...mockProgramScope, id: 'scope-2', serviceCodeId: 'sc-legal' },
+        { ...mockProgramScope, id: 'scope-3', serviceCodeId: 'sc-financial' },
       ];
       accountRepository.findOne.mockResolvedValue(mockAccount);
       contractRepository.findOne.mockResolvedValue(mockContract);
@@ -435,19 +435,19 @@ describe('ContentService', () => {
         mode: scopes[0].mode,
         sessionsIncludedEmployee: scopes[0].sessionsIncludedEmployee,
         sessionsIncludedDependent: scopes[0].sessionsIncludedDependent,
-        serviceType: 'counseling',
+        serviceCodeId: 'sc-counseling',
       });
       expect(result.programScopes[1]).toEqual({
         mode: scopes[1].mode,
         sessionsIncludedEmployee: scopes[1].sessionsIncludedEmployee,
         sessionsIncludedDependent: scopes[1].sessionsIncludedDependent,
-        serviceType: 'legal',
+        serviceCodeId: 'sc-legal',
       });
       expect(result.programScopes[2]).toEqual({
         mode: scopes[2].mode,
         sessionsIncludedEmployee: scopes[2].sessionsIncludedEmployee,
         sessionsIncludedDependent: scopes[2].sessionsIncludedDependent,
-        serviceType: 'financial',
+        serviceCodeId: 'sc-financial',
       });
     });
 
@@ -464,7 +464,7 @@ describe('ContentService', () => {
           mode: activeScope.mode,
           sessionsIncludedEmployee: activeScope.sessionsIncludedEmployee,
           sessionsIncludedDependent: activeScope.sessionsIncludedDependent,
-          serviceType: activeScope.serviceType,
+          serviceCodeId: activeScope.serviceCodeId,
         },
       ]);
       expect(programScopeRepository.find).toHaveBeenCalledWith({
@@ -500,7 +500,7 @@ describe('ContentService', () => {
     it('should return correct structure with all relationships', async () => {
       const scopes = [
         mockProgramScope,
-        { ...mockProgramScope, id: 'scope-2', serviceType: 'legal' as any },
+        { ...mockProgramScope, id: 'scope-2', serviceCodeId: 'sc-legal' },
       ];
       accountRepository.findOne.mockResolvedValue(mockAccount);
       contractRepository.findOne.mockResolvedValue(mockContract);
@@ -527,7 +527,7 @@ describe('ContentService', () => {
         mode: scopes[0].mode,
         sessionsIncludedEmployee: scopes[0].sessionsIncludedEmployee,
         sessionsIncludedDependent: scopes[0].sessionsIncludedDependent,
-        serviceType: scopes[0].serviceType,
+        serviceCodeId: scopes[0].serviceCodeId,
       });
     });
   });

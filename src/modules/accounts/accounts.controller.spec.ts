@@ -231,7 +231,6 @@ describe('AccountsController', () => {
         serviceCodeId: 'service-code-uuid',
         mode: 'face_to_face',
         sessionsIncludedEmployee: 6,
-        serviceType: 'counseling',
       };
       const actorId = 'actor-uuid';
       const result = { id: 'scope-uuid', ...dto };
