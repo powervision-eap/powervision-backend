@@ -59,7 +59,7 @@ export class FullResyncAllRolePermissions1779700000000 implements MigrationInter
         await queryRunner.query(
           `INSERT INTO role_permissions
              (id, role_id, module, can_navigate, can_read, can_create, can_update, can_delete)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7)`,
+           VALUES (gen_random_uuid(), $1::uuid, $2::varchar, $3, $4, $5, $6, $7)`,
           [
             roleId,
             module,

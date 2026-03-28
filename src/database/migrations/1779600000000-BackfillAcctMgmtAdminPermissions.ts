@@ -37,12 +37,14 @@ export class BackfillAcctMgmtAdminPermissions1779600000000 implements MigrationI
     ];
 
     for (const mod of fullModules) {
-      // INSERT only if not already present (idempotent)
+      // INSERT only if not already present (idempotent).
+      // Cast $2 to varchar to avoid PG "inconsistent types deduced for parameter" error
+      // when the same param appears in both SELECT (text) and WHERE (varchar column).
       await queryRunner.query(
         `INSERT INTO role_permissions (id, role_id, module, can_navigate, can_read, can_create, can_update, can_delete)
-         SELECT gen_random_uuid(), $1, $2, true, true, true, true, true
+         SELECT gen_random_uuid(), $1::uuid, $2::varchar, true, true, true, true, true
          WHERE NOT EXISTS (
-           SELECT 1 FROM role_permissions WHERE role_id = $1 AND module = $2
+           SELECT 1 FROM role_permissions WHERE role_id = $1::uuid AND module = $2::varchar
          )`,
         [roleId, mod],
       );
