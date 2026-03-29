@@ -107,6 +107,7 @@ export class UsersController {
 
   @Get(':id')
   @NoCache() // user-specific — same concern as /auth/profile
+  @RequirePermission('user_role_security', 'read')
   @ApiOperation({ summary: 'Get user by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
     return this.usersService.findById(id);

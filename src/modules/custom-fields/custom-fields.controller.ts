@@ -34,6 +34,7 @@ export class CustomFieldsController {
    * Must be declared before :id routes.
    */
   @Get('usage')
+  @RequirePermission('settings_management', 'read')
   @ApiOperation({ summary: 'Get usage counts for custom fields and options' })
   @ApiQuery({ name: 'accountId', required: true, type: String })
   @ApiQuery({ name: 'formTarget', required: false, type: String })

@@ -72,6 +72,7 @@ export class AccountsController {
 
   @Get('check-company-code')
   @NoCache()
+  @RequirePermission('account_management', 'read')
   @ApiOperation({
     summary: 'Check if a company code is available',
     description:
