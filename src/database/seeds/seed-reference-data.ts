@@ -137,27 +137,71 @@ const referenceItems: RefSeed[] = [
     sortOrder: 14,
   },
 
-  // ── provider_type — employment/engagement classification ─────────────────
+  // ── provider_status — employment / engagement type ─────────────────────
   {
-    category: 'provider_type',
+    category: 'provider_status',
     value: 'full_time',
     label: 'Full-time',
-    description: 'Provider engaged on a full-time basis.',
+    description: 'Provider is employed on a full-time basis.',
     sortOrder: 1,
   },
   {
-    category: 'provider_type',
+    category: 'provider_status',
     value: 'part_time',
     label: 'Part-time',
-    description: 'Provider engaged on a part-time basis.',
+    description: 'Provider is employed on a part-time basis.',
     sortOrder: 2,
   },
   {
-    category: 'provider_type',
+    category: 'provider_status',
     value: 'consultant',
     label: 'Consultant',
     description: 'Provider engaged as an independent consultant.',
     sortOrder: 3,
+  },
+
+  // ── provider_type — role / specialty classification ───────────────────────
+  {
+    category: 'provider_type',
+    value: 'eap_counselor',
+    label: 'EAP Counselor',
+    description: 'Employee Assistance Program counselor providing direct counseling services.',
+    sortOrder: 1,
+  },
+  {
+    category: 'provider_type',
+    value: 'life_coach',
+    label: 'Life Coach',
+    description: 'Provider specializing in life coaching and personal development.',
+    sortOrder: 2,
+  },
+  {
+    category: 'provider_type',
+    value: 'legal_consultant',
+    label: 'Legal Consultant',
+    description: 'Provider specializing in legal advice and guidance.',
+    sortOrder: 3,
+  },
+  {
+    category: 'provider_type',
+    value: 'financial_consultant',
+    label: 'Financial Consultant',
+    description: 'Provider specializing in financial advice and planning.',
+    sortOrder: 4,
+  },
+  {
+    category: 'provider_type',
+    value: 'trainer',
+    label: 'Trainer',
+    description: 'Provider delivering psychoeducation, seminars, and group training.',
+    sortOrder: 5,
+  },
+  {
+    category: 'provider_type',
+    value: 'consultant_training',
+    label: 'Consultant - Training',
+    description: 'Consultant provider focused on organizational training and development.',
+    sortOrder: 6,
   },
 ];
 
@@ -208,8 +252,11 @@ async function seedReferenceData() {
   }
 
   console.log(`\nDone: ${inserted} created, ${updated} updated.`);
-  console.log(`  license_type  × 14`);
-  console.log(`  provider_type × 3  (full_time, part_time, consultant)`);
+  console.log(`  license_type     × 14`);
+  console.log(`  provider_status  × 3  (full_time, part_time, consultant)`);
+  console.log(
+    `  provider_type    × 6  (eap_counselor, life_coach, legal_consultant, financial_consultant, trainer, consultant_training)`,
+  );
 
   await dataSource.destroy();
   process.exit(0);

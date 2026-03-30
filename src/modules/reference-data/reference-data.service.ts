@@ -56,6 +56,13 @@ const CATEGORY_USAGE_CHECKS: CategoryUsageCheck[] = [
       params: [item.value],
     }),
   },
+  {
+    category: 'provider_status',
+    buildSql: (item) => ({
+      sql: 'SELECT EXISTS (SELECT 1 FROM providers WHERE provider_status = $1 AND deleted_at IS NULL)',
+      params: [item.value],
+    }),
+  },
   // ── Provider JSONB array columns ──────────────────────────────────────────
   {
     category: 'specialization',

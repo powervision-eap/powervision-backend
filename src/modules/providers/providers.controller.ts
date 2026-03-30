@@ -8,6 +8,8 @@ import {
   Param,
   Query,
   ParseIntPipe,
+  DefaultValuePipe,
+  BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
@@ -232,6 +234,28 @@ export class ProvidersController {
     return this.providersService.createAvailability(id, dto, actorId);
   }
 
+  @Post(':id/availabilities/populate-recurring')
+  @RequirePermission('counselor_availability', 'create')
+  @ApiOperation({ summary: 'Auto-populate recurring availability for the next N months' })
+  async populateRecurringAvailability(
+    @Param('id', ParseUuidPipe) id: string,
+    @Query('months', new DefaultValuePipe(2), ParseIntPipe) months: number,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    if (months < 1 || months > 6) {
+      throw new BadRequestException('months must be between 1 and 6');
+    }
+    await this.assertProviderOwnership(actorId, id);
+    const result = await this.providersService.populateAvailabilityForNextMonths(
+      id,
+      months,
+      actorId,
+    );
+    // Return result directly — TransformInterceptor wraps to { data: { created: N } }
+    // Returning { data: result, message } would double-wrap to { data: { data: ..., message } }
+    return result;
+  }
+
   @Patch('availabilities/:id')
   @RequirePermission('counselor_availability', 'update')
   @ApiOperation({ summary: 'Update an availability slot' })
@@ -240,6 +264,8 @@ export class ProvidersController {
     @Body() dto: UpdateProviderAvailabilityDto,
     @CurrentUser('sub') actorId: string,
   ) {
+    const slotProviderId = await this.providersService.getAvailabilityProviderId(id);
+    await this.assertProviderOwnership(actorId, slotProviderId);
     return this.providersService.updateAvailability(id, dto, actorId);
   }
 
@@ -250,6 +276,8 @@ export class ProvidersController {
     @Param('id', ParseUuidPipe) id: string,
     @CurrentUser('sub') actorId: string,
   ) {
+    const slotProviderId = await this.providersService.getAvailabilityProviderId(id);
+    await this.assertProviderOwnership(actorId, slotProviderId);
     await this.providersService.deleteAvailability(id, actorId);
     return { message: 'Availability slot removed' };
   }

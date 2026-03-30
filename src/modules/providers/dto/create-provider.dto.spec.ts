@@ -1,7 +1,6 @@
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { CreateProviderDto } from './create-provider.dto';
-import { PROVIDER_STATUS } from '@/database/entities/provider.entity';
 
 function makeDto(overrides: Record<string, unknown> = {}): CreateProviderDto {
   return plainToInstance(CreateProviderDto, {
@@ -20,8 +19,9 @@ describe('CreateProviderDto', () => {
   });
 
   describe('providerStatus', () => {
-    it('should accept all valid PROVIDER_STATUS values', async () => {
-      for (const status of PROVIDER_STATUS) {
+    it('should accept any reference-data string value', async () => {
+      const validStatuses = ['full_time', 'part_time', 'consultant'];
+      for (const status of validStatuses) {
         const dto = makeDto({ providerStatus: status });
         const errors = await validate(dto);
         const statusErrors = errors.filter((e) => e.property === 'providerStatus');
@@ -29,14 +29,18 @@ describe('CreateProviderDto', () => {
       }
     });
 
-    it('should reject invalid providerStatus values', async () => {
-      const invalidStatuses = ['available', 'busy', 'offline', 'fired', 'ACTIVE', 'Active', ''];
-      for (const status of invalidStatuses) {
-        const dto = makeDto({ providerStatus: status });
-        const errors = await validate(dto);
-        const statusErrors = errors.filter((e) => e.property === 'providerStatus');
-        expect(statusErrors.length).toBeGreaterThan(0);
-      }
+    it('should reject values longer than 100 characters', async () => {
+      const dto = makeDto({ providerStatus: 'a'.repeat(101) });
+      const errors = await validate(dto);
+      const statusErrors = errors.filter((e) => e.property === 'providerStatus');
+      expect(statusErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should accept a value of exactly 100 characters', async () => {
+      const dto = makeDto({ providerStatus: 'a'.repeat(100) });
+      const errors = await validate(dto);
+      const statusErrors = errors.filter((e) => e.property === 'providerStatus');
+      expect(statusErrors).toHaveLength(0);
     });
 
     it('should be optional', async () => {

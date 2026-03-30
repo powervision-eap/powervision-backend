@@ -25,4 +25,4 @@ patches:
 images:
 - name: powervisiondevacr.azurecr.io/powervision-backend
   newName: powervisiondevacr.azurecr.io/powervision-backend
-  newTag: 0.3.73
+  newTag: 0.3.74

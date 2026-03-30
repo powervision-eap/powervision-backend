@@ -60,6 +60,9 @@ describe('ProvidersService', () => {
       roleEntity: { name: 'SystemAdmin' },
     });
 
+    // Default: availability find returns empty array (no existing slots)
+    availabilityRepository.find.mockResolvedValue([]);
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProvidersService,
@@ -217,14 +220,14 @@ describe('ProvidersService', () => {
       ).rejects.toThrow('Connection lost');
     });
 
-    it('should throw BadRequestException when part_time provider has no serviceTypes', async () => {
+    it('should throw BadRequestException when part_time providerStatus has no serviceTypes', async () => {
       await expect(
         service.create(
           {
             firstName: 'A',
             lastName: 'B',
             email: 'pt@test.com',
-            providerTypeValue: 'part_time',
+            providerStatus: 'part_time',
             serviceTypes: [],
           } as any,
           actorId,
@@ -232,27 +235,27 @@ describe('ProvidersService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should throw BadRequestException when consultant provider has no serviceTypes', async () => {
+    it('should throw BadRequestException when consultant providerStatus has no serviceTypes', async () => {
       await expect(
         service.create(
           {
             firstName: 'A',
             lastName: 'B',
             email: 'c@test.com',
-            providerTypeValue: 'consultant',
+            providerStatus: 'consultant',
           } as any,
           actorId,
         ),
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should allow part_time provider with serviceTypes', async () => {
+    it('should allow part_time providerStatus with serviceTypes', async () => {
       providerRepository.save.mockResolvedValue({
         id: 'new-uuid',
         firstName: 'A',
         lastName: 'B',
         email: 'pt@test.com',
-        providerTypeValue: 'part_time',
+        providerStatus: 'part_time',
         serviceTypes: ['sc-1'],
         createdBy: actorId,
       });
@@ -261,7 +264,7 @@ describe('ProvidersService', () => {
           firstName: 'A',
           lastName: 'B',
           email: 'pt@test.com',
-          providerTypeValue: 'part_time',
+          providerStatus: 'part_time',
           serviceTypes: ['sc-1'],
         } as any,
         actorId,
@@ -269,13 +272,17 @@ describe('ProvidersService', () => {
       expect(result.id).toBe('new-uuid');
     });
 
-    it('should allow full_time provider without serviceTypes', async () => {
+    it('should allow full_time providerStatus without serviceTypes', async () => {
+      const license = [
+        { licenseNumber: 'LIC-001', licenseType: 'rpy', licenseExpiration: '2026-12-31' },
+      ];
       providerRepository.save.mockResolvedValue({
         id: 'new-uuid',
         firstName: 'A',
         lastName: 'B',
         email: 'ft@test.com',
-        providerTypeValue: 'full_time',
+        providerStatus: 'full_time',
+        licenses: license,
         createdBy: actorId,
       });
       const result = await service.create(
@@ -283,24 +290,9 @@ describe('ProvidersService', () => {
           firstName: 'A',
           lastName: 'B',
           email: 'ft@test.com',
-          providerTypeValue: 'full_time',
+          providerStatus: 'full_time',
+          licenses: license,
         } as any,
-        actorId,
-      );
-      expect(result.id).toBe('new-uuid');
-    });
-
-    it('should allow intern provider without serviceTypes', async () => {
-      providerRepository.save.mockResolvedValue({
-        id: 'new-uuid',
-        firstName: 'A',
-        lastName: 'B',
-        email: 'i@test.com',
-        providerTypeValue: 'intern',
-        createdBy: actorId,
-      });
-      const result = await service.create(
-        { firstName: 'A', lastName: 'B', email: 'i@test.com', providerTypeValue: 'intern' } as any,
         actorId,
       );
       expect(result.id).toBe('new-uuid');
@@ -728,21 +720,21 @@ describe('ProvidersService', () => {
       expect(logCall.newValue.maxCaseload).toBe(99);
     });
 
-    it('should throw BadRequestException when updating providerType to consultant without serviceTypes', async () => {
+    it('should throw BadRequestException when updating providerStatus to consultant without serviceTypes', async () => {
       providerRepository.findOne.mockResolvedValue({
         ...mockProvider,
-        providerTypeValue: 'full_time',
+        providerStatus: 'full_time',
         serviceTypes: null,
       });
       await expect(
-        service.update('provider-uuid', { providerTypeValue: 'consultant' } as any, actorId),
+        service.update('provider-uuid', { providerStatus: 'consultant' } as any, actorId),
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should throw BadRequestException when clearing serviceTypes on a part_time provider', async () => {
+    it('should throw BadRequestException when clearing serviceTypes on a part_time providerStatus', async () => {
       providerRepository.findOne.mockResolvedValue({
         ...mockProvider,
-        providerTypeValue: 'part_time',
+        providerStatus: 'part_time',
         serviceTypes: ['sc-1'],
       });
       await expect(
@@ -750,21 +742,29 @@ describe('ProvidersService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should allow updating providerType to full_time without serviceTypes', async () => {
-      const existing = { ...mockProvider, providerTypeValue: 'consultant', serviceTypes: ['sc-1'] };
+    it('should allow updating providerStatus to full_time without serviceTypes', async () => {
+      const license = [
+        { licenseNumber: 'LIC-001', licenseType: 'rpy', licenseExpiration: '2026-12-31' },
+      ];
+      const existing = {
+        ...mockProvider,
+        providerStatus: 'consultant',
+        serviceTypes: ['sc-1'],
+        licenses: license,
+      };
       providerRepository.findOne.mockResolvedValue({ ...existing });
       providerRepository.save.mockResolvedValue({
         ...existing,
-        providerTypeValue: 'full_time',
+        providerStatus: 'full_time',
         serviceTypes: null,
         updatedBy: actorId,
       });
       const result = await service.update(
         'provider-uuid',
-        { providerTypeValue: 'full_time', serviceTypes: null } as any,
+        { providerStatus: 'full_time', serviceTypes: null } as any,
         actorId,
       );
-      expect(result.providerTypeValue).toBe('full_time');
+      expect(result.providerStatus).toBe('full_time');
     });
   });
 
@@ -1134,6 +1134,440 @@ describe('ProvidersService', () => {
       await expect(service.getAvailableSlots('invalid-uuid', date)).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  // ─── validateNoOverlap ──────────────────────────────────────────────────────
+
+  describe('validateNoOverlap (via createAvailability)', () => {
+    beforeEach(() => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.create.mockImplementation((data) => ({ id: 'new-av', ...data }));
+      availabilityRepository.save.mockResolvedValue({
+        ...mockAvailability,
+        id: 'new-av-uuid',
+      });
+    });
+
+    it('allows non-overlapping slot on the same day (adjacent times)', async () => {
+      availabilityRepository.find.mockResolvedValue([
+        { ...mockAvailability, id: 'existing-id', startTime: '09:00', endTime: '12:00' },
+      ]);
+
+      await expect(
+        service.createAvailability(
+          'provider-uuid',
+          { dayOfWeek: 1, startTime: '13:00', endTime: '17:00', isRecurring: true } as any,
+          actorId,
+        ),
+      ).resolves.toBeDefined();
+    });
+
+    it('throws ConflictException when new slot fully overlaps an existing slot', async () => {
+      availabilityRepository.find.mockResolvedValue([
+        { ...mockAvailability, id: 'existing-id', startTime: '09:00', endTime: '17:00' },
+      ]);
+
+      await expect(
+        service.createAvailability(
+          'provider-uuid',
+          { dayOfWeek: 1, startTime: '10:00', endTime: '12:00', isRecurring: true } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('throws ConflictException for partial overlap (new slot starts before existing ends)', async () => {
+      availabilityRepository.find.mockResolvedValue([
+        { ...mockAvailability, id: 'existing-id', startTime: '09:00', endTime: '13:00' },
+      ]);
+
+      await expect(
+        service.createAvailability(
+          'provider-uuid',
+          { dayOfWeek: 1, startTime: '12:00', endTime: '15:00', isRecurring: true } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('allows overlapping times on different days of week', async () => {
+      // existing slot is dayOfWeek: 2 (Tuesday), new slot is dayOfWeek: 1 (Monday)
+      availabilityRepository.find.mockResolvedValue([]); // no conflict on Monday
+
+      await expect(
+        service.createAvailability(
+          'provider-uuid',
+          { dayOfWeek: 1, startTime: '09:00', endTime: '17:00', isRecurring: true } as any,
+          actorId,
+        ),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  // ─── populateAvailabilityForNextMonths ──────────────────────────────────────
+
+  describe('populateAvailabilityForNextMonths', () => {
+    const mondayRule = {
+      ...mockAvailability,
+      id: 'rule-mon',
+      dayOfWeek: 1,
+      startTime: '09:00',
+      endTime: '17:00',
+      isRecurring: true,
+      isBlocked: false,
+      specificDate: null,
+    };
+
+    const wednesdayRule = {
+      ...mockAvailability,
+      id: 'rule-wed',
+      dayOfWeek: 3,
+      startTime: '09:00',
+      endTime: '17:00',
+      isRecurring: true,
+      isBlocked: false,
+      specificDate: null,
+    };
+
+    beforeEach(() => {
+      providerRepository.findOne.mockResolvedValue(mockProvider);
+      availabilityRepository.create.mockImplementation((data) => ({
+        id: `slot-${Math.random()}`,
+        ...data,
+      }));
+      availabilityRepository.save.mockImplementation((entities: unknown[]) =>
+        Promise.resolve(entities),
+      );
+    });
+
+    it('returns { created: 0 } when provider has no recurring rules', async () => {
+      // First find (recurring rules) returns empty
+      availabilityRepository.find.mockResolvedValueOnce([]);
+
+      const result = await service.populateAvailabilityForNextMonths('provider-uuid', 2, actorId);
+
+      expect(result).toEqual({ created: 0 });
+      expect(availabilityRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('creates slots for each matching weekday over the specified months', async () => {
+      availabilityRepository.find
+        .mockResolvedValueOnce([mondayRule]) // recurring rules
+        .mockResolvedValueOnce([]) // existing specific slots
+        .mockResolvedValueOnce([]); // blocked dates
+
+      const result = await service.populateAvailabilityForNextMonths('provider-uuid', 2, actorId);
+
+      // 2 months ≈ 8–9 Mondays; just verify slots were created and saved
+      expect(result.created).toBeGreaterThan(0);
+      expect(availabilityRepository.save).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            providerId: 'provider-uuid',
+            startTime: '09:00',
+            endTime: '17:00',
+            isRecurring: false,
+            isBlocked: false,
+          }),
+        ]),
+      );
+    });
+
+    it('creates slots for multiple recurring rules', async () => {
+      availabilityRepository.find
+        .mockResolvedValueOnce([mondayRule, wednesdayRule]) // recurring rules
+        .mockResolvedValueOnce([]) // existing specific slots
+        .mockResolvedValueOnce([]); // blocked dates
+
+      const result = await service.populateAvailabilityForNextMonths('provider-uuid', 2, actorId);
+
+      // Should have slots for both Mon and Wed
+      expect(result.created).toBeGreaterThan(8);
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'CREATE', entityType: 'provider_availability' }),
+      );
+    });
+
+    it('skips blocked dates', async () => {
+      // Get the next Monday from today
+      const today = new Date();
+      const nextMonday = new Date(today);
+      nextMonday.setDate(today.getDate() + ((1 - today.getDay() + 7) % 7 || 7));
+
+      const blockedEntry = {
+        ...mockAvailability,
+        id: 'blocked-id',
+        specificDate: nextMonday,
+        isBlocked: true,
+        isRecurring: false,
+      };
+
+      availabilityRepository.find
+        .mockResolvedValueOnce([mondayRule]) // recurring rules
+        .mockResolvedValueOnce([]) // existing specific slots
+        .mockResolvedValueOnce([blockedEntry]); // blocked dates
+
+      const resultWithBlocked = await service.populateAvailabilityForNextMonths(
+        'provider-uuid',
+        2,
+        actorId,
+      );
+
+      // Without blocked
+      availabilityRepository.find
+        .mockResolvedValueOnce([mondayRule])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      const resultWithout = await service.populateAvailabilityForNextMonths(
+        'provider-uuid',
+        2,
+        actorId,
+      );
+
+      expect(resultWithBlocked.created).toBeLessThan(resultWithout.created);
+    });
+
+    it('skips existing specific-date overrides (idempotent — second call creates 0)', async () => {
+      // Build existing slots matching what mondayRule would create
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const endDate = new Date(today);
+      endDate.setMonth(endDate.getMonth() + 2);
+
+      // Simulate all Mondays already existing
+      const allMondayDates: { specificDate: Date; startTime: string; endTime: string }[] = [];
+      const cur = new Date(today);
+      cur.setDate(cur.getDate() + ((1 - cur.getDay() + 7) % 7));
+      while (cur <= endDate) {
+        allMondayDates.push({
+          specificDate: new Date(cur.getTime()),
+          startTime: '09:00',
+          endTime: '17:00',
+        });
+        cur.setDate(cur.getDate() + 7);
+      }
+
+      const existingSlots = allMondayDates.map((d, i) => ({
+        ...mockAvailability,
+        id: `existing-${i}`,
+        specificDate: d.specificDate,
+        startTime: d.startTime,
+        endTime: d.endTime,
+        isRecurring: false,
+        isBlocked: false,
+      }));
+
+      availabilityRepository.find
+        .mockResolvedValueOnce([mondayRule]) // recurring rules
+        .mockResolvedValueOnce(existingSlots) // existing specific slots
+        .mockResolvedValueOnce([]); // blocked dates
+
+      const result = await service.populateAvailabilityForNextMonths('provider-uuid', 2, actorId);
+
+      expect(result).toEqual({ created: 0 });
+    });
+
+    it('soft-deletes stale specific-date slots when recurring rule times change', async () => {
+      providerRepository.findOne.mockResolvedValue({ id: 'provider-uuid' });
+
+      // Old recurring rule was Mon 09:00-17:00, now updated to Mon 10:00-18:00
+      const newRule = {
+        id: 'rule-1',
+        dayOfWeek: 1,
+        startTime: '10:00',
+        endTime: '18:00',
+        isRecurring: true,
+        isBlocked: false,
+      };
+
+      // Stale slot: generated from old rule (09:00-17:00) — should be soft-deleted
+      const staleSlot = {
+        id: 'stale-slot-1',
+        dayOfWeek: 1,
+        startTime: '09:00',
+        endTime: '17:00',
+        specificDate: '2026-04-06',
+        isRecurring: false,
+        isBlocked: false,
+      };
+
+      availabilityRepository.find
+        .mockResolvedValueOnce([newRule]) // recurring rules
+        .mockResolvedValueOnce([staleSlot]) // existing specific slots
+        .mockResolvedValueOnce([]); // blocked dates
+
+      availabilityRepository.save.mockResolvedValue([]);
+
+      await service.populateAvailabilityForNextMonths('provider-uuid', 2, actorId);
+
+      // Stale slot should be soft-deleted
+      expect(availabilityRepository.softDelete).toHaveBeenCalledWith(
+        expect.objectContaining({ id: expect.anything() }),
+      );
+    });
+
+    it('throws NotFoundException if provider not found', async () => {
+      providerRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.populateAvailabilityForNextMonths('invalid-uuid', 2, actorId),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('validateLicenseForStatus', () => {
+    const completeLicense = [
+      { licenseNumber: 'LIC-001', licenseType: 'rpy', licenseExpiration: '2026-12-31' },
+    ];
+
+    it('should throw BadRequestException when full_time status has no licenses', async () => {
+      await expect(
+        service.create(
+          {
+            firstName: 'A',
+            lastName: 'B',
+            email: 'ft@test.com',
+            providerStatus: 'full_time',
+          } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw when full_time status has incomplete license (missing expiration)', async () => {
+      await expect(
+        service.create(
+          {
+            firstName: 'A',
+            lastName: 'B',
+            email: 'ft@test.com',
+            providerStatus: 'full_time',
+            licenses: [{ licenseNumber: 'LIC-001', licenseType: 'rpy' }],
+          } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw when full_time status has incomplete license (missing license type)', async () => {
+      await expect(
+        service.create(
+          {
+            firstName: 'A',
+            lastName: 'B',
+            email: 'ft@test.com',
+            providerStatus: 'full_time',
+            licenses: [{ licenseNumber: 'LIC-001', licenseExpiration: '2026-12-31' }],
+          } as any,
+          actorId,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should pass when full_time status has complete license (number + type + expiration)', async () => {
+      providerRepository.save.mockResolvedValue({
+        id: 'new-uuid',
+        firstName: 'A',
+        lastName: 'B',
+        email: 'ft@test.com',
+        providerStatus: 'full_time',
+        licenses: completeLicense,
+        createdBy: actorId,
+      });
+
+      const result = await service.create(
+        {
+          firstName: 'A',
+          lastName: 'B',
+          email: 'ft@test.com',
+          providerStatus: 'full_time',
+          licenses: completeLicense,
+        } as any,
+        actorId,
+      );
+      expect(result.id).toBe('new-uuid');
+    });
+
+    it('should pass when non-full_time status has no licenses', async () => {
+      providerRepository.save.mockResolvedValue({
+        id: 'new-uuid',
+        firstName: 'A',
+        lastName: 'B',
+        email: 'pt@test.com',
+        providerStatus: 'part_time',
+        serviceTypes: ['sc-1'],
+        createdBy: actorId,
+      });
+
+      const result = await service.create(
+        {
+          firstName: 'A',
+          lastName: 'B',
+          email: 'pt@test.com',
+          providerStatus: 'part_time',
+          serviceTypes: ['sc-1'],
+        } as any,
+        actorId,
+      );
+      expect(result.id).toBe('new-uuid');
+    });
+
+    it('should pass when providerStatus is undefined (backward compat)', async () => {
+      providerRepository.save.mockResolvedValue({
+        id: 'new-uuid',
+        firstName: 'A',
+        lastName: 'B',
+        email: 'nostat@test.com',
+        createdBy: actorId,
+      });
+
+      const result = await service.create(
+        {
+          firstName: 'A',
+          lastName: 'B',
+          email: 'nostat@test.com',
+        } as any,
+        actorId,
+      );
+      expect(result.id).toBe('new-uuid');
+    });
+
+    it('should throw on update when effective status becomes full_time with incomplete license', async () => {
+      const existingProvider = {
+        ...mockProvider,
+        providerStatus: 'part_time',
+        licenses: null,
+        licenseNumber: null,
+      };
+      providerRepository.findOne.mockResolvedValue(existingProvider);
+
+      await expect(
+        service.update('provider-uuid', { providerStatus: 'full_time' } as any, actorId),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should pass on update when effective status becomes full_time with complete license', async () => {
+      const existingProvider = {
+        ...mockProvider,
+        providerStatus: 'part_time',
+        licenses: completeLicense,
+        licenseNumber: null,
+      };
+      providerRepository.findOne.mockResolvedValue(existingProvider);
+      providerRepository.save.mockResolvedValue({
+        ...existingProvider,
+        providerStatus: 'full_time',
+        updatedBy: actorId,
+      });
+
+      const result = await service.update(
+        'provider-uuid',
+        { providerStatus: 'full_time' } as any,
+        actorId,
+      );
+      expect(result.providerStatus).toBe('full_time');
     });
   });
 });

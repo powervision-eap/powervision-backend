@@ -78,7 +78,7 @@ export class Provider extends BaseEntity {
   @Column({ name: 'end_date', type: 'date', nullable: true })
   endDate: Date | null;
 
-  @Column({ name: 'provider_status', type: 'varchar', length: 30, default: 'active' })
+  @Column({ name: 'provider_status', type: 'varchar', length: 100, default: 'full_time' })
   providerStatus: string;
 
   @Column({ name: 'provider_type_value', type: 'varchar', length: 100, nullable: true })
@@ -116,19 +116,12 @@ export class Provider extends BaseEntity {
   sessionModes: string[] | null;
 }
 
-export const PROVIDER_STATUS = [
-  'active',
-  'inactive',
-  'onboarding',
-  'probationary',
-  'on_leave',
-  'suspended',
-  'do_not_assign',
-  'terminated',
-  'resigned',
-  'non_compliant',
-  'pending_renewal',
-] as const;
+/**
+ * @deprecated Provider status values are now managed as reference data
+ * (category: 'provider_status'). Use GET /v1/reference-data/category/provider_status.
+ * Kept temporarily for backward compatibility with existing seed scripts and migrations.
+ */
+export const PROVIDER_STATUS = ['full_time', 'part_time', 'consultant'] as const;
 export type ProviderStatusType = (typeof PROVIDER_STATUS)[number];
 
 // PROVIDER_SPECIALIZATIONS removed — specialization options are now managed

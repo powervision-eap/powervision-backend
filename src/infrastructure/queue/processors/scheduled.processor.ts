@@ -496,57 +496,50 @@ export class ScheduledProcessor extends WorkerHost {
   }
 
   /**
-   * Check provider license expirations.
-   * - Within 90 days → notify admin
-   * - Within 30 days → notify admin + provider's linked user
+   * Check license expirations for full-time providers.
+   * - Within 90 days → email provider (advance notice)
+   * - Within 30 days → email provider (urgent notice)
    * - Past expiry   → log warning for manual review
    *
    * Runs daily at 2am UTC (see queue.module.ts).
-   * Uses cache-based idempotency to avoid duplicate alerts within the same window.
-   *
-   * NOTE: Shell implemented in Sprint 3. Full alert routing (provider email lookup)
-   * is deferred to Sprint 4 once provider-user linkage is confirmed.
+   * Uses cache-based idempotency (8-day TTL) to avoid duplicate alerts.
    */
   private async handleLicenseExpiryCheck(): Promise<void> {
     const providers = await this.providerRepo.find({
-      where: { providerStatus: 'active', deletedAt: IsNull() },
+      where: { providerStatus: 'full_time', deletedAt: IsNull() },
     });
 
     const now = new Date();
-    const in90Days = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
-    const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+    const CACHE_TTL_MS = 8 * MS_PER_DAY;
+    const in90Days = new Date(now.getTime() + 90 * MS_PER_DAY);
+    const in30Days = new Date(now.getTime() + 30 * MS_PER_DAY);
 
     let alertsSent = 0;
+    let skippedNoEmail = 0;
     let pastExpiryCount = 0;
 
     for (const provider of providers) {
       if (!Array.isArray(provider.licenses) || provider.licenses.length === 0) continue;
 
-      for (const license of provider.licenses) {
+      for (const [licenseIndex, license] of provider.licenses.entries()) {
         if (!license.licenseExpiration) continue;
 
-        let expirationDate: Date;
-        try {
-          expirationDate = new Date(license.licenseExpiration);
-          if (isNaN(expirationDate.getTime())) {
-            this.logger.warn(
-              `Provider ${provider.id}: invalid licenseExpiration value "${license.licenseExpiration}" — skipping`,
-            );
-            continue;
-          }
-        } catch {
+        const expirationDate = new Date(license.licenseExpiration);
+        if (isNaN(expirationDate.getTime())) {
           this.logger.warn(
-            `Provider ${provider.id}: failed to parse licenseExpiration "${license.licenseExpiration}" — skipping`,
+            `Provider ${provider.id}: invalid licenseExpiration value "${license.licenseExpiration}" — skipping`,
           );
           continue;
         }
 
-        const licenseKey = `${provider.id}:${license.licenseNumber ?? 'unknown'}`;
+        // Use provider ID + index as key to avoid collisions when licenseNumber is null/duplicate
+        const licNum = license.licenseNumber ?? 'unknown';
+        const licenseKey = `${provider.id}:${licNum}:${licenseIndex}`;
 
         if (expirationDate <= now) {
-          // Past expiry — log for manual review
           this.logger.warn(
-            `Provider ${provider.id} license "${license.licenseNumber ?? 'unknown'}" ` +
+            `Provider ${provider.id} license "${licNum}" ` +
               `(type: ${license.licenseType ?? 'unknown'}) expired on ${expirationDate.toISOString()}`,
           );
           pastExpiryCount++;
@@ -555,91 +548,65 @@ export class ScheduledProcessor extends WorkerHost {
 
         const isWithin30Days = expirationDate <= in30Days;
         const isWithin90Days = expirationDate <= in90Days;
+        if (!isWithin90Days) continue;
 
-        // Resolve derived values once per license for both alert windows
-        const provName = `${provider.firstName} ${provider.lastName}`;
-        const licNum = license.licenseNumber ?? 'unknown';
-        const licTyp = license.licenseType ?? 'unknown';
-        const daysLeft = String(
-          Math.ceil((expirationDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
-        );
-        const expDateStr = expirationDate.toLocaleDateString();
+        const alertWindow = isWithin30Days ? '30d' : '90d';
+        const cacheKey = `license-expiry:${alertWindow}:${licenseKey}`;
+        const alreadyAlerted = await this.cacheManager.get(cacheKey);
+        if (alreadyAlerted) continue;
 
-        if (isWithin30Days) {
-          const cacheKey = `license-expiry:30d:${licenseKey}`;
-          const alreadyAlerted = await this.cacheManager.get(cacheKey);
-          if (!alreadyAlerted) {
-            if (!provider.email) {
-              this.logger.warn(
-                `Provider ${provider.id} has no email — skipping 30-day license expiry alert`,
-              );
-            } else {
-              await this.emailQueue.add(
-                'send-license-expiry-alert',
-                {
-                  to: provider.email,
-                  templateCode: 'LICENSE_EXPIRY_ALERT',
-                  templateVariables: {
-                    providerName: provName,
-                    licenseNumber: licNum,
-                    licenseType: licTyp,
-                    expirationDate: expDateStr,
-                    daysRemaining: daysLeft,
-                  },
-                  subject: `⚠️ License Expiring Soon — ${licTyp} #${licNum} (${daysLeft} days)`,
-                  htmlContent:
-                    `<p>Dear ${provName},</p>` +
-                    `<p>Your <strong>${licTyp}</strong> license (<strong>${licNum}</strong>) ` +
-                    `will expire on <strong>${expDateStr}</strong>.</p>` +
-                    `<p>Please renew before expiration to avoid service disruption.</p>`,
-                },
-                { jobId: `license-expiry-30d-${licenseKey}` },
-              );
-            }
-            await this.cacheManager.set(cacheKey, true, 8 * 24 * 60 * 60 * 1000);
-            alertsSent++;
-          }
-        } else if (isWithin90Days) {
-          const cacheKey = `license-expiry:90d:${licenseKey}`;
-          const alreadyAlerted = await this.cacheManager.get(cacheKey);
-          if (!alreadyAlerted) {
-            if (!provider.email) {
-              this.logger.warn(
-                `Provider ${provider.id} has no email — skipping 90-day license expiry alert`,
-              );
-            } else {
-              await this.emailQueue.add(
-                'send-license-expiry-alert',
-                {
-                  to: provider.email,
-                  templateCode: 'LICENSE_EXPIRY_ALERT',
-                  templateVariables: {
-                    providerName: provName,
-                    licenseNumber: licNum,
-                    licenseType: licTyp,
-                    expirationDate: expDateStr,
-                    daysRemaining: daysLeft,
-                  },
-                  subject: `License Expiry Notice — ${licTyp} #${licNum} (${daysLeft} days remaining)`,
-                  htmlContent:
-                    `<p>Dear ${provName},</p>` +
-                    `<p>This is an advance notice that your <strong>${licTyp}</strong> license ` +
-                    `(<strong>${licNum}</strong>) will expire on <strong>${expDateStr}</strong>.</p>` +
-                    `<p>Please arrange for renewal to ensure uninterrupted service.</p>`,
-                },
-                { jobId: `license-expiry-90d-${licenseKey}` },
-              );
-            }
-            await this.cacheManager.set(cacheKey, true, 8 * 24 * 60 * 60 * 1000);
-            alertsSent++;
-          }
+        if (!provider.email) {
+          this.logger.warn(
+            `Provider ${provider.id} has no email — skipping ${alertWindow} license expiry alert`,
+          );
+          await this.cacheManager.set(cacheKey, true, CACHE_TTL_MS);
+          skippedNoEmail++;
+          continue;
         }
+
+        const provName = `${provider.firstName} ${provider.lastName}`;
+        const licTyp = license.licenseType ?? 'unknown';
+        const daysLeft = String(Math.ceil((expirationDate.getTime() - now.getTime()) / MS_PER_DAY));
+        const expDateStr = expirationDate.toISOString().slice(0, 10);
+
+        const isUrgent = isWithin30Days;
+        await this.emailQueue.add(
+          'send-license-expiry-alert',
+          {
+            to: provider.email,
+            templateCode: 'LICENSE_EXPIRY_ALERT',
+            templateVariables: {
+              providerName: provName,
+              licenseNumber: licNum,
+              licenseType: licTyp,
+              expirationDate: expDateStr,
+              daysRemaining: daysLeft,
+            },
+            subject: isUrgent
+              ? `⚠️ License Expiring Soon — ${licTyp} #${licNum} (${daysLeft} days)`
+              : `License Expiry Notice — ${licTyp} #${licNum} (${daysLeft} days remaining)`,
+            htmlContent: isUrgent
+              ? `<p>Dear ${provName},</p>` +
+                `<p>Your <strong>${licTyp}</strong> license (<strong>${licNum}</strong>) ` +
+                `will expire on <strong>${expDateStr}</strong>.</p>` +
+                `<p>Please renew before expiration to avoid service disruption.</p>`
+              : `<p>Dear ${provName},</p>` +
+                `<p>This is an advance notice that your <strong>${licTyp}</strong> license ` +
+                `(<strong>${licNum}</strong>) will expire on <strong>${expDateStr}</strong>.</p>` +
+                `<p>Please arrange for renewal to ensure uninterrupted service.</p>`,
+          },
+          { jobId: `license-expiry-${alertWindow}-${licenseKey}` },
+        );
+
+        await this.cacheManager.set(cacheKey, true, CACHE_TTL_MS);
+        alertsSent++;
       }
     }
 
     this.logger.log(
       `License expiry check: scanned ${providers.length} providers, ` +
-        `sent ${alertsSent} alerts, ${pastExpiryCount} past-expiry licenses flagged`,
+        `sent ${alertsSent} alerts, ${skippedNoEmail} skipped (no email), ` +
+        `${pastExpiryCount} past-expiry licenses flagged`,
     );
   }
 }

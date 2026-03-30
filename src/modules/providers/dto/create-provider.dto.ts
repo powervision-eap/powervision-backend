@@ -5,7 +5,6 @@ import {
   IsBoolean,
   IsArray,
   IsDateString,
-  IsIn,
   IsUUID,
   MaxLength,
   ValidateNested,
@@ -13,7 +12,6 @@ import {
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsAllowedEmailSubaddress } from '@/common/validators';
-import { PROVIDER_STATUS } from '@/database/entities/provider.entity';
 
 export class LicenseEntryDto {
   @ApiPropertyOptional() @IsString() @IsOptional() licenseNumber?: string;
@@ -98,7 +96,8 @@ export class CreateProviderDto {
   licenses?: LicenseEntryDto[];
 
   @ApiPropertyOptional({
-    description: 'Reference data value for provider type (e.g. full_time, part_time)',
+    description:
+      'Reference data value for provider type (e.g. eap_counselor, life_coach, legal_consultant)',
   })
   @IsString()
   @MaxLength(100)
@@ -153,9 +152,13 @@ export class CreateProviderDto {
   @IsOptional()
   endDate?: string;
 
-  @ApiPropertyOptional({ default: 'active', enum: PROVIDER_STATUS })
+  @ApiPropertyOptional({
+    default: 'full_time',
+    description:
+      'Reference data value from category provider_status (e.g. full_time, part_time, consultant)',
+  })
   @IsString()
-  @IsIn([...PROVIDER_STATUS])
+  @MaxLength(100)
   @IsOptional()
   providerStatus?: string;
 

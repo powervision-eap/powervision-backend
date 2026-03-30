@@ -1696,27 +1696,48 @@ async function seed() {
       sortOrder: 14,
     },
 
-    // ── provider_type — employment/engagement classification ─────────────────
+    // ── provider_type — role / specialty classification ───────────────────────
     {
       category: 'provider_type',
-      value: 'full_time',
-      label: 'Full-time',
-      description: 'Provider engaged on a full-time basis.',
+      value: 'eap_counselor',
+      label: 'EAP Counselor',
+      description: 'Employee Assistance Program counselor providing direct counseling services.',
       sortOrder: 1,
     },
     {
       category: 'provider_type',
-      value: 'part_time',
-      label: 'Part-time',
-      description: 'Provider engaged on a part-time basis.',
+      value: 'life_coach',
+      label: 'Life Coach',
+      description: 'Provider specializing in life coaching and personal development.',
       sortOrder: 2,
     },
     {
       category: 'provider_type',
-      value: 'consultant',
-      label: 'Consultant',
-      description: 'Provider engaged as an independent consultant.',
+      value: 'legal_consultant',
+      label: 'Legal Consultant',
+      description: 'Provider specializing in legal advice and guidance.',
       sortOrder: 3,
+    },
+    {
+      category: 'provider_type',
+      value: 'financial_consultant',
+      label: 'Financial Consultant',
+      description: 'Provider specializing in financial advice and planning.',
+      sortOrder: 4,
+    },
+    {
+      category: 'provider_type',
+      value: 'trainer',
+      label: 'Trainer',
+      description: 'Provider delivering psychoeducation, seminars, and group training.',
+      sortOrder: 5,
+    },
+    {
+      category: 'provider_type',
+      value: 'consultant_training',
+      label: 'Consultant - Training',
+      description: 'Consultant provider focused on organizational training and development.',
+      sortOrder: 6,
     },
   ];
 
@@ -1744,7 +1765,7 @@ async function seed() {
     }
   }
   console.log(
-    `Seeded reference data: ${refSeeded} new, ${refSkipped} updated (license_type × 14, provider_type × 3)`,
+    `Seeded reference data: ${refSeeded} new, ${refSkipped} updated (license_type × 14, provider_type × 6)`,
   );
 
   console.log('Seeding complete!');

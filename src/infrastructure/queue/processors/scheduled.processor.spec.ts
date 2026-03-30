@@ -19,6 +19,7 @@ import {
   AccountPoc,
   Provider,
 } from '@/database/entities';
+import { IsNull } from 'typeorm';
 
 describe('ScheduledProcessor', () => {
   let processor: ScheduledProcessor;
@@ -789,10 +790,10 @@ describe('ScheduledProcessor', () => {
           subject: expect.any(String),
           htmlContent: expect.any(String),
         }),
-        expect.objectContaining({ jobId: 'license-expiry-30d-prov-1:LIC-001' }),
+        expect.objectContaining({ jobId: 'license-expiry-30d-prov-1:LIC-001:0' }),
       );
       expect(cacheManager.set).toHaveBeenCalledWith(
-        'license-expiry:30d:prov-1:LIC-001',
+        'license-expiry:30d:prov-1:LIC-001:0',
         true,
         8 * 24 * 60 * 60 * 1000,
       );
@@ -862,7 +863,7 @@ describe('ScheduledProcessor', () => {
           subject: expect.any(String),
           htmlContent: expect.any(String),
         }),
-        expect.objectContaining({ jobId: 'license-expiry-90d-prov-2:LIC-002' }),
+        expect.objectContaining({ jobId: 'license-expiry-90d-prov-2:LIC-002:0' }),
       );
     });
 
@@ -957,6 +958,41 @@ describe('ScheduledProcessor', () => {
       await processor.process(makeJob());
 
       expect(emailQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('should include full_time providers in license expiry check', async () => {
+      const in20Days = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+      const fullTimeProvider = {
+        id: 'prov-ft-1',
+        firstName: 'Grace',
+        lastName: 'Hopper',
+        email: 'grace@test.com',
+        providerStatus: 'full_time',
+        licenses: [
+          {
+            licenseNumber: 'LIC-FT-001',
+            licenseType: 'rpy',
+            licenseExpiration: in20Days.toISOString(),
+          },
+        ],
+      } as any;
+
+      providerRepo.find.mockResolvedValue([fullTimeProvider]);
+      cacheManager.get.mockResolvedValue(null);
+      cacheManager.set.mockResolvedValue(undefined as any);
+      emailQueue.add.mockResolvedValue(undefined as any);
+
+      await processor.process(makeJob());
+
+      // Verify the find query filters by full_time only
+      expect(providerRepo.find).toHaveBeenCalledWith({
+        where: { providerStatus: 'full_time', deletedAt: IsNull() },
+      });
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'send-license-expiry-alert',
+        expect.objectContaining({ to: 'grace@test.com' }),
+        expect.any(Object),
+      );
     });
   });
 

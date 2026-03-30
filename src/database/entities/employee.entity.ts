@@ -92,6 +92,9 @@ export class Employee extends BaseEntity {
   @Column({ name: 'separation_date', type: 'date', nullable: true })
   separationDate: Date | null;
 
+  @Column({ name: 'terminated_date', type: 'date', nullable: true })
+  terminatedDate: Date | null;
+
   @Column({ name: 'source_of_eap_info', type: 'varchar', length: 100, nullable: true })
   sourceOfEapInfo: string | null;
 

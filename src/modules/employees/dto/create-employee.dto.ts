@@ -68,6 +68,11 @@ export class CreateEmployeeDto {
   separationDate?: string;
 
   @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  terminatedDate?: string;
+
+  @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   emergencyContactRelationship?: string;
