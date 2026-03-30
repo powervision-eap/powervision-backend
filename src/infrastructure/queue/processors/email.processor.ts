@@ -1,6 +1,6 @@
-import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
-import { Logger, NotFoundException } from '@nestjs/common';
-import { Job } from 'bullmq';
+import { Processor, WorkerHost, OnWorkerEvent, InjectQueue } from '@nestjs/bullmq';
+import { Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { Job, Queue } from 'bullmq';
 import { DeadLetterService } from '../dead-letter.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
 import { EmailTemplatesService } from '@/modules/email-templates/email-templates.service';
@@ -41,15 +41,47 @@ interface ResolvedEmailContent {
   stalledInterval: 120_000,
   maxStalledCount: 2,
 })
-export class EmailProcessor extends WorkerHost {
+export class EmailProcessor extends WorkerHost implements OnModuleInit {
   private readonly logger = new Logger(EmailProcessor.name);
 
   constructor(
     private readonly deadLetterService: DeadLetterService,
     private readonly azureEmailService: AzureEmailService,
     private readonly emailTemplatesService: EmailTemplatesService,
+    @InjectQueue('email') private readonly emailQueue: Queue,
   ) {
     super();
+  }
+
+  /**
+   * On startup, purge zombie stalled jobs that are stuck in an infinite retry loop.
+   * BullMQ's stall-check can re-queue jobs even after maxStalledCount is exceeded
+   * when the worker restarts, because the stall counter resets. This catches jobs
+   * whose attemptsMade vastly exceeds their configured attempts limit.
+   */
+  async onModuleInit(): Promise<void> {
+    try {
+      // Jobs stuck in "waiting" or "delayed" with excessive attempts are zombies.
+      // Also clean any lingering failed jobs that should have been removed.
+      const stalled = await this.emailQueue.getJobs(['waiting', 'delayed'], 0, 50);
+      let cleaned = 0;
+      for (const job of stalled) {
+        const maxAttempts = job.opts.attempts ?? 5;
+        if (job.attemptsMade > maxAttempts * 2) {
+          this.logger.warn(
+            `Removing zombie email job ${job.id} (${job.attemptsMade} attempts, max ${maxAttempts})`,
+          );
+          await job.remove();
+          cleaned++;
+        }
+      }
+      if (cleaned > 0) {
+        this.logger.log(`Cleaned ${cleaned} zombie email job(s) on startup`);
+      }
+    } catch (error) {
+      // Non-fatal — don't block startup
+      this.logger.warn(`Failed to clean zombie jobs: ${(error as Error).message}`);
+    }
   }
 
   async process(job: Job<EmailJobData>): Promise<void> {

@@ -605,4 +605,70 @@ describe('DeadLetterService', () => {
       expect(decodedMessage.data[2].email).toBe(undefined);
     });
   });
+
+  describe('scrubHtmlSecrets - HTML body sanitization', () => {
+    beforeEach(async () => {
+      mockConfigService.get = jest.fn((key: string) => {
+        const config: Record<string, any> = {
+          'app.nodeEnv': 'production',
+          AZURE_QUEUE_CONNECTION_STRING:
+            'DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key',
+        };
+        return config[key];
+      });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [DeadLetterService, { provide: ConfigService, useValue: mockConfigService }],
+      }).compile();
+
+      service = module.get<DeadLetterService>(DeadLetterService);
+      (service as any).queueServiceClient = mockQueueServiceClient;
+    });
+
+    it('should redact temp passwords in <strong> tags within htmlContent', async () => {
+      const data = {
+        to: 'user@test.com',
+        htmlContent: '<p>Your temporary password is: <strong>eprmCtF32w0FwQL@1Aa</strong></p>',
+      };
+
+      await service.sendToDeadLetter('test-queue', 'job-1', data, 'Error');
+
+      const encoded = (mockQueueClient.sendMessage as jest.Mock).mock.calls[0][0];
+      const decoded = JSON.parse(Buffer.from(encoded, 'base64').toString('utf-8'));
+
+      expect(decoded.data.htmlContent).not.toContain('eprmCtF32w0FwQL@1Aa');
+      expect(decoded.data.htmlContent).toContain('[REDACTED]');
+    });
+
+    it('should redact plain-text password patterns', async () => {
+      const data = {
+        htmlContent: 'password: s3cr3tP@ss!',
+      };
+
+      await service.sendToDeadLetter('test-queue', 'job-1', data, 'Error');
+
+      const encoded = (mockQueueClient.sendMessage as jest.Mock).mock.calls[0][0];
+      const decoded = JSON.parse(Buffer.from(encoded, 'base64').toString('utf-8'));
+
+      expect(decoded.data.htmlContent).not.toContain('s3cr3tP@ss!');
+      expect(decoded.data.htmlContent).toContain('[REDACTED]');
+    });
+
+    it('should not touch non-HTML fields', async () => {
+      const data = {
+        subject: 'Welcome — your temporary password is inside',
+        someField: 'password: visible here (not an html body field)',
+      };
+
+      await service.sendToDeadLetter('test-queue', 'job-1', data, 'Error');
+
+      const encoded = (mockQueueClient.sendMessage as jest.Mock).mock.calls[0][0];
+      const decoded = JSON.parse(Buffer.from(encoded, 'base64').toString('utf-8'));
+
+      // subject is not in the htmlBodyFields list, so it passes through
+      expect(decoded.data.subject).toBe('Welcome — your temporary password is inside');
+      // someField is also not in the list
+      expect(decoded.data.someField).toContain('visible here');
+    });
+  });
 });

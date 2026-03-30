@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Logger, NotFoundException } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { EmailProcessor, EmailJobData } from './email.processor';
 import { DeadLetterService } from '../dead-letter.service';
@@ -41,6 +42,10 @@ describe('EmailProcessor', () => {
         {
           provide: EmailTemplatesService,
           useValue: emailTemplatesService,
+        },
+        {
+          provide: getQueueToken('email'),
+          useValue: { getJobs: jest.fn().mockResolvedValue([]) },
         },
       ],
     }).compile();
