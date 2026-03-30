@@ -59,7 +59,7 @@
     "@nestjs/throttler": "^6.0.0",
     "@nestjs/typeorm": "^11.0.0",
     "@types/pdfkit": "^0.17.4",
-    "@types/sharp": "^0.31.1",
+    "@types/sharp": "^0.32.0",
     "applicationinsights": "^3.0.0",
     "bcrypt": "^6.0.0",
     "bullmq": "^5.68.0",
