@@ -5,6 +5,7 @@ import {
   PERMISSION_KEY,
   PermissionRequirement,
 } from '@/common/decorators/require-permission.decorator';
+import { ALLOW_OWN_ACCOUNT_KEY } from '@/common/decorators/allow-own-account.decorator';
 
 @Injectable()
 export class PermissionGuard implements CanActivate {
@@ -26,7 +27,14 @@ export class PermissionGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<{
-      user?: { roleId: string; id: string; role?: string; adminAccess?: boolean };
+      user?: {
+        roleId: string;
+        id: string;
+        role?: string;
+        adminAccess?: boolean;
+        accountId?: string | null;
+      };
+      params?: { id?: string };
     }>();
     const { user } = request;
 
@@ -37,6 +45,19 @@ export class PermissionGuard implements CanActivate {
     // Bypass for users with adminAccess flag — they always have access even if permission records are misconfigured
     if (user.adminAccess === true) {
       return true;
+    }
+
+    // @AllowOwnAccount bypass: POC/employee users can access their own account
+    // endpoints even without the full module permission (e.g. account_management:read).
+    const allowOwnAccount = this.reflector.getAllAndOverride<boolean>(ALLOW_OWN_ACCOUNT_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (allowOwnAccount && user.accountId) {
+      const routeAccountId = request.params?.id;
+      if (routeAccountId && routeAccountId === user.accountId) {
+        return true;
+      }
     }
 
     // All active users must have a roleId (backfill migration ran in Sprint 3 Step 4).

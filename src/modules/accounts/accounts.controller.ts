@@ -37,7 +37,7 @@ import {
   UpdateProgramScopeDto,
   UpdateBrandColorDto,
 } from './dto';
-import { CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
+import { AllowOwnAccount, CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
 import type { JwtPayload } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes';
 import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
@@ -88,6 +88,7 @@ export class AccountsController {
   @Get(':id/sub-accounts')
   @NoCache()
   @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get sub-accounts for a parent account' })
   getSubAccounts(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getSubAccounts(id);
@@ -96,6 +97,7 @@ export class AccountsController {
   @Get(':id/hierarchy')
   @NoCache()
   @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get account hierarchy (parent + siblings/children)' })
   getAccountHierarchy(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getAccountHierarchy(id);
@@ -104,6 +106,7 @@ export class AccountsController {
   @Get(':id')
   @NoCache()
   @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get account by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.findById(id);
@@ -112,6 +115,7 @@ export class AccountsController {
   @Get(':id/contracts')
   @NoCache()
   @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get account contracts' })
   getContracts(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getContracts(id);
@@ -133,6 +137,7 @@ export class AccountsController {
   @Get(':id/contracts/:contractId')
   @NoCache()
   @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get contract by ID' })
   getContractById(
     @Param('id', ParseUuidPipe) accountId: string,
@@ -156,6 +161,7 @@ export class AccountsController {
   @Get(':id/headcount-history')
   @NoCache()
   @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get all headcount history for account (all contracts)' })
   getHeadcountHistory(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getHeadcountHistory(id);
@@ -164,6 +170,7 @@ export class AccountsController {
   @Get(':id/contracts/:contractId/headcount-history')
   @NoCache()
   @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get headcount history for a specific contract' })
   getContractHeadcountHistory(
     @Param('id', ParseUuidPipe) accountId: string,
@@ -175,6 +182,7 @@ export class AccountsController {
   @Get(':id/active-contract')
   @NoCache()
   @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get active contract for account' })
   getActiveContract(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getActiveContract(id);
@@ -204,6 +212,7 @@ export class AccountsController {
   @Get(':id/pocs')
   @NoCache()
   @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get account POCs' })
   getPocs(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getPocs(id);
@@ -229,6 +238,7 @@ export class AccountsController {
   @Get(':id/contracts/:contractId/scopes')
   @NoCache()
   @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get contract program scopes' })
   getScopes(
     @Param('id', ParseUuidPipe) id: string,
@@ -350,6 +360,7 @@ export class AccountsController {
   @Get(':id/documents')
   @NoCache()
   @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'List documents for an account' })
   listDocuments(@Param('id', ParseUuidPipe) accountId: string) {
     return this.accountsService.listDocuments(accountId);
@@ -397,6 +408,7 @@ export class AccountsController {
   @Get(':id/documents/:docId/download')
   @NoCache()
   @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Download a document (forces save-as)' })
   async downloadDocument(
     @Param('id', ParseUuidPipe) accountId: string,
@@ -417,6 +429,7 @@ export class AccountsController {
   @Get(':id/documents/:docId/view')
   @NoCache()
   @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'View a document inline in the browser' })
   async viewDocument(
     @Param('id', ParseUuidPipe) accountId: string,
