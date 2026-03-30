@@ -5,6 +5,7 @@ import { registerDecorator, ValidationOptions } from 'class-validator';
  * Any node type outside this set is rejected to prevent unexpected markup injection.
  */
 const ALLOWED_TIPTAP_NODE_TYPES = new Set([
+  // Core TipTap nodes
   'doc',
   'paragraph',
   'heading',
@@ -19,11 +20,20 @@ const ALLOWED_TIPTAP_NODE_TYPES = new Set([
   'image',
   'link',
   'variable',
+  // Maily email-builder nodes
   'button',
   'spacer',
   'divider',
   'columns',
   'column',
+  'section',
+  'logo',
+  'inlineImage',
+  'linkCard',
+  'footer',
+  'repeat',
+  'htmlCodeBlock',
+  'imageUpload',
 ]);
 
 /**
