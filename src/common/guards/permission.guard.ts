@@ -54,7 +54,14 @@ export class PermissionGuard implements CanActivate {
       context.getClass(),
     ]);
     if (allowOwnAccount && user.accountId) {
-      const routeAccountId = request.params?.id;
+      // Fastify stores route params on the raw request object
+      const params = (request as Record<string, unknown>).params as
+        | Record<string, string>
+        | undefined;
+      const routeAccountId = params?.id;
+      this.logger.debug(
+        `[AllowOwnAccount] user.accountId=${user.accountId} routeParam=${routeAccountId} match=${routeAccountId === user.accountId}`,
+      );
       if (routeAccountId && routeAccountId === user.accountId) {
         return true;
       }
