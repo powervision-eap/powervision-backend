@@ -46,7 +46,7 @@ export class ImportService {
 
     // Queue for background processing
     await this.importQueue.add('process-import', {
-      jobId: saved.id,
+      importJobId: saved.id,
       accountId,
       type,
       fileUrl,

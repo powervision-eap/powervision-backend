@@ -17,6 +17,7 @@ import { AzureEmailModule } from '@/integrations/azure-email/azure-email.module'
 import { AzureNotificationHubsModule } from '@/integrations/azure-notification-hubs/azure-notification-hubs.module';
 import { AuditModule } from '@/modules/audit/audit.module';
 import { EmailTemplatesModule } from '@/modules/email-templates/email-templates.module';
+import { UsersModule } from '@/modules/users/users.module';
 import {
   UserSession,
   Otp,
@@ -33,6 +34,7 @@ import {
   Contract,
   AccountPoc,
   Provider,
+  Role,
 } from '@/database/entities';
 
 const ENTITIES = [
@@ -51,6 +53,7 @@ const ENTITIES = [
   Contract,
   AccountPoc,
   Provider,
+  Role,
 ];
 
 /**
@@ -68,6 +71,7 @@ const ENTITIES = [
     EmailTemplatesModule,
     AzureNotificationHubsModule,
     AuditModule,
+    UsersModule,
   ],
   // Only register processors when Redis is available (they create Workers that need Redis)
   providers: [

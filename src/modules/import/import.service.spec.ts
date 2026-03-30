@@ -102,7 +102,7 @@ describe('ImportService', () => {
         }),
       );
       expect(importQueue.add).toHaveBeenCalledWith('process-import', {
-        jobId: mockJob.id,
+        importJobId: mockJob.id,
         accountId,
         type,
         fileUrl,

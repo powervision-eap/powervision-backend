@@ -6,8 +6,9 @@ import { Job } from 'bullmq';
 import { ImportProcessor, ImportJobData } from './import.processor';
 import { DeadLetterService } from '../dead-letter.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
-import { ImportJob, Employee } from '@/database/entities';
+import { ImportJob, Employee, Role } from '@/database/entities';
 import { AuditService } from '@/modules/audit/audit.service';
+import { UsersService } from '@/modules/users/users.service';
 import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
 describe('ImportProcessor', () => {
@@ -33,6 +34,15 @@ describe('ImportProcessor', () => {
     log: jest.fn().mockResolvedValue(undefined),
   };
 
+  const mockRoleRepo = {
+    findOne: jest.fn().mockResolvedValue({ id: 'role-uuid', name: 'Regular_User' }),
+  };
+
+  const mockUsersService = {
+    create: jest.fn().mockResolvedValue({ id: 'user-uuid' }),
+    reinvite: jest.fn().mockResolvedValue(undefined),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -56,6 +66,14 @@ describe('ImportProcessor', () => {
         {
           provide: AuditService,
           useValue: mockAuditService,
+        },
+        {
+          provide: getRepositoryToken(Role),
+          useValue: mockRoleRepo,
+        },
+        {
+          provide: UsersService,
+          useValue: mockUsersService,
         },
       ],
     }).compile();

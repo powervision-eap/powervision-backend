@@ -1,15 +1,16 @@
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
-import { Logger } from '@nestjs/common';
+import { Logger, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { Repository, In } from 'typeorm';
+import { Repository, In, IsNull } from 'typeorm';
 import { Job } from 'bullmq';
 import { DeadLetterService } from '../dead-letter.service';
 import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
-import { ImportJob, Employee, ImportJobError } from '@/database/entities';
+import { ImportJob, Employee, Role, ImportJobError } from '@/database/entities';
 import { isSubaddressAllowed } from '@/common/validators';
 import { AuditService } from '@/modules/audit/audit.service';
-import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
+import { UsersService } from '@/modules/users/users.service';
+import { SYSTEM_ACTOR_ID, EMPLOYEE_ROLE_NAME } from '@/common/constants/system.constants';
 
 export interface ImportJobData {
   importJobId: string;
@@ -35,6 +36,7 @@ interface ParsedRow {
   entity?: string;
   status?: string;
   separationDate?: string;
+  terminatedDate?: string;
 }
 
 /**
@@ -61,7 +63,10 @@ export class ImportProcessor extends WorkerHost {
     private readonly importJobRepo: Repository<ImportJob>,
     @InjectRepository(Employee)
     private readonly employeeRepo: Repository<Employee>,
+    @InjectRepository(Role)
+    private readonly roleRepo: Repository<Role>,
     private readonly auditService: AuditService,
+    private readonly usersService: UsersService,
   ) {
     super();
   }
@@ -183,6 +188,7 @@ export class ImportProcessor extends WorkerHost {
                     ? (row.status as 'active' | 'pending' | 'inactive' | 'separated')
                     : 'active',
                 separationDate: row.separationDate ? new Date(row.separationDate) : null,
+                terminatedDate: row.terminatedDate ? new Date(row.terminatedDate) : null,
               }),
               rowNumber,
             });
@@ -195,6 +201,13 @@ export class ImportProcessor extends WorkerHost {
             const employees = toInsert.map((item) => item.employee);
             await this.employeeRepo.save(employees);
             successCount += toInsert.length;
+
+            // Create linked user accounts (same as manual employee creation)
+            for (const emp of employees) {
+              if (emp.email) {
+                await this.createLinkedUser(emp);
+              }
+            }
           }
         } catch (err) {
           errorCount += toInsert.length;
@@ -224,6 +237,7 @@ export class ImportProcessor extends WorkerHost {
               entity: existing.entity,
               status: existing.status,
               separationDate: existing.separationDate,
+              terminatedDate: existing.terminatedDate,
             };
 
             const resolvedStatus =
@@ -248,6 +262,9 @@ export class ImportProcessor extends WorkerHost {
               separationDate: row.separationDate
                 ? new Date(row.separationDate)
                 : existing.separationDate,
+              terminatedDate: row.terminatedDate
+                ? new Date(row.terminatedDate)
+                : existing.terminatedDate,
             };
 
             await this.employeeRepo.update(existing.id, newValues);
@@ -367,6 +384,8 @@ export class ImportProcessor extends WorkerHost {
         entity: row['entity'] || undefined,
         status: row['status'] || undefined,
         separationDate: row['separation_date'] || row['separationdate'] || undefined,
+        terminatedDate:
+          row['terminated_date'] || row['terminateddate'] || row['termination_date'] || undefined,
       };
     });
   }
@@ -425,6 +444,11 @@ export class ImportProcessor extends WorkerHost {
         error: `Row ${rowNumber}: Invalid separation date format "${row.separationDate}"`,
       };
     }
+    if (row.terminatedDate && isNaN(Date.parse(row.terminatedDate))) {
+      return {
+        error: `Row ${rowNumber}: Invalid terminated date format "${row.terminatedDate}"`,
+      };
+    }
     if (row.status && !['active', 'pending', 'inactive', 'separated'].includes(row.status)) {
       return {
         error: `Row ${rowNumber}: Invalid status "${row.status}". Must be one of: active, pending, inactive, separated`,
@@ -435,6 +459,52 @@ export class ImportProcessor extends WorkerHost {
 
   private isValidEmail(email: string): boolean {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  }
+
+  /**
+   * Create a linked user account for a bulk-imported employee.
+   * Mirrors EmployeesService.createLinkedUser() — looks up the Regular_User role,
+   * calls UsersService.create() (auto-generates temp password + queues welcome email).
+   * Non-fatal: logs errors but never fails the import row.
+   */
+  private async createLinkedUser(employee: Employee): Promise<void> {
+    try {
+      const employeeRole = await this.roleRepo.findOne({
+        where: { name: EMPLOYEE_ROLE_NAME, deletedAt: IsNull() },
+      });
+      if (!employeeRole) {
+        this.logger.warn(
+          `Skipping user creation for ${employee.email}: role "${EMPLOYEE_ROLE_NAME}" not found`,
+        );
+        return;
+      }
+
+      await this.usersService.create(
+        {
+          email: employee.email!,
+          firstName: employee.firstName,
+          lastName: employee.lastName,
+          roleId: employeeRole.id,
+          isActive: true,
+          accountId: employee.accountId,
+        },
+        SYSTEM_ACTOR_ID,
+      );
+    } catch (err) {
+      if (err instanceof ConflictException) {
+        // User already exists — reinvite with fresh credentials
+        this.logger.log(`User already exists for ${employee.email} — resending credentials`);
+        try {
+          await this.usersService.reinvite(employee.email!);
+        } catch (reinviteErr) {
+          this.logger.warn(
+            `Reinvite failed for ${employee.email}: ${(reinviteErr as Error).message}`,
+          );
+        }
+        return;
+      }
+      this.logger.warn(`User creation failed for ${employee.email}: ${(err as Error).message}`);
+    }
   }
 
   @OnWorkerEvent('failed')
