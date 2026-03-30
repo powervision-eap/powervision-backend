@@ -144,7 +144,15 @@ export class EmailTemplatesService {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const maily = new Maily(designJson as any);
     maily.setVariableValues(variables);
-    return maily.render();
+    const html = await maily.render();
+
+    // Handlebars post-pass: catches {{variable}} patterns typed as plain text
+    // in the Maily editor instead of inserted via the variable picker node.
+    // renderTemplate HTML-escapes values and strips scripts (defense in depth).
+    if (html.includes('{{')) {
+      return this.renderTemplate(html, variables);
+    }
+    return html;
   }
 
   /**
