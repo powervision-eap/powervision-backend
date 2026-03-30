@@ -5,6 +5,12 @@ export interface JwtPayload {
   email: string;
   role: string;
   roleId?: string | null;
+  adminAccess?: boolean;
+  cmsAccess?: boolean;
+  mobileAccess?: boolean;
+  permissionsVersion?: number;
+  accountId?: string | null; // Company scoping for employee/POC users
+  jti?: string; // session ID — ties the token to a specific UserSession row
   iat?: number;
   exp?: number;
 }

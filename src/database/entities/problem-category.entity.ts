@@ -28,7 +28,14 @@ export class ProblemCategory extends BaseEntity {
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
+
+  @Column({ name: 'parent_category_id', type: 'uuid', nullable: true })
+  parentCategoryId: string | null;
+
+  @ManyToOne(() => ProblemCategory, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'parent_category_id' })
+  parentCategory: ProblemCategory | null;
 }
 
-export const PROBLEM_CATEGORY_TYPE = ['personal', 'work', 'family'] as const;
+export const PROBLEM_CATEGORY_TYPE = ['personal', 'work', 'family', 'partner'] as const;
 export type ProblemCategoryType = (typeof PROBLEM_CATEGORY_TYPE)[number];

@@ -78,13 +78,13 @@ export class EntraIdStrategy {
       scopes: this.scopes,
       redirectUri: this.redirectUri,
     });
-    const claims = response.idTokenClaims as Record<string, any>;
+    const claims = response.idTokenClaims as Record<string, unknown>;
 
     return {
-      oid: claims.oid || claims.sub,
-      email: claims.email || claims.preferred_username,
-      name: claims.name || '',
-      preferred_username: claims.preferred_username || '',
+      oid: (claims.oid || claims.sub) as string,
+      email: (claims.email || claims.preferred_username) as string,
+      name: (claims.name as string) || '',
+      preferred_username: (claims.preferred_username as string) || '',
     };
   }
 }

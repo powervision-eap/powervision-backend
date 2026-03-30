@@ -5,9 +5,12 @@ import {
   JoinColumn,
   PrimaryGeneratedColumn,
   CreateDateColumn,
+  Index,
 } from 'typeorm';
 import { Account } from './account.entity';
+import { Contract } from './contract.entity';
 
+@Index(['contractId'])
 @Entity('headcount_history')
 export class HeadcountHistory {
   @PrimaryGeneratedColumn('uuid')
@@ -20,8 +23,18 @@ export class HeadcountHistory {
   @JoinColumn({ name: 'account_id' })
   account: Account;
 
+  @Column({ name: 'contract_id', type: 'uuid', nullable: true })
+  contractId: string | null;
+
+  @ManyToOne(() => Contract, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'contract_id' })
+  contract: Contract | null;
+
   @Column({ type: 'int' })
   headcount: number;
+
+  @Column({ name: 'separated_employees', type: 'int', default: 0 })
+  separatedEmployees: number;
 
   @Column({ name: 'effective_date', type: 'date' })
   effectiveDate: Date;

@@ -11,6 +11,7 @@ import {
   HotlineLog,
   CriticalCase,
 } from '@/database/entities';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import {
       HotlineLog,
       CriticalCase,
     ]),
+    AuditModule,
   ],
   controllers: [ReportsController],
   providers: [ReportsService],

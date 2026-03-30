@@ -19,8 +19,12 @@ export class AuditLog {
   @Column({ name: 'entity_type', type: 'varchar', length: 50 })
   entityType: string;
 
-  @Column({ name: 'entity_id', type: 'uuid' })
-  entityId: string;
+  /**
+   * Entity ID - null for auth/system events without specific entity targets
+   * (e.g., LOGIN, LOGOUT, PASSWORD_RESET_REQUESTED)
+   */
+  @Column({ name: 'entity_id', type: 'uuid', nullable: true })
+  entityId: string | null;
 
   @Column({ name: 'actor_id', type: 'uuid' })
   actorId: string;
@@ -52,10 +56,20 @@ export const AUDIT_ACTION = [
   'LOGIN_MFA_VERIFIED',
   'LOGIN_ENTRA_ID',
   'PASSWORD_CHANGED',
+  'INITIAL_PASSWORD_SET',
   'PASSWORD_RESET_REQUESTED',
   'PASSWORD_RESET_COMPLETED',
   'MOBILE_REGISTER',
   'MOBILE_LOGIN',
   'MOBILE_LOGIN_MFA_REQUIRED',
+  'USER_UNLOCKED',
+  'ACCOUNT_LOCKED',
+  'LOGIN_FAILED',
+  'USER_REGISTERED',
+  'PROFILE_PHOTO_UPLOADED',
+  'PROFILE_PHOTO_DELETED',
+  'OTP_VERIFIED',
+  'EXPORT_REQUESTED',
+  'GENERATE_CODE',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTION)[number];

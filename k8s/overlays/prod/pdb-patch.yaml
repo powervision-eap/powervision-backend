@@ -1,0 +1,9 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-pdb
+spec:
+  # Prod: 3 replicas — keep at least 2 running during node drain / AKS upgrades.
+  # Overrides base maxUnavailable:1.
+  minAvailable: 2
+  maxUnavailable: null

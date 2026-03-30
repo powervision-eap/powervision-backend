@@ -6,7 +6,10 @@ metadata:
     app: powervision
     component: backend
 spec:
-  minAvailable: 1
+  # maxUnavailable: 1 — allows pod eviction during node drain/maintenance.
+  # Dev/staging: 1 replica → minAvailable:1 would block all evictions (caused node drain failures).
+  # Prod overlay patches this to minAvailable:2 (keeps 2 of 3 replicas running during eviction).
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: powervision

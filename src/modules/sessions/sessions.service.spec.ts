@@ -1,9 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { getQueueToken } from '@nestjs/bullmq';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { SessionsService } from './sessions.service';
-import { Session, Contract } from '@/database/entities';
+import { Session, Contract, Provider } from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
+import { OutlookService } from '@/integrations/outlook/outlook.service';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
 import { createSession, createContract } from '../../../test/utils/fixtures';
 import { CreateSessionDto, UpdateSessionDto, CompleteSessionDto, RecordAttendanceDto } from './dto';
@@ -13,14 +15,21 @@ describe('SessionsService', () => {
   let service: SessionsService;
   let sessionRepository: ReturnType<typeof createMockRepository>;
   let contractRepository: ReturnType<typeof createMockRepository>;
+  let providerRepository: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
+  let outlookService: { syncSessionToCalendar: jest.Mock; deleteCalendarEvent: jest.Mock };
 
   const mockActorId = 'actor-uuid';
 
   beforeEach(async () => {
     sessionRepository = createMockRepository();
     contractRepository = createMockRepository();
+    providerRepository = createMockRepository();
     auditService = createMockAuditService();
+    outlookService = {
+      syncSessionToCalendar: jest.fn().mockResolvedValue(null),
+      deleteCalendarEvent: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -34,8 +43,24 @@ describe('SessionsService', () => {
           useValue: contractRepository,
         },
         {
+          provide: getRepositoryToken(Provider),
+          useValue: providerRepository,
+        },
+        {
           provide: AuditService,
           useValue: auditService,
+        },
+        {
+          provide: OutlookService,
+          useValue: outlookService,
+        },
+        {
+          provide: getQueueToken('notification'),
+          useValue: { add: jest.fn() },
+        },
+        {
+          provide: getQueueToken('email'),
+          useValue: { add: jest.fn() },
         },
       ],
     }).compile();
@@ -952,6 +977,326 @@ describe('SessionsService', () => {
       expect(result.included).toBe(0);
       expect(result.warning).toBe(false);
       expect(result.blocked).toBe(false);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Outlook Calendar Sync
+  // ---------------------------------------------------------------------------
+
+  describe('Outlook calendar sync — create()', () => {
+    const dto: CreateSessionDto = {
+      caseId: 'case-uuid',
+      providerId: 'provider-uuid',
+      scheduledAt: '2025-06-15T10:00:00Z',
+      sessionNumber: 1,
+      sessionType: 'face_to_face',
+      status: 'scheduled',
+    };
+
+    it('should call syncSessionToCalendar and persist outlookEventId when provider is in org domain', async () => {
+      const orgProvider = { id: 'provider-uuid', email: 'alice@powervisioneap.com' };
+      const mockSession = createSession({ ...dto, scheduledAt: new Date(dto.scheduledAt) });
+      const sessionWithRelations = createSession({
+        ...mockSession,
+        case: { employee: { firstName: 'Jane', lastName: 'Doe' } },
+      });
+
+      sessionRepository.save.mockResolvedValue(mockSession);
+      providerRepository.findOne.mockResolvedValue(orgProvider);
+      sessionRepository.findOne
+        .mockResolvedValueOnce(null) // findById returns null initially — stub findOne per-call
+        .mockResolvedValueOnce(sessionWithRelations); // relations lookup
+      // Override to provide the saved session
+      sessionRepository.findOne.mockResolvedValue(sessionWithRelations);
+      outlookService.syncSessionToCalendar.mockResolvedValue('graph-event-id-001');
+
+      await service.create(dto, mockActorId);
+
+      expect(outlookService.syncSessionToCalendar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerEmail: 'alice@powervisioneap.com',
+          mode: 'face_to_face',
+        }),
+        expect.any(String),
+      );
+      // outlookEventId saved in second save call
+      expect(sessionRepository.save).toHaveBeenCalledTimes(2);
+      const secondSaveArg = sessionRepository.save.mock.calls[1][0];
+      expect(secondSaveArg.outlookEventId).toBe('graph-event-id-001');
+    });
+
+    it('should skip calendar sync when provider email is not in org domain', async () => {
+      const externalProvider = { id: 'provider-uuid', email: 'provider@external.com' };
+      const mockSession = createSession({ ...dto, scheduledAt: new Date(dto.scheduledAt) });
+
+      sessionRepository.save.mockResolvedValue(mockSession);
+      providerRepository.findOne.mockResolvedValue(externalProvider);
+
+      await service.create(dto, mockActorId);
+
+      expect(outlookService.syncSessionToCalendar).not.toHaveBeenCalled();
+    });
+
+    it('should skip calendar sync when session has no providerId', async () => {
+      // CreateSessionDto.providerId is required — simulate by creating a session with null providerId
+      const mockSession = createSession({
+        caseId: 'case-uuid',
+        providerId: null,
+        scheduledAt: new Date(dto.scheduledAt),
+      });
+      sessionRepository.save.mockResolvedValue(mockSession);
+
+      await service.create(dto, mockActorId);
+
+      // syncCalendarEvent returns early when saved.providerId is falsy
+      // (this test verifies the guard — mock returns session without providerId)
+      expect(outlookService.syncSessionToCalendar).not.toHaveBeenCalled();
+    });
+
+    it('should not throw if syncSessionToCalendar returns null', async () => {
+      const orgProvider = { id: 'provider-uuid', email: 'alice@powervisioneap.com' };
+      const mockSession = createSession({ ...dto, scheduledAt: new Date(dto.scheduledAt) });
+
+      sessionRepository.save.mockResolvedValue(mockSession);
+      providerRepository.findOne.mockResolvedValue(orgProvider);
+      sessionRepository.findOne.mockResolvedValue(mockSession);
+      outlookService.syncSessionToCalendar.mockResolvedValue(null);
+
+      await expect(service.create(dto, mockActorId)).resolves.not.toThrow();
+      // Only one save — no second save when eventId is null
+      expect(sessionRepository.save).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Outlook calendar sync — assignProvider()', () => {
+    it('should call syncSessionToCalendar and persist outlookEventId after provider assignment', async () => {
+      const orgProvider = { id: 'provider-uuid', email: 'bob@powervisioneap.com' };
+      const mockSession = createSession({ id: 'session-1', providerId: null });
+      const updatedSession = {
+        ...mockSession,
+        providerId: 'provider-uuid',
+        updatedBy: mockActorId,
+      };
+      const sessionWithRelations = createSession({
+        ...updatedSession,
+        case: { employee: { firstName: 'John', lastName: 'Smith' } },
+      });
+
+      sessionRepository.findOne
+        .mockResolvedValueOnce(mockSession) // findById
+        .mockResolvedValueOnce(sessionWithRelations); // relations lookup in syncCalendarEvent
+      sessionRepository.save.mockResolvedValue(updatedSession);
+      providerRepository.findOne.mockResolvedValue(orgProvider);
+      outlookService.syncSessionToCalendar.mockResolvedValue('graph-event-assign-01');
+
+      await service.assignProvider('session-1', 'provider-uuid', null, mockActorId);
+
+      expect(outlookService.syncSessionToCalendar).toHaveBeenCalledWith(
+        expect.objectContaining({ providerEmail: 'bob@powervisioneap.com' }),
+        expect.any(String),
+      );
+      const lastSaveArg =
+        sessionRepository.save.mock.calls[sessionRepository.save.mock.calls.length - 1][0];
+      expect(lastSaveArg.outlookEventId).toBe('graph-event-assign-01');
+    });
+
+    it('should delete old calendar event before creating new one on re-assignment', async () => {
+      // GAP-NEW-004 fix: delete must target OLD provider's mailbox, not the new one.
+      const oldProvider = { id: 'old-provider-uuid', email: 'oldprovider@powervisioneap.com' };
+      const newProvider = { id: 'new-provider-uuid', email: 'newprovider@powervisioneap.com' };
+      const existingSession = createSession({
+        id: 'session-1',
+        providerId: 'old-provider-uuid',
+        outlookEventId: 'old-event-reassign-99',
+      });
+      const updatedSession = {
+        ...existingSession,
+        providerId: 'new-provider-uuid',
+        updatedBy: mockActorId,
+        outlookEventId: 'old-event-reassign-99',
+      };
+      const sessionWithRelations = createSession({
+        ...updatedSession,
+        outlookEventId: null,
+        case: { employee: { firstName: 'Alice', lastName: 'Tan' } },
+      });
+
+      sessionRepository.findOne
+        .mockResolvedValueOnce(existingSession) // findById
+        .mockResolvedValueOnce(sessionWithRelations); // relations lookup in syncCalendarEvent
+      sessionRepository.save
+        .mockResolvedValueOnce(updatedSession) // initial save with new provider
+        .mockResolvedValueOnce({ ...updatedSession, outlookEventId: null }) // null-clear after delete
+        .mockResolvedValueOnce({ ...updatedSession, outlookEventId: 'new-event-reassign-01' }); // persist new eventId
+      providerRepository.findOne
+        .mockResolvedValueOnce(oldProvider) // deleteCalendarEventByIds — must use OLD provider mailbox
+        .mockResolvedValueOnce(newProvider); // syncCalendarEvent — uses NEW provider
+      outlookService.deleteCalendarEvent.mockResolvedValue(undefined);
+      outlookService.syncSessionToCalendar.mockResolvedValue('new-event-reassign-01');
+
+      await service.assignProvider('session-1', 'new-provider-uuid', null, mockActorId);
+
+      // Delete must target the OLD provider's mailbox (the event lives there)
+      expect(outlookService.deleteCalendarEvent).toHaveBeenCalledWith(
+        'oldprovider@powervisioneap.com',
+        'old-event-reassign-99',
+      );
+      expect(outlookService.syncSessionToCalendar).toHaveBeenCalledWith(
+        expect.objectContaining({ providerEmail: 'newprovider@powervisioneap.com' }),
+        expect.any(String),
+      );
+      const lastSaveArg =
+        sessionRepository.save.mock.calls[sessionRepository.save.mock.calls.length - 1][0];
+      expect(lastSaveArg.outlookEventId).toBe('new-event-reassign-01');
+    });
+  });
+
+  describe('Outlook calendar sync — reschedule()', () => {
+    it('should delete old event and create new one after reschedule', async () => {
+      const orgProvider = { id: 'provider-uuid', email: 'carol@powervisioneap.com' };
+      const futureDate = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+      const existingSession = createSession({
+        id: 'session-1',
+        scheduledAt: new Date(Date.now() + 25 * 60 * 60 * 1000),
+        providerId: 'provider-uuid',
+        outlookEventId: 'old-event-id-999',
+      });
+      const updatedSession = { ...existingSession, scheduledAt: new Date(futureDate) };
+      const sessionWithRelations = {
+        ...updatedSession,
+        case: { employee: { firstName: 'X', lastName: 'Y' } },
+      };
+
+      sessionRepository.findOne
+        .mockResolvedValueOnce(existingSession) // findById
+        .mockResolvedValueOnce(sessionWithRelations); // relations lookup in syncCalendarEvent
+      sessionRepository.save
+        .mockResolvedValueOnce(updatedSession) // initial reschedule save
+        .mockResolvedValueOnce(updatedSession) // deleteCalendarEvent null-clear
+        .mockResolvedValueOnce(updatedSession); // persist new outlookEventId
+      providerRepository.findOne.mockResolvedValue(orgProvider);
+      outlookService.syncSessionToCalendar.mockResolvedValue('new-event-id-abc');
+
+      await service.reschedule('session-1', futureDate, mockActorId);
+
+      expect(outlookService.deleteCalendarEvent).toHaveBeenCalledWith(
+        'carol@powervisioneap.com',
+        'old-event-id-999',
+      );
+      expect(outlookService.syncSessionToCalendar).toHaveBeenCalled();
+    });
+  });
+
+  describe('Outlook calendar sync — softDelete()', () => {
+    it('should delete calendar event before soft-deleting session', async () => {
+      const orgProvider = { id: 'provider-uuid', email: 'dave@powervisioneap.com' };
+      const mockSession = createSession({
+        id: 'session-1',
+        providerId: 'provider-uuid',
+        outlookEventId: 'event-to-delete',
+      });
+
+      sessionRepository.findOne.mockResolvedValue(mockSession);
+      sessionRepository.save.mockResolvedValue(mockSession);
+      providerRepository.findOne.mockResolvedValue(orgProvider);
+
+      await service.softDelete('session-1', mockActorId);
+
+      expect(outlookService.deleteCalendarEvent).toHaveBeenCalledWith(
+        'dave@powervisioneap.com',
+        'event-to-delete',
+      );
+    });
+
+    it('should not call deleteCalendarEvent if session has no outlookEventId', async () => {
+      const mockSession = createSession({
+        id: 'session-1',
+        providerId: 'provider-uuid',
+        outlookEventId: null,
+      });
+
+      sessionRepository.findOne.mockResolvedValue(mockSession);
+
+      await service.softDelete('session-1', mockActorId);
+
+      expect(outlookService.deleteCalendarEvent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Outlook calendar sync — recordAttendance()', () => {
+    it('should delete calendar event when attendance is cancelled', async () => {
+      const orgProvider = { id: 'provider-uuid', email: 'eve@powervisioneap.com' };
+      const mockSession = createSession({
+        id: 'session-1',
+        providerId: 'provider-uuid',
+        outlookEventId: 'event-cancel-001',
+      });
+      const dto: RecordAttendanceDto = {
+        attendance: 'cancelled',
+        cancellationReason: 'Client request',
+        cancelledBy: 'client',
+      };
+
+      sessionRepository.findOne.mockResolvedValue(mockSession);
+      sessionRepository.save.mockResolvedValue({
+        ...mockSession,
+        attendance: 'cancelled',
+        status: 'cancelled',
+      });
+      providerRepository.findOne.mockResolvedValue(orgProvider);
+
+      await service.recordAttendance('session-1', dto, mockActorId);
+
+      expect(outlookService.deleteCalendarEvent).toHaveBeenCalledWith(
+        'eve@powervisioneap.com',
+        'event-cancel-001',
+      );
+    });
+
+    it('should delete calendar event when attendance is no_show', async () => {
+      const orgProvider = { id: 'provider-uuid', email: 'frank@powervisioneap.com' };
+      const mockSession = createSession({
+        id: 'session-1',
+        providerId: 'provider-uuid',
+        outlookEventId: 'event-noshow-002',
+      });
+      const dto: RecordAttendanceDto = { attendance: 'no_show', noShowNotes: 'No contact' };
+
+      sessionRepository.findOne.mockResolvedValue(mockSession);
+      sessionRepository.save.mockResolvedValue({
+        ...mockSession,
+        attendance: 'no_show',
+        status: 'no_show',
+      });
+      providerRepository.findOne.mockResolvedValue(orgProvider);
+
+      await service.recordAttendance('session-1', dto, mockActorId);
+
+      expect(outlookService.deleteCalendarEvent).toHaveBeenCalledWith(
+        'frank@powervisioneap.com',
+        'event-noshow-002',
+      );
+    });
+
+    it('should NOT delete calendar event when attendance is completed', async () => {
+      const mockSession = createSession({
+        id: 'session-1',
+        providerId: 'provider-uuid',
+        outlookEventId: 'event-keep-003',
+      });
+      const dto: RecordAttendanceDto = { attendance: 'completed', duration: 60 };
+
+      sessionRepository.findOne.mockResolvedValue(mockSession);
+      sessionRepository.save.mockResolvedValue({
+        ...mockSession,
+        attendance: 'completed',
+        status: 'completed',
+      });
+
+      await service.recordAttendance('session-1', dto, mockActorId);
+
+      expect(outlookService.deleteCalendarEvent).not.toHaveBeenCalled();
     });
   });
 });

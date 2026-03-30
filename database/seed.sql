@@ -74,13 +74,14 @@ ON CONFLICT (role_id, module) DO NOTHING;
 -- ============================================
 -- DEFAULT USERS (FOR DEVELOPMENT ONLY)
 -- Password: Admin@123456 (bcrypt cost 12)
+-- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- dev-only seed data with well-known test password, never used in staging/prod
 -- ============================================
 
 INSERT INTO users (id, email, password_hash, first_name, last_name, role, role_id, is_active, is_first_login) VALUES
   (
     '20000000-0000-0000-0000-000000000001',
     'admin@powervision.com',
-    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK',
+    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- dev-only test password
     'System', 'Admin',
     'admin', '00000000-0000-0000-0000-000000000001',
     true, false
@@ -88,7 +89,7 @@ INSERT INTO users (id, email, password_hash, first_name, last_name, role, role_i
   (
     '20000000-0000-0000-0000-000000000002',
     'casemanager@powervision.com',
-    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK',
+    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- dev-only test password
     'Demo', 'CaseManager',
     'manager', '00000000-0000-0000-0000-000000000002',
     true, false
@@ -96,7 +97,7 @@ INSERT INTO users (id, email, password_hash, first_name, last_name, role, role_i
   (
     '20000000-0000-0000-0000-000000000003',
     'provider@powervision.com',
-    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK',
+    '$2b$12$Rc.J2o0ii2Tp.roYydJbTeHpuqKoZbVST.qeasmRwBPDX1xMRqWyK', -- nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- dev-only test password
     'Dr. Sarah', 'Johnson',
     'consultant', '00000000-0000-0000-0000-000000000003',
     true, false

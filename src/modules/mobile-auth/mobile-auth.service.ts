@@ -7,14 +7,27 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
 import { Repository, IsNull, MoreThan } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { ConfigService } from '@nestjs/config';
-import { Employee, Account, Dependent, DataPrivacyConsent } from '@/database/entities';
+import { Employee, Account, Dependent, DataPrivacyConsent, Role } from '@/database/entities';
 import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
 import { MobileRegisterDto, MobileLoginDto, RegisterDependentDto } from './dto';
 
+/**
+ * Mobile authentication service — Employee-only auth chain.
+ *
+ * Architecture decision: Mobile users are stored in the `employees` table,
+ * NOT the `users` table. CMS and mobile are separate auth domains:
+ * - CMS users → `users` table with password, MFA, role via `user.roleId`
+ * - Mobile users → `employees` table with OTP, role via `employee.roleId`
+ *
+ * Hybrid roles (e.g., Regular_User_Admin with cmsAccess + mobileAccess)
+ * require BOTH a User record (for CMS login) and an Employee record
+ * (for mobile login). These are linked implicitly by matching email.
+ */
 @Injectable()
 export class MobileAuthService {
   constructor(
@@ -26,13 +39,15 @@ export class MobileAuthService {
     private readonly dependentRepository: Repository<Dependent>,
     @InjectRepository(DataPrivacyConsent)
     private readonly consentRepository: Repository<DataPrivacyConsent>,
+    @InjectRepository(Role)
+    private readonly roleRepository: Repository<Role>,
     private readonly jwtService: JwtService,
     private readonly otpService: OtpService,
     private readonly auditService: AuditService,
     private readonly configService: ConfigService,
   ) {}
 
-  async register(dto: MobileRegisterDto, _ipAddress: string) {
+  async register(dto: MobileRegisterDto, ipAddress?: string, userAgent?: string) {
     // Validate company code
     const account = await this.accountRepository.findOne({
       where: { companyCode: dto.companyCode, isActive: true, deletedAt: IsNull() },
@@ -48,6 +63,7 @@ export class MobileAuthService {
         employeeNumber: dto.employeeNumber,
         deletedAt: IsNull(),
       },
+      relations: ['roleEntity'],
     });
 
     if (existing && existing.email) {
@@ -60,7 +76,7 @@ export class MobileAuthService {
 
     if (existing) {
       // Employee record exists (from bulk import) — link credentials
-      existing.email = dto.email;
+      existing.email = dto.email.toLowerCase().trim();
       existing.firstName = dto.firstName;
       existing.lastName = dto.lastName;
       existing.phone = dto.phone || null;
@@ -74,7 +90,7 @@ export class MobileAuthService {
         employeeNumber: dto.employeeNumber,
         firstName: dto.firstName,
         lastName: dto.lastName,
-        email: dto.email,
+        email: dto.email.toLowerCase().trim(),
         phone: dto.phone || null,
         companyCode: dto.companyCode,
         status: 'active',
@@ -102,6 +118,8 @@ export class MobileAuthService {
       entityId: employee.id,
       actorId: employee.id,
       newValue: { companyCode: dto.companyCode, employeeNumber: dto.employeeNumber },
+      ipAddress,
+      userAgent,
     });
 
     return {
@@ -111,7 +129,7 @@ export class MobileAuthService {
     };
   }
 
-  async login(dto: MobileLoginDto) {
+  async login(dto: MobileLoginDto, ipAddress?: string, userAgent?: string) {
     // Find account by company code
     const account = await this.accountRepository.findOne({
       where: { companyCode: dto.companyCode, isActive: true, deletedAt: IsNull() },
@@ -146,6 +164,8 @@ export class MobileAuthService {
       entityType: 'employee',
       entityId: employee.id,
       actorId: employee.id,
+      ipAddress,
+      userAgent,
     });
 
     return {
@@ -154,10 +174,10 @@ export class MobileAuthService {
     };
   }
 
-  async verifyOtp(tempToken: string, code: string) {
-    let payload: any;
+  async verifyOtp(tempToken: string, code: string, ipAddress?: string, userAgent?: string) {
+    let payload: { sub: string; purpose: string };
     try {
-      payload = this.jwtService.verify(tempToken);
+      payload = this.jwtService.verify<{ sub: string; purpose: string }>(tempToken);
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
@@ -170,35 +190,47 @@ export class MobileAuthService {
 
     const employee = await this.employeeRepository.findOne({
       where: { id: payload.sub, deletedAt: IsNull() },
+      relations: ['roleEntity'],
     });
     if (!employee) {
       throw new NotFoundException('Employee not found');
     }
 
-    return this.issueTokens(employee);
+    return this.issueTokens(employee, ipAddress, userAgent);
   }
 
-  async refreshToken(refreshToken: string) {
+  async refreshToken(refreshToken: string, ipAddress?: string, userAgent?: string) {
+    // Narrow try scope to JWT verification only — DB errors and explicit
+    // UnauthorizedExceptions must propagate naturally (not swallowed as 401).
+    let payload: { sub: string; type: string };
     try {
-      const payload = this.jwtService.verify(refreshToken);
-      if (payload.type !== 'mobile_refresh') {
-        throw new UnauthorizedException('Invalid token type');
-      }
-
-      const employee = await this.employeeRepository.findOne({
-        where: { id: payload.sub, status: 'active', deletedAt: IsNull() },
-      });
-      if (!employee) {
-        throw new UnauthorizedException('Employee not found or inactive');
-      }
-
-      return this.issueTokens(employee);
+      payload = this.jwtService.verify<{ sub: string; type: string }>(refreshToken);
     } catch {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new UnauthorizedException('Invalid or expired refresh token');
     }
+
+    if (payload.type !== 'mobile_refresh') {
+      throw new UnauthorizedException('Invalid token type');
+    }
+
+    const employee = await this.employeeRepository.findOne({
+      where: { id: payload.sub, status: 'active', deletedAt: IsNull() },
+      relations: ['roleEntity'],
+    });
+    if (!employee) {
+      throw new UnauthorizedException('Employee not found or inactive');
+    }
+
+    return this.issueTokens(employee, ipAddress, userAgent);
   }
 
-  async acceptConsent(employeeId: string, version: string, consentText: string, ipAddress: string) {
+  async acceptConsent(
+    employeeId: string,
+    version: string,
+    consentText: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
     const consent = this.consentRepository.create({
       employeeId,
       version,
@@ -217,6 +249,8 @@ export class MobileAuthService {
       entityId: saved.id,
       actorId: employeeId,
       newValue: { version },
+      ipAddress,
+      userAgent,
     });
 
     return saved;
@@ -269,10 +303,30 @@ export class MobileAuthService {
     return saved;
   }
 
-  private async issueTokens(employee: Employee) {
+  private async issueTokens(employee: Employee, ipAddress?: string, userAgent?: string) {
+    // Resolve the employee's role. If the employee has an explicit roleId use it;
+    // otherwise fall back to the Regular_User role as the default for all client employees.
+    const resolvedRole =
+      employee.roleEntity ??
+      (employee.roleId
+        ? await this.roleRepository.findOne({ where: { id: employee.roleId } })
+        : null) ??
+      (await this.roleRepository.findOne({ where: { name: 'Regular_User' } }));
+
+    const roleName = resolvedRole?.name ?? 'Regular_User';
+    const roleId = resolvedRole?.id ?? null;
+
     const payload = {
       sub: employee.id,
       type: 'mobile',
+      role: roleName,
+      roleId,
+      mobileAccess: resolvedRole?.mobileAccess ?? true,
+      adminAccess: resolvedRole?.adminAccess ?? false,
+      cmsAccess: resolvedRole?.cmsAccess ?? false,
+      jti: randomUUID(),
+      permissionsVersion: resolvedRole?.permissionsVersion?.toISOString() ?? null,
+      email: employee.email,
       accountId: employee.accountId,
       employeeNumber: employee.employeeNumber,
     };
@@ -290,6 +344,8 @@ export class MobileAuthService {
       entityType: 'employee',
       entityId: employee.id,
       actorId: employee.id,
+      ipAddress,
+      userAgent,
     });
 
     return {
@@ -302,6 +358,7 @@ export class MobileAuthService {
         email: employee.email,
         employeeNumber: employee.employeeNumber,
         accountId: employee.accountId,
+        role: roleName,
       },
     };
   }

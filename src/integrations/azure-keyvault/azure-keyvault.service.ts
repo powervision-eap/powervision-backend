@@ -14,7 +14,10 @@ export class AzureKeyVaultService implements OnModuleInit {
   private readonly isDevelopment: boolean;
   private client: SecretClient | null = null;
   private readonly cache = new Map<string, { value: string; expiresAt: number }>();
-  private readonly cacheTtlMs = 5 * 60 * 1000; // 5 minutes
+  // 60s TTL — balances performance with secret rotation latency (Azure best practice)
+  // For immediate rotation, call clearCache() via the /health/cache-clear endpoint
+  // or integrate with Azure Event Grid SecretNearExpiry/SecretExpired events
+  private readonly cacheTtlMs = 60 * 1000; // 60 seconds
 
   constructor(private readonly configService: ConfigService) {
     this.isDevelopment = this.configService.get<string>('app.nodeEnv') !== 'production';

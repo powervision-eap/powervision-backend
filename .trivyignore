@@ -1,0 +1,47 @@
+# Trivy CVE Suppressions
+#
+# Each entry must include a justification. Review annually or when upstream
+# packages release patched versions.
+#
+# Last reviewed: 2026-02-20
+# Updated: 2026-02-20 — added CVE-2026-27903 and CVE-2026-27904
+# ============================================================================
+
+# CVE-2026-26996 — minimatch ReDoS (all pre-10.x versions)
+# Severity: HIGH  |  CVSS: 7.5
+# Installed via: exceljs → archiver → archiver-utils (minimatch@3.1.2)
+#                exceljs → archiver → readdir-glob (minimatch@5.1.6)
+#                typeorm (minimatch@9.0.5)
+#
+# Risk assessment: ACCEPTED — zero practical exploitability.
+#   - The "fix" requires a major version jump to minimatch@10.x; there is no
+#     patch release for the 3.x, 5.x, or 9.x lines.
+#   - All three packages (archiver-utils, readdir-glob, typeorm) use minimatch
+#     strictly for INTERNAL file/path globbing — none expose the pattern
+#     execution to user-controlled input.
+#   - exceljs@4.4.0 is the latest release and pins archiver@5.x which pins
+#     these minimatch versions. typeorm@0.3.x requires glob@^10.5.0 which
+#     bundles its own minimatch.
+#   - Upstream PRs pending; will remove suppression once exceljs/typeorm
+#     ships with minimatch@10.x.
+CVE-2026-26996
+
+# CVE-2026-27903 — minimatch ReDoS: matchOne() combinatorial backtracking
+# CVE-2026-27904 — minimatch ReDoS: nested *() extglobs catastrophic backtracking
+# Severity: HIGH  |  CVSS: 7.5  |  Fixed in: minimatch@10.2.3 / 9.0.7 / 5.1.8 / 3.1.3
+# Locations:
+#   - npm CLI (10.2.2):  same as web — npm not used at runtime, node runs the app
+#   - archiver (3.1.2):  via exceljs → archiver → archiver-utils; internal file globbing only
+#   - archiver (5.1.6):  via exceljs → archiver → readdir-glob; internal file globbing only
+#   - typeorm  (9.0.5):  via typeorm → glob; internal entity file scanning only
+#
+# Risk assessment: ACCEPTED — zero practical exploitability.
+#   - None of these packages pass user-controlled input to minimatch's glob engine.
+#   - All three app-level packages (archiver-utils, readdir-glob, typeorm) use minimatch
+#     strictly for INTERNAL path globbing with developer-defined patterns.
+#   - npm CLI is not a runtime component; only `node dist/main` runs in production.
+#   - Upstream: exceljs@4.4.0 is latest (pins archiver@5.x). typeorm@0.3.x pins glob@^10.5.0.
+#     No patch releases available for 3.x/5.x/9.x lines without breaking changes.
+#   - Remove suppression once exceljs/typeorm ship with patched minimatch versions.
+CVE-2026-27903
+CVE-2026-27904

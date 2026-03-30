@@ -1,6 +1,6 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '@/app.module';
-import { createTestApp } from './utils/test-helpers';
+import { createTestApp, loginWithMfa } from './utils/test-helpers';
 import request from 'supertest';
 
 describe('Auth E2E', () => {
@@ -47,7 +47,7 @@ describe('Auth E2E', () => {
         .expect(400);
 
       expect(response.body.statusCode).toBe(400);
-      expect(response.body).toHaveProperty('error');
+      expect(response.body).toHaveProperty('message');
     });
 
     it('should reject registration with weak password', async () => {
@@ -105,24 +105,27 @@ describe('Auth E2E', () => {
         .expect(201);
     });
 
-    it('should login successfully with valid credentials', async () => {
+    it('should return MFA challenge on login (requiresMfa + tempToken)', async () => {
+      // Since 0.3.7 every login requires MFA — login returns a tempToken, not tokens directly
       const response = await request(server)
         .post('/auth/login')
         .send({ email: loginEmail, password: loginPassword })
         .expect(201);
 
-      expect(response.body.data).toHaveProperty('accessToken');
-      expect(response.body.data).toHaveProperty('refreshToken');
-      expect(response.body.data.user).toHaveProperty('email', loginEmail);
+      expect(response.body.data).toHaveProperty('requiresMfa', true);
+      expect(response.body.data).toHaveProperty('tempToken');
+      expect(typeof response.body.data.tempToken).toBe('string');
     });
 
-    it('should return JWT-formatted tokens', async () => {
-      const response = await request(server)
-        .post('/auth/login')
-        .send({ email: loginEmail, password: loginPassword })
-        .expect(201);
+    it('should return JWT-formatted tokens after full MFA flow', async () => {
+      // Complete the login → verify-mfa flow using the OTP stored in the test DB
+      const { accessToken, refreshToken } = await loginWithMfa(
+        server,
+        app,
+        loginEmail,
+        loginPassword,
+      );
 
-      const { accessToken, refreshToken } = response.body.data;
       expect(accessToken.split('.').length).toBe(3);
       expect(refreshToken.split('.').length).toBe(3);
     });
@@ -189,18 +192,16 @@ describe('Auth E2E', () => {
         })
         .expect(201);
 
+      // Clear isFirstLogin so MFA flow resolves to tokens (not requiresPasswordChange)
       await request(server)
         .post('/auth/change-password')
         .set('Authorization', `Bearer ${registerRes.body.data.accessToken}`)
         .send({ currentPassword: 'Test1234!', newPassword: 'Test1234!' })
         .expect(201);
 
-      const loginResponse = await request(server)
-        .post('/auth/login')
-        .send({ email, password: 'Test1234!' })
-        .expect(201);
-
-      refreshToken = loginResponse.body.data.refreshToken;
+      // Login now always requires MFA — use the helper that completes the full flow
+      const tokens = await loginWithMfa(server, app, email, 'Test1234!');
+      refreshToken = tokens.refreshToken;
     });
 
     it('should refresh tokens with valid refresh token', async () => {
@@ -293,18 +294,15 @@ describe('Auth E2E', () => {
         })
         .expect(201);
 
+      // Clear isFirstLogin so verify-mfa returns tokens (not requiresPasswordChange)
       await request(server)
         .post('/auth/change-password')
         .set('Authorization', `Bearer ${registerRes.body.data.accessToken}`)
         .send({ currentPassword: 'Test1234!', newPassword: 'Test1234!' })
         .expect(201);
 
-      const loginResponse = await request(server)
-        .post('/auth/login')
-        .send({ email, password: 'Test1234!' })
-        .expect(201);
-
-      accessToken = loginResponse.body.data.accessToken;
+      const tokens = await loginWithMfa(server, app, email, 'Test1234!');
+      accessToken = tokens.accessToken;
     });
 
     it('should return authenticated user profile', async () => {
@@ -357,12 +355,7 @@ describe('Auth E2E', () => {
         .send({ currentPassword: 'Test1234!', newPassword: 'Test1234!' })
         .expect(201);
 
-      const loginResponse = await request(server)
-        .post('/auth/login')
-        .send({ email, password: 'Test1234!' })
-        .expect(201);
-
-      const oldRefreshToken = loginResponse.body.data.refreshToken;
+      const { refreshToken: oldRefreshToken } = await loginWithMfa(server, app, email, 'Test1234!');
 
       // Wait so the new refresh token gets a different iat (issued-at) timestamp
       await new Promise((r) => setTimeout(r, 1100));
@@ -398,12 +391,7 @@ describe('Auth E2E', () => {
         .send({ currentPassword: 'Test1234!', newPassword: 'Test1234!' })
         .expect(201);
 
-      const loginResponse = await request(server)
-        .post('/auth/login')
-        .send({ email, password: 'Test1234!' })
-        .expect(201);
-
-      const { accessToken, refreshToken } = loginResponse.body.data;
+      const { accessToken, refreshToken } = await loginWithMfa(server, app, email, 'Test1234!');
 
       await request(server)
         .post('/auth/logout')

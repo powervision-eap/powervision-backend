@@ -1,29 +1,33 @@
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: backend-ingress
-  labels:
-    app: powervision
-    component: backend
-    environment: dev
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
-spec:
-  ingressClassName: webapprouting.kubernetes.azure.com
-  # TLS: Uncomment when domain is assigned (HIPAA requires encryption in transit)
-  # tls:
-  #   - secretName: backend-dev-tls
-  #     hosts:
-  #       - api-dev.powervision.com
-  rules:
-    - http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: backend
-                port:
-                  number: 80
+# ═══════════════════════════════════════════════════════════════════════════════
+# PowerVision Backend Ingress - Dev Environment — REMOVED
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# The backend does NOT have a dedicated external ingress in dev.
+# All API traffic goes through the web's BFF (Backend-for-Frontend) proxy:
+#
+#   Client → HTTPS → Web Ingress (TLS terminated)
+#          → Next.js /api/v1/* route handler
+#          → HTTP → backend:80 (cluster-internal ClusterIP)
+#
+# This architecture is:
+#   ✅ More secure: backend is never exposed to the internet
+#   ✅ TLS covered: web ingress has cert-manager Let's Encrypt certificate
+#   ✅ SOC 2 CC6.6: encryption in transit (HTTPS on all external traffic)
+#   ✅ NetworkPolicy enforced: web pod → backend pod only on port 80
+#   ✅ No extra pod overhead (no ACME solver needed; dev node has 30 pod limit)
+#
+# Web ingress (TLS):
+#   https://powervision-dev-ing.southeastasia.cloudapp.azure.com
+#     /api/v1/*  → proxied to backend:80 (BFF)
+#     /*         → Next.js app
+#
+# For STAGING and PROD:
+#   Backend will have its own ingress/App Gateway because:
+#   - Custom domain (api-staging.powervision.com / api.powervision.com) on Cloudflare
+#   - Direct API access may be needed for mobile app / third-party integrations
+#   - WAF_v2 in prod applies OWASP 3.2 rules at the App Gateway layer
+#
+# To re-enable direct backend access for debugging:
+#   kubectl port-forward -n powervision svc/backend 3000:80
+#   curl http://localhost:3000/health
+# ═══════════════════════════════════════════════════════════════════════════════

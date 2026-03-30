@@ -44,9 +44,13 @@ Endpoints marked with `@Public` do not require authentication.
 | POST | `/auth/forgot-password` | Public | Request password reset email |
 | POST | `/auth/reset-password` | Public | Reset password with token |
 | POST | `/auth/change-password` | JWT | Change current password |
+| POST | `/auth/set-initial-password` | JWT | Set password on first login |
+| POST | `/auth/otp/resend` | Public | Resend OTP code |
 | POST | `/auth/refresh` | Public | Refresh access token |
 | POST | `/auth/logout` | JWT | Logout (revoke refresh token) |
 | GET | `/auth/profile` | JWT | Get current user profile |
+| GET | `/auth/login-history` | JWT | Get login history for current user |
+| PATCH | `/auth/profile` | JWT | Update current user profile |
 | GET | `/auth/entra/login` | Public | Entra ID SSO login redirect |
 | GET | `/auth/entra/callback` | Public | Entra ID SSO callback |
 
@@ -58,6 +62,7 @@ Endpoints marked with `@Public` do not require authentication.
 | GET | `/users` | admin, manager | List users (paginated) |
 | GET | `/users/:id` | admin, manager | Get user by ID |
 | PATCH | `/users/:id` | admin | Update user |
+| POST | `/users/:id/unlock` | admin | Unlock a locked user account |
 | DELETE | `/users/:id` | admin | Soft delete user |
 
 ## Accounts

@@ -16,9 +16,17 @@ export class OutlookService {
   private graphClient: Client | null = null;
 
   constructor(private readonly configService: ConfigService) {
-    const clientId = this.configService.get<string>('MICROSOFT_GRAPH_CLIENT_ID');
-    const clientSecret = this.configService.get<string>('MICROSOFT_GRAPH_CLIENT_SECRET');
-    const tenantId = this.configService.get<string>('MICROSOFT_GRAPH_TENANT_ID');
+    // Validate Microsoft Graph credentials at bootstrap
+    const clientSecret = this.configService.get<string>('azure.graph.clientSecret');
+    if (!clientSecret) {
+      if (this.configService.get<boolean>('app.isProduction')) {
+        throw new Error('MICROSOFT_GRAPH_CLIENT_SECRET required for Graph integration');
+      }
+      this.logger.warn('[Graph] Client secret not configured — calendar integration disabled');
+    }
+
+    const clientId = this.configService.get<string>('azure.graph.clientId');
+    const tenantId = this.configService.get<string>('azure.graph.tenantId');
 
     // Validate that ALL THREE or NONE are set
     const configCount = [clientId, clientSecret, tenantId].filter(Boolean).length;
@@ -67,16 +75,28 @@ export class OutlookService {
   }
 
   /**
-   * Create a calendar event for a provider's session
+   * Create a calendar event for a provider's session.
+   * Syncs sessions with status 'scheduled', 'confirmed', or 'for_confirmation'.
+   * Skips sync for terminal statuses (completed, cancelled, no_show).
    */
-  async syncSessionToCalendar(session: {
-    providerId: string;
-    providerEmail: string;
-    employeeName: string;
-    startTime: Date;
-    endTime: Date;
-    mode: string;
-  }): Promise<string | null> {
+  async syncSessionToCalendar(
+    session: {
+      providerId: string;
+      providerEmail: string;
+      employeeName: string;
+      startTime: Date;
+      endTime: Date;
+      mode: string;
+    },
+    sessionStatus?: string,
+  ): Promise<string | null> {
+    if (sessionStatus && !['scheduled', 'confirmed', 'for_confirmation'].includes(sessionStatus)) {
+      this.logger.log(
+        `[Outlook] Skipping sync — session status '${sessionStatus}' not eligible for calendar sync`,
+      );
+      return null;
+    }
+
     if (!this.graphClient) {
       this.logger.log(
         `[Outlook no-op] Sync session: ${session.providerEmail} at ${session.startTime.toISOString()}`,
@@ -102,9 +122,9 @@ export class OutlookService {
         isOnlineMeeting: session.mode === 'virtual',
       };
 
-      const result = await this.graphClient
+      const result = (await this.graphClient
         .api(`/users/${encodeURIComponent(session.providerEmail)}/events`)
-        .post(event);
+        .post(event)) as { id: string };
 
       this.logger.log(`Calendar event created: ${result.id}`);
       return result.id;
@@ -115,9 +135,16 @@ export class OutlookService {
   }
 
   /**
-   * Get provider's calendar events for a date range
+   * Get provider's calendar events for a date range.
+   * Filters out non-work-related events (showAs: 'free' or 'oof').
+   * TODO: S3 — Product decision needed: define which Outlook categories map to "work-related".
+   * Currently excludes 'free' and 'oof' (out-of-office) events as a baseline filter.
    */
-  async getProviderCalendar(providerEmail: string, startDate: Date, endDate: Date): Promise<any[]> {
+  async getProviderCalendar(
+    providerEmail: string,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<unknown[]> {
     if (!this.graphClient) {
       this.logger.log(
         `[Outlook no-op] Get calendar: ${providerEmail} from ${startDate.toISOString()} to ${endDate.toISOString()}`,
@@ -126,17 +153,23 @@ export class OutlookService {
     }
 
     try {
-      const result = await this.graphClient
+      const result = (await this.graphClient
         .api(`/users/${encodeURIComponent(providerEmail)}/calendarView`)
         .query({
           startDateTime: startDate.toISOString(),
           endDateTime: endDate.toISOString(),
-          $select: 'subject,start,end,isOnlineMeeting',
+          $select: 'subject,start,end,isOnlineMeeting,showAs,categories',
           $orderby: 'start/dateTime',
         })
-        .get();
+        .get()) as { value?: Array<{ showAs?: string; categories?: string[] }> };
 
-      return result.value || [];
+      // Filter to work-related events only (exclude free slots and out-of-office).
+      // TODO: S3 — Extend filter with category-based rules once product defines mapping.
+      const workEvents = (result.value || []).filter(
+        (e) => e.showAs !== 'free' && e.showAs !== 'oof',
+      );
+
+      return workEvents;
     } catch (error) {
       this.logger.error(`Failed to get calendar: ${(error as Error).message}`);
       return [];

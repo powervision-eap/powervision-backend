@@ -21,6 +21,7 @@ spec:
       labels:
         app: powervision
         component: backend
+        azure.workload.identity/use: "true"
       annotations:
         # NOTE: /metrics endpoint requires prom-client or @willsoto/nestjs-prometheus to be installed
         prometheus.io/scrape: "true"
@@ -61,16 +62,42 @@ spec:
                 secretKeyRef:
                   name: backend-secrets
                   key: SESSION_SECRET
-            - name: AZURE_STORAGE_CONNECTION_STRING
-              valueFrom:
-                secretKeyRef:
-                  name: backend-secrets
-                  key: AZURE_STORAGE_CONNECTION_STRING
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: backend-secrets
                   key: REDIS_PASSWORD
+            - name: AZURE_COMMUNICATION_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_COMMUNICATION_CONNECTION_STRING
+                  optional: true  # Falls back to console logging
+            - name: AZURE_EMAIL_SENDER
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_EMAIL_SENDER
+                  optional: true  # Falls back to hardcoded default
+            # Entra ID SSO + Microsoft Graph — same app registration, same secret
+            - name: AZURE_AD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_AD_CLIENT_SECRET
+                  optional: true  # Falls back to 'Entra ID not configured' (SSO disabled)
+            - name: MICROSOFT_GRAPH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_AD_CLIENT_SECRET  # Same secret, shared key
+                  optional: true  # Falls back to 'Graph not configured' (Calendar disabled)
+            - name: AZURE_NOTIFICATION_HUB_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: AZURE_NOTIFICATION_HUB_CONNECTION_STRING
+                  optional: true  # Falls back to 'NH not configured' (push disabled)
           resources:
             requests:
               cpu: 200m
@@ -102,6 +129,12 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 30
+          # Graceful shutdown: Give ingress controller time to remove pod from endpoints
+          # before the app starts draining connections (Azure AKS rolling deploy best practice)
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -1,0 +1,22 @@
+# Dev: Use Recreate strategy to avoid scheduling deadlock on B2s_v2
+# The node can't fit 2 Redis pods simultaneously
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+spec:
+  strategy:
+    type: Recreate
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: redis
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi

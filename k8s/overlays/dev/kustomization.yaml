@@ -3,10 +3,26 @@ kind: Kustomization
 
 namespace: powervision
 
+# ingress.yaml — removed: backend accessed via web BFF proxy (no direct external access)
+# See ingress.yaml header comment for architecture explanation
 resources:
-  - ../../base
-  - ingress.yaml
+- ../../base
+- cluster-issuer.yaml
 
+# Dev cost guard: cap backend at 2 replicas max — prevents a 3rd pod from being
+# scheduled on the single B2als_v2 node when memory spikes briefly above 80%.
 patches:
-  - path: deployment-patch.yaml
-  - path: configmap-patch.yaml
+- path: deployment-patch.yaml
+- path: configmap-patch.yaml
+- path: redis-patch.yaml
+- patch: |
+    - op: replace
+      path: /spec/maxReplicas
+      value: 2
+  target:
+    kind: HorizontalPodAutoscaler
+    name: backend-hpa
+images:
+- name: powervisiondevacr.azurecr.io/powervision-backend
+  newName: powervisiondevacr.azurecr.io/powervision-backend
+  newTag: 0.3.78

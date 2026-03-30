@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Type, ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { DataSource } from 'typeorm';
+import { Otp } from '@/database/entities';
 import request from 'supertest';
 
 /**
@@ -39,6 +41,9 @@ export function createMockRepository() {
     create: jest.fn().mockImplementation((dto) => dto),
     save: jest.fn().mockImplementation((entity) => Promise.resolve({ id: 'mock-uuid', ...entity })),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
+    upsert: jest
+      .fn()
+      .mockResolvedValue({ identifiers: [{ id: 'mock-uuid' }], generatedMaps: [], raw: [] }),
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
     softDelete: jest.fn().mockResolvedValue({ affected: 1 }),
     count: jest.fn().mockResolvedValue(0),
@@ -71,6 +76,7 @@ export function createMockRepository() {
 export function createMockAuditService() {
   return {
     log: jest.fn().mockResolvedValue({ id: 'audit-uuid' }),
+    logWithManager: jest.fn().mockResolvedValue(undefined),
     findAll: jest.fn().mockResolvedValue({ data: [], meta: { total: 0, page: 1, limit: 20 } }),
   };
 }
@@ -143,6 +149,87 @@ export async function registerAndLogin(
     accessToken: data.accessToken,
     refreshToken: data.refreshToken,
     userId: data.user?.id,
+  };
+}
+
+/**
+ * Complete the 2-step login+MFA flow used in E2E tests.
+ *
+ * Since 0.3.7 every login returns { requiresMfa: true, tempToken }.
+ * This helper:
+ *  1. POST /auth/login → gets tempToken
+ *  2. Decodes the JWT sub to find the userId
+ *  3. Reads the OTP code directly from the test DB (avoids email dependency)
+ *  4. POST /auth/verify-mfa → returns { accessToken, refreshToken, user }
+ *
+ * @param server - Fastify HTTP server from app.getHttpServer()
+ * @param app    - NestFastifyApplication instance (needed for DataSource access)
+ * @param email  - User's email
+ * @param password - User's password
+ */
+export async function loginWithMfa(
+  server: any,
+  app: NestFastifyApplication,
+  email: string,
+  password: string,
+): Promise<{ accessToken: string; refreshToken: string; userId: string }> {
+  const loginRes = await request(server).post('/auth/login').send({ email, password });
+
+  if (loginRes.status !== 201) {
+    throw new Error(`Login failed (${loginRes.status}): ${JSON.stringify(loginRes.body)}`);
+  }
+
+  const loginData: {
+    accessToken?: string;
+    refreshToken?: string;
+    requiresMfa?: boolean;
+    tempToken?: string;
+    user?: { id: string };
+  } = loginRes.body.data;
+
+  // Backward-compat: if tokens returned directly (shouldn't happen in prod/test)
+  if (loginData?.accessToken) {
+    return {
+      accessToken: loginData.accessToken,
+      refreshToken: loginData.refreshToken!,
+      userId: loginData.user?.id ?? '',
+    };
+  }
+
+  const { tempToken } = loginData;
+  if (!tempToken) {
+    throw new Error(`Expected tempToken in login response: ${JSON.stringify(loginData)}`);
+  }
+
+  // Decode JWT payload (no verify — we just need sub to look up the OTP)
+  const jwtPayload = JSON.parse(
+    Buffer.from(tempToken.split('.')[1], 'base64url').toString('utf8'),
+  ) as { sub: string };
+  const userId = jwtPayload.sub;
+
+  // Fetch the OTP that was just generated from the test DB
+  const dataSource = app.get(DataSource);
+  const otp = await dataSource.getRepository(Otp).findOne({
+    where: { userId, type: 'login_mfa', isUsed: false },
+    order: { createdAt: 'DESC' },
+  });
+
+  if (!otp) {
+    throw new Error(`No unused login_mfa OTP found in DB for userId ${userId}`);
+  }
+
+  const verifyRes = await request(server)
+    .post('/auth/verify-mfa')
+    .send({ tempToken, code: otp.code });
+
+  if (verifyRes.status !== 201) {
+    throw new Error(`MFA verify failed (${verifyRes.status}): ${JSON.stringify(verifyRes.body)}`);
+  }
+
+  return {
+    accessToken: verifyRes.body.data.accessToken,
+    refreshToken: verifyRes.body.data.refreshToken,
+    userId: verifyRes.body.data.user?.id ?? userId,
   };
 }
 

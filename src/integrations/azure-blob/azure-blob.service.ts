@@ -4,8 +4,11 @@ import {
   BlobServiceClient,
   ContainerClient,
   BlobSASPermissions,
+  BlobSASSignatureValues,
   SASProtocol,
+  generateBlobSASQueryParameters,
 } from '@azure/storage-blob';
+import { DefaultAzureCredential } from '@azure/identity';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 
@@ -25,19 +28,20 @@ export class AzureBlobService implements OnModuleInit {
   private blobServiceClient: BlobServiceClient | null = null;
 
   constructor(private readonly configService: ConfigService) {
-    this.isDevelopment = this.configService.get<string>('app.nodeEnv') !== 'production';
     this.localUploadDir = path.join(process.cwd(), 'uploads');
 
-    if (!this.isDevelopment) {
-      const connectionString = this.configService.get<string>('azure.blob.connectionString');
-      if (connectionString) {
-        this.blobServiceClient = BlobServiceClient.fromConnectionString(connectionString);
-        this.logger.log('Connected to Azure Blob Storage');
-      } else {
-        this.logger.warn('AZURE_BLOB_CONNECTION_STRING not set — Blob Storage disabled');
-      }
+    // Use Azure Blob whenever AZURE_STORAGE_ACCOUNT_URL is configured —
+    // regardless of NODE_ENV. This lets the dev AKS cluster (NODE_ENV=development)
+    // use real Azure Blob Storage while local developer machines without the
+    // env var automatically fall back to the local filesystem.
+    const accountUrl = this.configService.get<string>('azure.blob.accountUrl');
+    if (accountUrl) {
+      this.isDevelopment = false;
+      this.blobServiceClient = new BlobServiceClient(accountUrl, new DefaultAzureCredential());
+      this.logger.log('Connected to Azure Blob Storage via Managed Identity');
     } else {
-      this.logger.log('Running in development mode (local filesystem)');
+      this.isDevelopment = true;
+      this.logger.log('AZURE_STORAGE_ACCOUNT_URL not set — using local filesystem');
     }
   }
 
@@ -45,6 +49,7 @@ export class AzureBlobService implements OnModuleInit {
     if (this.isDevelopment) {
       try {
         await this.ensureUploadDirectory();
+        this.logger.log(`Local upload directory ready: ${this.localUploadDir}`);
       } catch (error) {
         /* istanbul ignore next */
         this.logger.error(`Failed to create upload directory: ${(error as Error).message}`);
@@ -79,10 +84,16 @@ export class AzureBlobService implements OnModuleInit {
     containerName = 'default',
     contentType?: string,
   ): Promise<string> {
-    const safeName = path.basename(fileName);
+    // Local filesystem: strip to basename only (prevent path traversal on disk).
+    // Azure Blob: preserve the full key (e.g. accountId/uuid.ext) — it's a string
+    // key inside a private container, not a real filesystem path, so subfolders are safe.
+    const safeName = this.isDevelopment
+      ? path.basename(fileName)
+      : fileName.replace(/\.\./g, '').replace(/^\/+/, '');
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- safeName and safeContainer are sanitized via path.basename() above, which strips directory traversal components
       const filePath = path.join(this.localUploadDir, safeContainer, safeName);
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       await fs.writeFile(filePath, fileContent);
@@ -115,7 +126,9 @@ export class AzureBlobService implements OnModuleInit {
     containerName: string,
     expiresInMinutes = 60,
   ): Promise<string> {
-    const safeName = path.basename(fileName);
+    const safeName = this.isDevelopment
+      ? path.basename(fileName)
+      : fileName.replace(/\.\./g, '').replace(/^\/+/, '');
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
@@ -126,31 +139,45 @@ export class AzureBlobService implements OnModuleInit {
       throw new Error('Blob Storage not configured');
     }
 
-    const containerClient = await this.getContainerClient(safeContainer);
-    const blobClient = containerClient.getBlobClient(safeName);
-
     const startsOn = new Date();
     const expiresOn = new Date(startsOn.getTime() + expiresInMinutes * 60 * 1000);
 
-    // Use user delegation key if available, otherwise connection-string based
-    const sasUrl = await blobClient.generateSasUrl({
+    // User delegation SAS — requires Storage Blob Delegator role on the storage account
+    const userDelegationKey = await this.blobServiceClient.getUserDelegationKey(
+      startsOn,
+      expiresOn,
+    );
+    const accountName = new URL(this.blobServiceClient.url).hostname.split('.')[0];
+    const sasValues: BlobSASSignatureValues = {
+      containerName: safeContainer,
+      blobName: safeName,
       permissions: BlobSASPermissions.parse('r'),
       startsOn,
       expiresOn,
       protocol: SASProtocol.Https,
-    });
+    };
+    const sasToken = generateBlobSASQueryParameters(
+      sasValues,
+      userDelegationKey,
+      accountName,
+    ).toString();
 
-    return sasUrl;
+    const containerClient = await this.getContainerClient(safeContainer);
+    const blobClient = containerClient.getBlobClient(safeName);
+    return `${blobClient.url}?${sasToken}`;
   }
 
   /**
    * Download file from blob storage
    */
   async downloadFile(fileName: string, containerName = 'default'): Promise<Buffer | null> {
-    const safeName = path.basename(fileName);
+    const safeName = this.isDevelopment
+      ? path.basename(fileName)
+      : fileName.replace(/\.\./g, '').replace(/^\/+/, '');
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- safeName and safeContainer are sanitized via path.basename() above
       const filePath = path.join(this.localUploadDir, safeContainer, safeName);
       try {
         return await fs.readFile(filePath);
@@ -202,10 +229,13 @@ export class AzureBlobService implements OnModuleInit {
    * Delete file from blob storage
    */
   async deleteFile(fileName: string, containerName = 'default'): Promise<void> {
-    const safeName = path.basename(fileName);
+    const safeName = this.isDevelopment
+      ? path.basename(fileName)
+      : fileName.replace(/\.\./g, '').replace(/^\/+/, '');
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- safeName and safeContainer are sanitized via path.basename() above
       const filePath = path.join(this.localUploadDir, safeContainer, safeName);
       try {
         await fs.unlink(filePath);
@@ -237,6 +267,7 @@ export class AzureBlobService implements OnModuleInit {
     const safeContainer = path.basename(containerName);
 
     if (this.isDevelopment) {
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- safeContainer is sanitized via path.basename() above; prefix is optional internal parameter
       const dir = path.join(this.localUploadDir, safeContainer, prefix || '');
       try {
         const files = await fs.readdir(dir);

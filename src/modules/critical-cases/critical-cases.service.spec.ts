@@ -4,7 +4,7 @@ import { getQueueToken } from '@nestjs/bullmq';
 import { NotFoundException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { CriticalCasesService } from './critical-cases.service';
-import { CriticalCase, RiskFactor, SafetyPlan } from '@/database/entities';
+import { CriticalCase, RiskFactor, SafetyPlan, User } from '@/database/entities';
 import { AuditService } from '../audit/audit.service';
 import {
   createMockRepository,
@@ -17,6 +17,7 @@ describe('CriticalCasesService', () => {
   let criticalCaseRepository: ReturnType<typeof createMockRepository>;
   let riskFactorRepository: ReturnType<typeof createMockRepository>;
   let safetyPlanRepository: ReturnType<typeof createMockRepository>;
+  let userRepository: ReturnType<typeof createMockRepository>;
   let emailQueue: ReturnType<typeof createMockQueue>;
   let auditService: ReturnType<typeof createMockAuditService>;
 
@@ -27,6 +28,8 @@ describe('CriticalCasesService', () => {
     riskType: 'suicide',
     status: 'active',
     description: 'High risk case',
+    assessedBy: 'assessor-uuid',
+    case: { caseNumber: 'CASE-001' },
     notifiedAt: null,
     reviewedBy: null,
     reviewedAt: null,
@@ -69,6 +72,7 @@ describe('CriticalCasesService', () => {
     criticalCaseRepository = createMockRepository();
     riskFactorRepository = createMockRepository();
     safetyPlanRepository = createMockRepository();
+    userRepository = createMockRepository();
     emailQueue = createMockQueue();
     auditService = createMockAuditService();
 
@@ -78,6 +82,7 @@ describe('CriticalCasesService', () => {
         { provide: getRepositoryToken(CriticalCase), useValue: criticalCaseRepository },
         { provide: getRepositoryToken(RiskFactor), useValue: riskFactorRepository },
         { provide: getRepositoryToken(SafetyPlan), useValue: safetyPlanRepository },
+        { provide: getRepositoryToken(User), useValue: userRepository },
         { provide: getQueueToken('email'), useValue: emailQueue },
         { provide: AuditService, useValue: auditService },
       ],
@@ -465,8 +470,10 @@ describe('CriticalCasesService', () => {
   });
 
   describe('notify', () => {
-    it('should queue email notification and set notifiedAt', async () => {
-      const recipients = ['manager@test.com', 'hr@test.com'];
+    const recipientId1 = 'manager-uuid';
+    const recipientId2 = 'hr-uuid';
+
+    it('should queue one email job per recipient with proper EmailJobData', async () => {
       const freshCase = { ...mockCriticalCase };
       criticalCaseRepository.findOne.mockResolvedValue(freshCase);
       criticalCaseRepository.save.mockResolvedValue({
@@ -474,26 +481,67 @@ describe('CriticalCasesService', () => {
         notifiedAt: expect.any(Date),
         updatedBy: actorId,
       });
+      userRepository.find.mockResolvedValue([
+        { id: recipientId1, email: 'manager@test.com', firstName: 'Manager', lastName: 'One' },
+        { id: recipientId2, email: 'hr@test.com', firstName: 'HR', lastName: 'Two' },
+        { id: actorId, email: 'actor@test.com', firstName: 'Actor', lastName: 'User' },
+        {
+          id: 'assessor-uuid',
+          email: 'assessor@test.com',
+          firstName: 'Assessor',
+          lastName: 'User',
+        },
+      ]);
 
-      const result = await service.notify('critical-case-uuid', recipients, actorId);
+      const result = await service.notify(
+        'critical-case-uuid',
+        [recipientId1, recipientId2],
+        actorId,
+      );
 
-      expect(emailQueue.add).toHaveBeenCalledWith('critical-case-notification', {
-        criticalCaseId: 'critical-case-uuid',
-        recipients,
-        riskLevel: freshCase.riskLevel,
-        riskType: freshCase.riskType,
-      });
+      expect(emailQueue.add).toHaveBeenCalledTimes(2);
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'critical-case-alert',
+        expect.objectContaining({
+          to: 'manager@test.com',
+          templateCode: 'CRITICAL_CASE_ALERT',
+          templateVariables: expect.objectContaining({
+            caseNumber: 'CASE-001',
+            riskLevel: 'high',
+          }),
+        }),
+      );
+      expect(emailQueue.add).toHaveBeenCalledWith(
+        'critical-case-alert',
+        expect.objectContaining({ to: 'hr@test.com' }),
+      );
       expect(criticalCaseRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ notifiedAt: expect.any(Date), updatedBy: actorId }),
       );
-      expect(auditService.log).toHaveBeenCalledWith({
-        action: 'UPDATE',
-        entityType: 'critical_case',
-        entityId: 'critical-case-uuid',
-        actorId,
-        newValue: { notifiedAt: expect.any(Date), recipients },
-      });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'critical_case',
+          entityId: 'critical-case-uuid',
+          actorId,
+        }),
+      );
       expect(result.notifiedAt).toBeInstanceOf(Date);
+    });
+
+    it('should skip recipients with no email (user not found)', async () => {
+      const freshCase = { ...mockCriticalCase };
+      criticalCaseRepository.findOne.mockResolvedValue(freshCase);
+      criticalCaseRepository.save.mockResolvedValue({ ...freshCase, notifiedAt: new Date() });
+      userRepository.find.mockResolvedValue([
+        { id: actorId, email: 'actor@test.com', firstName: 'Actor', lastName: 'User' },
+        { id: 'assessor-uuid', email: 'a@t.com', firstName: 'A', lastName: 'B' },
+        // recipientId1 missing — no email lookup result
+      ]);
+
+      await service.notify('critical-case-uuid', [recipientId1], actorId);
+
+      expect(emailQueue.add).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if critical case not found', async () => {

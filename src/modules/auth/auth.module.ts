@@ -10,15 +10,21 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { LocalStrategy } from './strategies/local.strategy';
 import { EntraIdStrategy } from './strategies/entra-id.strategy';
 import { UsersModule } from '../users/users.module';
+import { EmployeesModule } from '../employees/employees.module';
 import { OtpModule } from '../otp/otp.module';
 import { AuditModule } from '../audit/audit.module';
+import { AzureEmailModule } from '@/integrations/azure-email/azure-email.module';
+import { AzureBlobModule } from '@/integrations/azure-blob/azure-blob.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([PasswordResetToken, UserSession, PasswordHistory]),
     UsersModule,
+    EmployeesModule,
     OtpModule,
     AuditModule,
+    AzureEmailModule,
+    AzureBlobModule,
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],

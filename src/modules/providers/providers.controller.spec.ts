@@ -1,7 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ProvidersController } from './providers.controller';
 import { ProvidersService } from './providers.service';
+import { OutlookService } from '@/integrations/outlook/outlook.service';
 import { CreateProviderDto, UpdateProviderDto } from './dto';
+import { PermissionGuard } from '@/common/guards';
 
 describe('ProvidersController', () => {
   let controller: ProvidersController;
@@ -16,7 +18,7 @@ describe('ProvidersController', () => {
     email: 'john.doe@example.com',
     phone: '555-0100',
     licenseNumber: 'PSY123456',
-    specializations: 'Clinical Psychology',
+    specializations: ['Clinical Psychology'],
     credentials: 'PhD, Licensed Psychologist',
     photoUrl: null,
     bio: 'Experienced clinical psychologist',
@@ -45,6 +47,7 @@ describe('ProvidersController', () => {
     const mockService = {
       create: jest.fn(),
       findAll: jest.fn(),
+      suggest: jest.fn(),
       findActive: jest.fn(),
       findByUserId: jest.fn(),
       findById: jest.fn(),
@@ -52,10 +55,20 @@ describe('ProvidersController', () => {
       softDelete: jest.fn(),
     };
 
+    const mockOutlookService = {
+      getProviderCalendar: jest.fn().mockResolvedValue([]),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ProvidersController],
-      providers: [{ provide: ProvidersService, useValue: mockService }],
-    }).compile();
+      providers: [
+        { provide: ProvidersService, useValue: mockService },
+        { provide: OutlookService, useValue: mockOutlookService },
+      ],
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<ProvidersController>(ProvidersController);
     service = module.get(ProvidersService);
@@ -74,7 +87,7 @@ describe('ProvidersController', () => {
         email: 'john.doe@example.com',
         phone: '555-0100',
         licenseNumber: 'PSY123456',
-        specializations: 'Clinical Psychology',
+        specializations: ['Clinical Psychology'],
         isActive: true,
       };
 
@@ -88,22 +101,81 @@ describe('ProvidersController', () => {
   });
 
   describe('findAll', () => {
+    // findAll now takes actorId as the first param (provider-scoped ownership check)
+    const actorId = 'actor-uuid';
+
     it('should use default page and limit when not provided', async () => {
       service.findAll.mockResolvedValue(mockPaginatedResponse);
 
-      const result = await controller.findAll();
+      const result = await controller.findAll(actorId);
 
       expect(result).toEqual(mockPaginatedResponse);
-      expect(service.findAll).toHaveBeenCalledWith(1, 20);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, undefined, undefined, undefined);
     });
 
     it('should return paginated providers with custom page and limit', async () => {
       service.findAll.mockResolvedValue(mockPaginatedResponse);
 
-      const result = await controller.findAll(2, 10);
+      const result = await controller.findAll(actorId, 2, 10);
 
       expect(result).toEqual(mockPaginatedResponse);
-      expect(service.findAll).toHaveBeenCalledWith(2, 10);
+      expect(service.findAll).toHaveBeenCalledWith(2, 10, undefined, undefined, undefined);
+    });
+
+    it('should forward specialization and language filters to the service', async () => {
+      service.findAll.mockResolvedValue(mockPaginatedResponse);
+
+      const result = await controller.findAll(actorId, 1, 20, 'anxiety', undefined, 'fil');
+
+      expect(result).toEqual(mockPaginatedResponse);
+      expect(service.findAll).toHaveBeenCalledWith(1, 20, 'anxiety', undefined, 'fil');
+    });
+  });
+
+  describe('suggest', () => {
+    it('should return provider suggestions with default limit', async () => {
+      const suggestions = [
+        {
+          id: 'p1',
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john@example.com',
+          licenseNumber: 'PSY123456',
+          specializations: [],
+        },
+      ];
+      service.suggest.mockResolvedValue(suggestions);
+
+      const result = await controller.suggest('jo');
+
+      expect(result).toEqual(suggestions);
+      // default limit is 8; Math.min(8, 20) === 8
+      expect(service.suggest).toHaveBeenCalledWith('jo', 8);
+    });
+
+    it('should cap limit at 20', async () => {
+      service.suggest.mockResolvedValue([]);
+
+      await controller.suggest('jo', 50);
+
+      expect(service.suggest).toHaveBeenCalledWith('jo', 20);
+    });
+
+    it('should pass a custom limit within bounds unchanged', async () => {
+      service.suggest.mockResolvedValue([]);
+
+      await controller.suggest('jo', 5);
+
+      expect(service.suggest).toHaveBeenCalledWith('jo', 5);
+    });
+
+    it('should delegate an empty q to the service (service returns [])', async () => {
+      service.suggest.mockResolvedValue([]);
+
+      const result = await controller.suggest('', 8);
+
+      expect(result).toEqual([]);
+      expect(service.suggest).toHaveBeenCalledWith('', 8);
     });
   });
 
@@ -151,7 +223,8 @@ describe('ProvidersController', () => {
     it('should return provider by ID', async () => {
       service.findById.mockResolvedValue(mockProvider);
 
-      const result = await controller.findById('provider-uuid');
+      // findById requires actorId to check provider ownership scope
+      const result = await controller.findById('provider-uuid', 'actor-uuid');
 
       expect(result).toEqual(mockProvider);
       expect(service.findById).toHaveBeenCalledWith('provider-uuid');
@@ -161,7 +234,7 @@ describe('ProvidersController', () => {
   describe('update', () => {
     it('should update a provider', async () => {
       const dto: UpdateProviderDto = {
-        specializations: 'Clinical Psychology, Family Therapy',
+        specializations: ['Clinical Psychology', 'Family Therapy'],
       };
 
       const updatedProvider = { ...mockProvider, ...dto };

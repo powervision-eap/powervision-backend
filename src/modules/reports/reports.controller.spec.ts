@@ -13,6 +13,8 @@ describe('ReportsController', () => {
     getHrDashboard: jest.Mock;
     getEngagementReport: jest.Mock;
     queueExport: jest.Mock;
+    getUserSummaryReport: jest.Mock;
+    getAccountSummaryReport: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -25,6 +27,8 @@ describe('ReportsController', () => {
       getHrDashboard: jest.fn(),
       getEngagementReport: jest.fn(),
       queueExport: jest.fn(),
+      getUserSummaryReport: jest.fn(),
+      getAccountSummaryReport: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -141,20 +145,61 @@ describe('ReportsController', () => {
   describe('queueExport', () => {
     it('should queue report export', async () => {
       const body = { type: 'utilization', format: 'pdf', filters: { accountId: 'account-uuid' } };
+      const actorId = 'actor-uuid';
       const result = { jobId: 'job-uuid' };
       service.queueExport.mockResolvedValue(result as any);
 
-      expect(await controller.queueExport(body)).toEqual(result);
-      expect(service.queueExport).toHaveBeenCalledWith(body.type, body.format, body.filters);
+      expect(await controller.queueExport(body, actorId)).toEqual(result);
+      expect(service.queueExport).toHaveBeenCalledWith(
+        body.type,
+        body.format,
+        body.filters,
+        actorId,
+      );
     });
 
     it('should queue export without filters', async () => {
       const body = { type: 'dashboard', format: 'csv' };
+      const actorId = 'actor-uuid';
       const result = { jobId: 'job-uuid' };
       service.queueExport.mockResolvedValue(result as any);
 
-      expect(await controller.queueExport(body)).toEqual(result);
-      expect(service.queueExport).toHaveBeenCalledWith(body.type, body.format, {});
+      expect(await controller.queueExport(body, actorId)).toEqual(result);
+      expect(service.queueExport).toHaveBeenCalledWith(body.type, body.format, {}, actorId);
+    });
+  });
+
+  describe('getUserSummaryReport', () => {
+    it('should return user summary report', async () => {
+      const result = { totalEmployees: 100, activeEmployees: 80, inactiveEmployees: 20 };
+      service.getUserSummaryReport.mockResolvedValue(result as any);
+
+      expect(await controller.getUserSummaryReport()).toEqual(result);
+      expect(service.getUserSummaryReport).toHaveBeenCalled();
+    });
+  });
+
+  describe('getAccountSummaryReport', () => {
+    it('should call service with search and status filters', async () => {
+      const result = [{ id: 'acc-uuid', name: 'ACME Corp' }];
+      service.getAccountSummaryReport.mockResolvedValue(result as any);
+
+      expect(await controller.getAccountSummaryReport('acme', 'active')).toEqual(result);
+      expect(service.getAccountSummaryReport).toHaveBeenCalledWith({
+        search: 'acme',
+        status: 'active',
+      });
+    });
+
+    it('should call service without filters', async () => {
+      const result: any[] = [];
+      service.getAccountSummaryReport.mockResolvedValue(result);
+
+      expect(await controller.getAccountSummaryReport()).toEqual(result);
+      expect(service.getAccountSummaryReport).toHaveBeenCalledWith({
+        search: undefined,
+        status: undefined,
+      });
     });
   });
 });

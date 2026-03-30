@@ -24,18 +24,20 @@ export { Role } from './role.entity';
 export { RolePermission } from './role-permission.entity';
 
 // Phase 3 entities
-export { AccountPoc } from './account-poc.entity';
+export { AccountPoc, ACCOUNT_POC_STATUS, type AccountPocStatus } from './account-poc.entity';
 export { ProgramScope } from './program-scope.entity';
 export { CategorySet } from './category-set.entity';
 
 // Phase 4 entities
 export { ProviderAvailability } from './provider-availability.entity';
+
 export { EmailTemplate } from './email-template.entity';
 export { ImportJob } from './import-job.entity';
 export { Dependent } from './dependent.entity';
 
 // Phase 6 entities
 export { CaseNote } from './case-note.entity';
+export { AccountDocument } from './account-document.entity';
 
 // Phase 7 entities
 export { RiskFactor } from './risk-factor.entity';
@@ -55,6 +57,19 @@ export { ChatMessage } from './chat-message.entity';
 
 // Phase 13 entities (security audit)
 export { PasswordHistory } from './password-history.entity';
+
+// System configuration
+export { SystemSetting } from './system-setting.entity';
+
+// Reference Data entities
+export { ReferenceItem } from './reference-item.entity';
+
+// Custom Field entities
+export { CustomFieldDefinition } from './custom-field-definition.entity';
+
+// Source/Trigger entities
+export { SourceTrigger } from './source-trigger.entity';
+export { SourceTriggerSubcategory } from './source-trigger-subcategory.entity';
 
 // Import entity classes for array
 import { User } from './user.entity';
@@ -81,10 +96,12 @@ import { AccountPoc } from './account-poc.entity';
 import { ProgramScope } from './program-scope.entity';
 import { CategorySet } from './category-set.entity';
 import { ProviderAvailability } from './provider-availability.entity';
+
 import { EmailTemplate } from './email-template.entity';
 import { ImportJob } from './import-job.entity';
 import { Dependent } from './dependent.entity';
 import { CaseNote } from './case-note.entity';
+import { AccountDocument } from './account-document.entity';
 import { RiskFactor } from './risk-factor.entity';
 import { SafetyPlan } from './safety-plan.entity';
 import { AssessmentTemplate } from './assessment-template.entity';
@@ -96,6 +113,11 @@ import { PushNotificationToken } from './push-notification-token.entity';
 import { Faq } from './faq.entity';
 import { ChatMessage } from './chat-message.entity';
 import { PasswordHistory } from './password-history.entity';
+import { SystemSetting } from './system-setting.entity';
+import { ReferenceItem } from './reference-item.entity';
+import { SourceTrigger } from './source-trigger.entity';
+import { SourceTriggerSubcategory } from './source-trigger-subcategory.entity';
+import { CustomFieldDefinition } from './custom-field-definition.entity';
 
 /**
  * Shared entity array for TypeORM configuration
@@ -130,6 +152,7 @@ export const ALL_ENTITIES = [
   ImportJob,
   Dependent,
   CaseNote,
+  AccountDocument,
   RiskFactor,
   SafetyPlan,
   AssessmentTemplate,
@@ -141,6 +164,11 @@ export const ALL_ENTITIES = [
   Faq,
   ChatMessage,
   PasswordHistory,
+  SystemSetting,
+  ReferenceItem,
+  SourceTrigger,
+  SourceTriggerSubcategory,
+  CustomFieldDefinition,
 ];
 
 // Re-export enums and types for convenience
@@ -161,3 +189,6 @@ export * from './risk-factor.entity';
 export * from './account-assessment-config.entity';
 export * from './push-notification-token.entity';
 export * from './chat-message.entity';
+export * from './source-trigger.entity';
+export * from './custom-field-definition.entity';
+export * from './email-template.entity';

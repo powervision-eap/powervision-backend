@@ -9,7 +9,7 @@ export class ExcelReportGenerator {
    * Supports multiple sheets for complex reports.
    */
   async generate(
-    sheets: { name: string; data: Record<string, any>[]; columns?: string[] }[],
+    sheets: { name: string; data: Record<string, unknown>[]; columns?: string[] }[],
   ): Promise<Buffer> {
     // Dynamic import to avoid issues when exceljs isn't installed
     const ExcelJS = await import('exceljs');
@@ -40,7 +40,7 @@ export class ExcelReportGenerator {
 
       // Add data rows
       for (const row of sheet.data) {
-        const values: Record<string, any> = {};
+        const values: Record<string, unknown> = {};
         for (const h of headers) {
           values[h] = row[h] ?? '';
         }

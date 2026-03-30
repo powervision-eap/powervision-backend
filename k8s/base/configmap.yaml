@@ -30,3 +30,7 @@ data:
   # JWT Expiry
   JWT_ACCESS_EXPIRY: "15m"
   JWT_REFRESH_EXPIRY: "7d"
+
+  # TypeORM — schema sync MUST be false in all deployed envs (migrations are authoritative)
+  # ⚠️ NEVER set to true in staging/prod — it will drop/alter columns without warning
+  TYPEORM_SYNCHRONIZE: "false"

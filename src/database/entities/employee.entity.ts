@@ -2,10 +2,14 @@ import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { Account } from './account.entity';
 import { User } from './user.entity';
+import { Role } from './role.entity';
 
 @Index(['accountId'])
 @Index(['employeeNumber', 'accountId'])
 @Index(['status'])
+// Partial unique index — enforced by migration 1776300000000.
+// Documents the DB constraint for TypeORM introspection; the migration is authoritative.
+@Index(['email'], { unique: true, where: '"email" IS NOT NULL AND "deleted_at" IS NULL' })
 @Entity('employees')
 export class Employee extends BaseEntity {
   @Column({ name: 'account_id', type: 'uuid' })
@@ -60,6 +64,9 @@ export class Employee extends BaseEntity {
   @Column({ name: 'emergency_contact_phone', type: 'varchar', length: 50, nullable: true })
   emergencyContactPhone: string | null;
 
+  @Column({ name: 'emergency_contact_relationship', type: 'varchar', length: 100, nullable: true })
+  emergencyContactRelationship: string | null;
+
   @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true, select: false })
   passwordHash: string | null;
 
@@ -78,7 +85,48 @@ export class Employee extends BaseEntity {
   @ManyToOne(() => User, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'approved_by' })
   approver: User | null;
+
+  @Column({ name: 'hire_date', type: 'date', nullable: true })
+  hireDate: Date | null;
+
+  @Column({ name: 'separation_date', type: 'date', nullable: true })
+  separationDate: Date | null;
+
+  @Column({ name: 'terminated_date', type: 'date', nullable: true })
+  terminatedDate: Date | null;
+
+  @Column({ name: 'source_of_eap_info', type: 'varchar', length: 100, nullable: true })
+  sourceOfEapInfo: string | null;
+
+  @Column({ name: 'office_location', type: 'varchar', length: 255, nullable: true })
+  officeLocation: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  division: string | null;
+
+  @Column({ name: 'business_unit', type: 'varchar', length: 100, nullable: true })
+  businessUnit: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  entity: string | null;
+
+  /** Dynamic custom field values — keyed by CustomFieldDefinition.fieldKey */
+  @Column({ name: 'custom_fields', type: 'jsonb', default: '{}' })
+  customFields: Record<string, string>;
+
+  /**
+   * Role assigned to this employee for mobile-app RBAC.
+   * Defaults to Regular_User for all client employees.
+   * Internal PV staff with mobile access (e.g., EAPIntakeSupport_Staff)
+   * have their role set explicitly during onboarding.
+   */
+  @Column({ name: 'role_id', type: 'uuid', nullable: true })
+  roleId: string | null;
+
+  @ManyToOne(() => Role, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'role_id' })
+  roleEntity: Role | null;
 }
 
-export const EMPLOYEE_STATUS = ['pending', 'active', 'inactive'] as const;
+export const EMPLOYEE_STATUS = ['pending', 'active', 'inactive', 'separated'] as const;
 export type EmployeeStatus = (typeof EMPLOYEE_STATUS)[number];

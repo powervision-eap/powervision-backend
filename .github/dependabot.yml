@@ -1,0 +1,40 @@
+# Dependabot — Automated dependency update PRs
+# Free on all GitHub plans. Checks weekly for vulnerable/outdated packages.
+# Docs: https://docs.github.com/en/code-security/dependabot
+
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Manila"
+    open-pull-requests-limit: 5
+    reviewers:
+      - "mikee-quimson"
+    labels:
+      - "dependencies"
+    groups:
+      production-dependencies:
+        patterns: ["*"]
+        exclude-patterns: ["@types/*", "eslint*", "prettier*", "typescript"]
+        update-types: ["minor", "patch"]
+      dev-dependencies:
+        patterns: ["@types/*", "eslint*", "prettier*", "typescript"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Manila"
+    open-pull-requests-limit: 3
+    reviewers:
+      - "mikee-quimson"
+    labels:
+      - "dependencies"
+

@@ -11,6 +11,8 @@ spec:
       labels:
         environment: staging
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: backend
           resources:
@@ -27,10 +29,19 @@ spec:
               value: "5432"
             - name: DB_NAME
               value: "powervision"
-            # TODO: Create dedicated least-privilege DB user per environment
+            # Least-privilege user: SELECT, INSERT, UPDATE, DELETE only (no DDL)
+            # TODO: Create app_staging via migration 006_create_app_staging_user.sql
+            #       Pattern: same as 005 (dev), adjust role name and target database
             - name: DB_USER
-              value: "pgadmin"
+              value: "app_staging"
             - name: DB_SSL
               value: "true"
             - name: AZURE_KEY_VAULT_URL
               value: "https://powervision-staging-kv.vault.azure.net"
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              component: backend

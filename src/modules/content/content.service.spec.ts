@@ -46,8 +46,9 @@ describe('ContentService', () => {
   const mockProgramScope: Partial<ProgramScope> = {
     id: 'scope-uuid',
     contractId: 'contract-uuid',
-    serviceType: 'counseling',
-    sessionsIncluded: 5,
+    serviceCodeId: 'service-code-uuid',
+    sessionsIncludedEmployee: 5,
+    sessionsIncludedDependent: 0,
     mode: 'virtual',
     isActive: true,
     deletedAt: null,
@@ -354,8 +355,9 @@ describe('ContentService', () => {
         programScopes: [
           {
             mode: mockProgramScope.mode,
-            sessionsIncluded: mockProgramScope.sessionsIncluded,
-            serviceType: mockProgramScope.serviceType,
+            sessionsIncludedEmployee: mockProgramScope.sessionsIncludedEmployee,
+            sessionsIncludedDependent: mockProgramScope.sessionsIncludedDependent,
+            serviceCodeId: mockProgramScope.serviceCodeId,
           },
         ],
       });
@@ -418,9 +420,9 @@ describe('ContentService', () => {
 
     it('should return multiple program scopes', async () => {
       const scopes = [
-        { ...mockProgramScope, id: 'scope-1', serviceType: 'counseling' as any },
-        { ...mockProgramScope, id: 'scope-2', serviceType: 'legal' as any },
-        { ...mockProgramScope, id: 'scope-3', serviceType: 'financial' as any },
+        { ...mockProgramScope, id: 'scope-1', serviceCodeId: 'sc-counseling' },
+        { ...mockProgramScope, id: 'scope-2', serviceCodeId: 'sc-legal' },
+        { ...mockProgramScope, id: 'scope-3', serviceCodeId: 'sc-financial' },
       ];
       accountRepository.findOne.mockResolvedValue(mockAccount);
       contractRepository.findOne.mockResolvedValue(mockContract);
@@ -431,18 +433,21 @@ describe('ContentService', () => {
       expect(result.programScopes).toHaveLength(3);
       expect(result.programScopes[0]).toEqual({
         mode: scopes[0].mode,
-        sessionsIncluded: scopes[0].sessionsIncluded,
-        serviceType: 'counseling',
+        sessionsIncludedEmployee: scopes[0].sessionsIncludedEmployee,
+        sessionsIncludedDependent: scopes[0].sessionsIncludedDependent,
+        serviceCodeId: 'sc-counseling',
       });
       expect(result.programScopes[1]).toEqual({
         mode: scopes[1].mode,
-        sessionsIncluded: scopes[1].sessionsIncluded,
-        serviceType: 'legal',
+        sessionsIncludedEmployee: scopes[1].sessionsIncludedEmployee,
+        sessionsIncludedDependent: scopes[1].sessionsIncludedDependent,
+        serviceCodeId: 'sc-legal',
       });
       expect(result.programScopes[2]).toEqual({
         mode: scopes[2].mode,
-        sessionsIncluded: scopes[2].sessionsIncluded,
-        serviceType: 'financial',
+        sessionsIncludedEmployee: scopes[2].sessionsIncludedEmployee,
+        sessionsIncludedDependent: scopes[2].sessionsIncludedDependent,
+        serviceCodeId: 'sc-financial',
       });
     });
 
@@ -457,8 +462,9 @@ describe('ContentService', () => {
       expect(result.programScopes).toEqual([
         {
           mode: activeScope.mode,
-          sessionsIncluded: activeScope.sessionsIncluded,
-          serviceType: activeScope.serviceType,
+          sessionsIncludedEmployee: activeScope.sessionsIncludedEmployee,
+          sessionsIncludedDependent: activeScope.sessionsIncludedDependent,
+          serviceCodeId: activeScope.serviceCodeId,
         },
       ]);
       expect(programScopeRepository.find).toHaveBeenCalledWith({
@@ -494,7 +500,7 @@ describe('ContentService', () => {
     it('should return correct structure with all relationships', async () => {
       const scopes = [
         mockProgramScope,
-        { ...mockProgramScope, id: 'scope-2', serviceType: 'legal' as any },
+        { ...mockProgramScope, id: 'scope-2', serviceCodeId: 'sc-legal' },
       ];
       accountRepository.findOne.mockResolvedValue(mockAccount);
       contractRepository.findOne.mockResolvedValue(mockContract);
@@ -519,8 +525,9 @@ describe('ContentService', () => {
       expect(result.programScopes).toHaveLength(2);
       expect(result.programScopes[0]).toEqual({
         mode: scopes[0].mode,
-        sessionsIncluded: scopes[0].sessionsIncluded,
-        serviceType: scopes[0].serviceType,
+        sessionsIncludedEmployee: scopes[0].sessionsIncludedEmployee,
+        sessionsIncludedDependent: scopes[0].sessionsIncludedDependent,
+        serviceCodeId: scopes[0].serviceCodeId,
       });
     });
   });

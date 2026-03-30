@@ -1,58 +1,96 @@
-import { Controller, Get, Post, Param, Body, ParseUUIDPipe } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles, CurrentUser } from '@/common/decorators';
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Req,
+  BadRequestException,
+  ParseUUIDPipe,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
+import { FastifyRequest } from 'fastify';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { CurrentUser, RequirePermission } from '@/common/decorators';
 import { ImportService } from './import.service';
-import { IsString, IsUUID, IsInt, Min } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
+import { Account } from '@/database/entities';
 
-export class CreateImportJobDto {
-  @ApiProperty()
-  @IsUUID()
-  accountId: string;
-
-  @ApiProperty({ enum: ['employees', 'dependents'] })
-  @IsString()
-  type: string;
-
-  @ApiProperty()
-  @IsString()
-  fileName: string;
-
-  @ApiProperty()
-  @IsInt()
-  @Min(1)
-  totalRows: number;
-}
+type FastifyRequestWithMultipart = FastifyRequest & {
+  file?: () => Promise<{
+    filename: string;
+    mimetype: string;
+    fields: Record<string, { value: string }>;
+    toBuffer: () => Promise<Buffer>;
+  }>;
+};
 
 @ApiTags('Import')
 @Controller('import')
 @ApiBearerAuth()
 export class ImportController {
-  constructor(private readonly importService: ImportService) {}
+  constructor(
+    private readonly importService: ImportService,
+    private readonly blobService: AzureBlobService,
+    @InjectRepository(Account)
+    private readonly accountRepo: Repository<Account>,
+  ) {}
 
   @Post('employees')
-  @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Start employee bulk import' })
-  createImport(@Body() dto: CreateImportJobDto, @CurrentUser('sub') actorId: string) {
+  @RequirePermission('employee_bulk_upload', 'create')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload CSV and start employee bulk import' })
+  async createImport(@Req() req: FastifyRequestWithMultipart, @CurrentUser('sub') actorId: string) {
+    const file = await req.file?.();
+    if (!file) throw new BadRequestException('No file uploaded');
+
+    const accountId = file.fields?.['accountId']?.value?.trim();
+    if (!accountId) throw new BadRequestException('accountId is required');
+
+    // Validate account exists and fetch companyCode
+    const account = await this.accountRepo.findOne({ where: { id: accountId } });
+    if (!account) throw new BadRequestException(`Account ${accountId} not found`);
+
+    const buffer = await file.toBuffer();
+    if (buffer.length === 0) throw new BadRequestException('Uploaded file is empty');
+
+    // Quick row count from CSV content (header excluded)
+    const content = buffer.toString('utf-8');
+    const lines = content
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const totalRows = Math.max(lines.length - 1, 0); // exclude header
+
+    if (totalRows === 0) {
+      throw new BadRequestException('CSV file contains no data rows');
+    }
+
+    // Upload file to Azure Blob (or local filesystem in dev)
+    const blobName = `imports/${accountId}/${Date.now()}-${file.filename}`;
+    const fileUrl = await this.blobService.uploadFile(blobName, buffer, 'imports', 'text/csv');
+
+    // Create import job with blob URL and account's company code
     return this.importService.createJob(
-      dto.accountId,
-      dto.type,
-      dto.fileName,
-      null,
-      dto.totalRows,
+      accountId,
+      'employees',
+      file.filename,
+      fileUrl,
+      totalRows,
       actorId,
+      account.companyCode,
     );
   }
 
   @Get('jobs')
-  @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'List import jobs by account' })
-  getJobs(@Param('accountId') accountId: string) {
-    return this.importService.findByAccount(accountId);
+  @RequirePermission('employee_bulk_upload', 'read')
+  @ApiOperation({ summary: 'List import jobs' })
+  getJobs() {
+    return this.importService.findAll();
   }
 
   @Get('jobs/:id')
-  @Roles('admin', 'super_admin')
+  @RequirePermission('employee_bulk_upload', 'read')
   @ApiOperation({ summary: 'Get import job status' })
   getJob(@Param('id', ParseUUIDPipe) id: string) {
     return this.importService.findById(id);

@@ -8,7 +8,7 @@ import { AzureBlobService } from '@/integrations/azure-blob/azure-blob.service';
 import { CsvReportGenerator } from '@/modules/reports/generators/csv-report.generator';
 import { ExcelReportGenerator } from '@/modules/reports/generators/excel-report.generator';
 import { PdfReportGenerator } from '@/modules/reports/generators/pdf-report.generator';
-import { Case, Session, Account, Employee, HotlineLog } from '@/database/entities';
+import { Case, Session, Account, Employee, HotlineLog, Contract } from '@/database/entities';
 
 export interface ReportJobData {
   type: string; // utilization | accounts | engagement | cases | employees
@@ -42,6 +42,8 @@ export class ReportProcessor extends WorkerHost {
     private readonly employeeRepo: Repository<Employee>,
     @InjectRepository(HotlineLog)
     private readonly hotlineLogRepo: Repository<HotlineLog>,
+    @InjectRepository(Contract)
+    private readonly contractRepo: Repository<Contract>,
   ) {
     super();
   }
@@ -85,7 +87,7 @@ export class ReportProcessor extends WorkerHost {
   private async fetchReportData(
     type: string,
     filters: Record<string, string>,
-  ): Promise<Record<string, any>[]> {
+  ): Promise<Record<string, unknown>[]> {
     const dateFilter =
       filters.startDate && filters.endDate
         ? Between(new Date(filters.startDate), new Date(filters.endDate))
@@ -117,12 +119,46 @@ export class ReportProcessor extends WorkerHost {
           where: { deletedAt: IsNull() },
           order: { name: 'ASC' },
         });
+        const accountIds = accounts.map((a) => a.id);
+        const activeContracts =
+          accountIds.length > 0
+            ? await this.contractRepo
+                .createQueryBuilder('c')
+                .select('c.account_id', 'accountId')
+                .addSelect('c.contracted_headcount', 'contractedHeadcount')
+                .where('c.status = :status', { status: 'active' })
+                .andWhere('c.deleted_at IS NULL')
+                .andWhere('c.account_id IN (:...accountIds)', { accountIds })
+                .getRawMany<{ accountId: string; contractedHeadcount: number }>()
+            : [];
+        const headcountMap = new Map(
+          activeContracts.map((c) => [c.accountId, Number(c.contractedHeadcount)]),
+        );
         return accounts.map((a) => ({
           id: a.id,
           name: a.name,
-          headcount: a.headcount,
+          contractedHeadcount: headcountMap.get(a.id) ?? 0,
           isActive: a.isActive,
           createdAt: a.createdAt,
+        }));
+      }
+
+      case 'account': {
+        const cases = await this.caseRepo.find({
+          where: {
+            deletedAt: IsNull(),
+            ...(filters.accountId && { accountId: filters.accountId }),
+            ...(dateFilter && { createdAt: dateFilter }),
+          },
+          relations: ['employee'],
+          order: { createdAt: 'DESC' },
+        });
+        return cases.map((c) => ({
+          caseNumber: c.caseNumber,
+          status: c.status,
+          priority: c.priority,
+          employee: c.employee ? `${c.employee.firstName} ${c.employee.lastName}` : '',
+          createdAt: c.createdAt,
         }));
       }
 
@@ -182,6 +218,26 @@ export class ReportProcessor extends WorkerHost {
         }));
       }
 
+      case 'utilization-detailed': {
+        const sessions = await this.sessionRepo.find({
+          where: {
+            status: 'completed',
+            deletedAt: IsNull(),
+            ...(dateFilter && { completedAt: dateFilter }),
+          },
+          relations: ['case', 'provider'],
+        });
+        return sessions.map((s) => ({
+          sessionId: s.id,
+          caseId: s.caseId,
+          provider: s.provider ? `${s.provider.firstName} ${s.provider.lastName}` : '',
+          status: s.status,
+          scheduledAt: s.scheduledAt,
+          completedAt: s.completedAt,
+          duration: s.duration,
+        }));
+      }
+
       default:
         this.logger.warn(`Unknown report type: ${type}`);
         return [];
@@ -191,7 +247,7 @@ export class ReportProcessor extends WorkerHost {
   private async generateFile(
     type: string,
     format: string,
-    data: Record<string, any>[],
+    data: Record<string, unknown>[],
   ): Promise<Buffer> {
     const title = this.getReportTitle(type);
 
@@ -210,7 +266,9 @@ export class ReportProcessor extends WorkerHost {
   private getReportTitle(type: string): string {
     const titles: Record<string, string> = {
       utilization: 'Utilization Report',
+      'utilization-detailed': 'Detailed Utilization Report',
       accounts: 'Accounts Report',
+      account: 'Account Report',
       cases: 'Cases Report',
       employees: 'Employees Report',
       engagement: 'Engagement Report',

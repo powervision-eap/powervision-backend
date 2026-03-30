@@ -43,13 +43,13 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     // Sanitize error response in production
-    const isDevelopment = this.configService.get<string>('app.nodeEnv') === 'development';
+    const isProduction = this.configService.get<string>('app.nodeEnv') === 'production';
 
     await response.status(status).send({
       statusCode: status,
-      message: isDevelopment ? message : status >= 500 ? 'Internal server error' : message,
+      message: isProduction ? (status >= 500 ? 'Internal server error' : message) : message,
       error:
-        isDevelopment && typeof errorResponse === 'object' && errorResponse !== null
+        !isProduction && typeof errorResponse === 'object' && errorResponse !== null
           ? errorResponse
           : undefined,
       timestamp: new Date().toISOString(),

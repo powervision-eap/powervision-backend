@@ -1,14 +1,17 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { Logger } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { EmailProcessor, EmailJobData } from './email.processor';
 import { DeadLetterService } from '../dead-letter.service';
 import { AzureEmailService } from '@/integrations/azure-email/azure-email.service';
+import { EmailTemplatesService } from '@/modules/email-templates/email-templates.service';
 
 describe('EmailProcessor', () => {
   let processor: EmailProcessor;
   let deadLetterService: jest.Mocked<DeadLetterService>;
   let azureEmailService: jest.Mocked<AzureEmailService>;
+  let emailTemplatesService: jest.Mocked<Partial<EmailTemplatesService>>;
 
   beforeEach(async () => {
     const mockDeadLetterService = {
@@ -17,6 +20,12 @@ describe('EmailProcessor', () => {
 
     const mockAzureEmailService = {
       sendEmail: jest.fn(),
+    };
+
+    emailTemplatesService = {
+      findByCode: jest.fn(),
+      renderFullTemplate: jest.fn(),
+      renderTemplate: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -30,6 +39,14 @@ describe('EmailProcessor', () => {
           provide: AzureEmailService,
           useValue: mockAzureEmailService,
         },
+        {
+          provide: EmailTemplatesService,
+          useValue: emailTemplatesService,
+        },
+        {
+          provide: getQueueToken('email'),
+          useValue: { getJobs: jest.fn().mockResolvedValue([]) },
+        },
       ],
     }).compile();
 
@@ -40,6 +57,7 @@ describe('EmailProcessor', () => {
     // Suppress logs during tests
     jest.spyOn(Logger.prototype, 'log').mockImplementation();
     jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation();
   });
 
   afterEach(() => {
@@ -76,13 +94,19 @@ describe('EmailProcessor', () => {
       expect(azureEmailService.sendEmail).toHaveBeenCalledTimes(1);
     });
 
-    it('should send email with template variables', async () => {
+    it('should resolve templateCode and use rendered HTML and template subject', async () => {
+      const mockTemplate = { subject: 'Welcome from Template', bodyHtml: '<p>Hi!</p>' } as any;
+      const renderedHtml = '<p>Hi John!</p>';
+
+      (emailTemplatesService.findByCode as jest.Mock).mockResolvedValue(mockTemplate);
+      (emailTemplatesService.renderFullTemplate as jest.Mock).mockResolvedValue(renderedHtml);
+
       const jobData: EmailJobData = {
         to: 'user@example.com',
-        subject: 'Welcome',
-        htmlContent: '<p>Welcome {{name}}!</p>',
-        templateCode: 'welcome',
-        templateVariables: { name: 'John Doe' },
+        subject: 'Fallback Subject',
+        htmlContent: '<p>Fallback HTML</p>',
+        templateCode: 'WELCOME',
+        templateVariables: { firstName: 'John', tempPassword: 'abc', loginUrl: 'https://app' },
       };
 
       const mockJob = {
@@ -94,10 +118,131 @@ describe('EmailProcessor', () => {
 
       await processor.process(mockJob);
 
+      expect(emailTemplatesService.findByCode).toHaveBeenCalledWith('WELCOME');
+      expect(emailTemplatesService.renderFullTemplate).toHaveBeenCalledWith(mockTemplate, {
+        firstName: 'John',
+        tempPassword: 'abc',
+        loginUrl: 'https://app',
+      });
       expect(azureEmailService.sendEmail).toHaveBeenCalledWith({
         to: 'user@example.com',
-        subject: 'Welcome',
-        body: '<p>Welcome {{name}}!</p>',
+        subject: 'Welcome from Template',
+        body: renderedHtml,
+        isHtml: true,
+      });
+    });
+
+    it('should pass plainText when template has bodyText', async () => {
+      const mockTemplate = {
+        subject: 'Your Login Verification Code',
+        bodyHtml: '<p>Code: <strong>{{otpCode}}</strong></p>',
+        bodyText: 'Your login code is: {{otpCode}}. Expires in 5 minutes.',
+      } as any;
+      const renderedHtml = '<p>Code: <strong>123456</strong></p>';
+      const renderedText = 'Your login code is: 123456. Expires in 5 minutes.';
+
+      (emailTemplatesService.findByCode as jest.Mock).mockResolvedValue(mockTemplate);
+      (emailTemplatesService.renderFullTemplate as jest.Mock).mockResolvedValue(renderedHtml);
+      (emailTemplatesService.renderTemplate as jest.Mock).mockReturnValue(renderedText);
+
+      const jobData: EmailJobData = {
+        to: 'user@example.com',
+        subject: 'Fallback Subject',
+        htmlContent: '<p>Fallback</p>',
+        templateCode: 'OTP_LOGIN',
+        templateVariables: { otpCode: '123456' },
+      };
+
+      const mockJob = {
+        id: 'job-plaintext',
+        data: jobData,
+      } as unknown as Job<EmailJobData>;
+
+      azureEmailService.sendEmail.mockResolvedValue(undefined);
+
+      await processor.process(mockJob);
+
+      expect(azureEmailService.sendEmail).toHaveBeenCalledWith({
+        to: 'user@example.com',
+        subject: 'Your Login Verification Code',
+        body: renderedHtml,
+        isHtml: true,
+        plainText: renderedText,
+      });
+    });
+
+    it('should fall back to htmlContent when template not found (NotFoundException)', async () => {
+      (emailTemplatesService.findByCode as jest.Mock).mockRejectedValue(
+        new NotFoundException('Template not found'),
+      );
+
+      const jobData: EmailJobData = {
+        to: 'user@example.com',
+        subject: 'Fallback Subject',
+        htmlContent: '<p>Fallback HTML</p>',
+        templateCode: 'MISSING_CODE',
+        templateVariables: {},
+      };
+
+      const mockJob = {
+        id: 'job-fallback',
+        data: jobData,
+      } as unknown as Job<EmailJobData>;
+
+      azureEmailService.sendEmail.mockResolvedValue(undefined);
+
+      await processor.process(mockJob);
+
+      expect(azureEmailService.sendEmail).toHaveBeenCalledWith({
+        to: 'user@example.com',
+        subject: 'Fallback Subject',
+        body: '<p>Fallback HTML</p>',
+        isHtml: true,
+      });
+    });
+
+    it('should rethrow non-NotFoundException errors from template resolution', async () => {
+      (emailTemplatesService.findByCode as jest.Mock).mockRejectedValue(
+        new Error('DB connection failed'),
+      );
+
+      const jobData: EmailJobData = {
+        to: 'user@example.com',
+        subject: 'Subject',
+        htmlContent: '<p>HTML</p>',
+        templateCode: 'WELCOME',
+        templateVariables: {},
+      };
+
+      const mockJob = {
+        id: 'job-db-error',
+        data: jobData,
+      } as unknown as Job<EmailJobData>;
+
+      await expect(processor.process(mockJob)).rejects.toThrow('DB connection failed');
+    });
+
+    it('should use htmlContent directly when no templateCode is provided', async () => {
+      const jobData: EmailJobData = {
+        to: 'user@example.com',
+        subject: 'Direct Subject',
+        htmlContent: '<p>Direct HTML</p>',
+      };
+
+      const mockJob = {
+        id: 'job-no-template',
+        data: jobData,
+      } as unknown as Job<EmailJobData>;
+
+      azureEmailService.sendEmail.mockResolvedValue(undefined);
+
+      await processor.process(mockJob);
+
+      expect(emailTemplatesService.findByCode).not.toHaveBeenCalled();
+      expect(azureEmailService.sendEmail).toHaveBeenCalledWith({
+        to: 'user@example.com',
+        subject: 'Direct Subject',
+        body: '<p>Direct HTML</p>',
         isHtml: true,
       });
     });

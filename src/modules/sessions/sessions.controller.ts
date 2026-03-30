@@ -17,8 +17,9 @@ import {
   CompleteSessionDto,
   RecordAttendanceDto,
   AssignProviderDto,
+  RescheduleSessionDto,
 } from './dto';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
@@ -32,14 +33,14 @@ export class SessionsController {
   constructor(private readonly sessionsService: SessionsService) {}
 
   @Post()
-  @Roles('admin', 'manager', 'counselor', 'hotline')
+  @RequirePermission('scheduler_portal', 'create')
   @ApiOperation({ summary: 'Create new session' })
   async create(@Body() dto: CreateSessionDto, @CurrentUser('sub') actorId: string) {
     return this.sessionsService.create(dto, actorId);
   }
 
   @Get()
-  @Roles('admin', 'manager', 'counselor')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get all sessions (paginated)' })
   @ApiPaginated(Session)
   async findAll(
@@ -50,7 +51,7 @@ export class SessionsController {
   }
 
   @Get('unscheduled')
-  @Roles('admin', 'manager', 'scheduler')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get unassigned sessions' })
   @ApiPaginated(Session)
   async findUnscheduled(
@@ -61,7 +62,7 @@ export class SessionsController {
   }
 
   @Get('case/:caseId')
-  @Roles('admin', 'manager', 'counselor')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get sessions by case (paginated)' })
   @ApiPaginated(Session)
   async findByCase(
@@ -73,14 +74,18 @@ export class SessionsController {
   }
 
   @Get('case/:caseId/session-limit')
-  @Roles('admin', 'manager', 'counselor')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Check session limit for a case' })
   async checkSessionLimit(@Param('caseId', ParseUuidPipe) caseId: string) {
     return this.sessionsService.checkSessionLimit(caseId);
   }
 
+  /**
+   * Any authenticated user — provider session history is shown on the
+   * provider detail page, accessible to roles with provider_portal:read
+   * (not all of which have scheduler_portal).
+   */
   @Get('provider/:providerId')
-  @Roles('admin', 'manager', 'counselor')
   @ApiOperation({ summary: 'Get sessions by provider (paginated)' })
   @ApiPaginated(Session)
   async findByProvider(
@@ -92,7 +97,7 @@ export class SessionsController {
   }
 
   @Get('provider/:providerId/schedule')
-  @Roles('admin', 'manager', 'counselor', 'scheduler')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get provider schedule for date range' })
   async getProviderSchedule(
     @Param('providerId', ParseUuidPipe) providerId: string,
@@ -103,14 +108,14 @@ export class SessionsController {
   }
 
   @Get(':id')
-  @Roles('admin', 'manager', 'counselor')
+  @RequirePermission('scheduler_portal', 'read')
   @ApiOperation({ summary: 'Get session by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
     return this.sessionsService.findById(id);
   }
 
   @Patch(':id')
-  @Roles('admin', 'manager', 'counselor')
+  @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Update session' })
   async update(
     @Param('id', ParseUuidPipe) id: string,
@@ -121,7 +126,7 @@ export class SessionsController {
   }
 
   @Patch(':id/complete')
-  @Roles('admin', 'manager', 'counselor')
+  @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Complete session (increments contract sessionsUsed)' })
   async complete(
     @Param('id', ParseUuidPipe) id: string,
@@ -132,7 +137,7 @@ export class SessionsController {
   }
 
   @Patch(':id/attendance')
-  @Roles('admin', 'manager', 'counselor')
+  @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({
     summary: 'Record session attendance (completed, no_show, cancelled, rescheduled)',
   })
@@ -145,7 +150,7 @@ export class SessionsController {
   }
 
   @Patch(':id/assign')
-  @Roles('admin', 'manager', 'scheduler')
+  @RequirePermission('scheduler_portal', 'update')
   @ApiOperation({ summary: 'Assign provider to session' })
   async assignProvider(
     @Param('id', ParseUuidPipe) id: string,
@@ -160,8 +165,19 @@ export class SessionsController {
     );
   }
 
+  @Patch(':id/reschedule')
+  @RequirePermission('scheduler_portal', 'update')
+  @ApiOperation({ summary: 'Reschedule session (requires ≥24 h notice)' })
+  async reschedule(
+    @Param('id', ParseUuidPipe) id: string,
+    @Body() dto: RescheduleSessionDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.sessionsService.reschedule(id, dto.scheduledAt, actorId);
+  }
+
   @Delete(':id')
-  @Roles('admin')
+  @RequirePermission('scheduler_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete session' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.sessionsService.softDelete(id, actorId);

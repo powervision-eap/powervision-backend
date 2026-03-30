@@ -29,9 +29,14 @@ export class ExportService {
   async exportEmployees(
     accountId: string,
     format: 'csv' | 'xlsx',
+    status?: string,
   ): Promise<{ buffer: Buffer; contentType: string; filename: string }> {
     const employees = await this.employeeRepo.find({
-      where: { accountId, deletedAt: IsNull() },
+      where: {
+        ...(accountId ? { accountId } : {}),
+        ...(status ? { status } : {}),
+        deletedAt: IsNull(),
+      },
       order: { lastName: 'ASC' },
     });
 

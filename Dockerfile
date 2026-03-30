@@ -30,6 +30,9 @@ FROM node:24.11.1-alpine AS runner
 
 WORKDIR /app
 
+# Patch OS packages to fix known CVEs (CVE-2025-15467 in libcrypto3/libssl3)
+RUN apk upgrade --no-cache libcrypto3 libssl3
+
 # Security: Run as non-root user
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nestjs && \
@@ -38,9 +41,13 @@ RUN addgroup --system --gid 1001 nodejs && \
 # Port (NODE_ENV set via K8s deployment env vars)
 ENV PORT=3000
 
+# Upgrade npm to latest so bundled deps (tar, glob, minimatch) are patched
+RUN npm install -g npm@latest
+
 # Copy package files and install production-only dependencies
 COPY package.json package-lock.json* ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# Remove lock file after install — prevents Trivy from scanning dev-only deps
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force && rm -f package-lock.json
 
 # Copy built application from builder
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist

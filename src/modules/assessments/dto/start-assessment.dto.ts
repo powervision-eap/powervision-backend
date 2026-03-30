@@ -2,11 +2,11 @@ import { IsString, IsOptional } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class StartAssessmentDto {
-  @ApiProperty({ description: 'Assessment template ID' })
+  @ApiProperty({ description: 'Screening template ID' })
   @IsString()
   templateId: string;
 
-  @ApiProperty({ description: 'Employee taking the assessment' })
+  @ApiProperty({ description: 'Employee taking the screening' })
   @IsString()
   employeeId: string;
 

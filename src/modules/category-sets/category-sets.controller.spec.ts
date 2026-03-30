@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CategorySetsController } from './category-sets.controller';
 import { CategorySetsService } from './category-sets.service';
+import { PermissionGuard } from '@/common/guards';
 
 describe('CategorySetsController', () => {
   let controller: CategorySetsController;
@@ -24,7 +25,10 @@ describe('CategorySetsController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CategorySetsController],
       providers: [{ provide: CategorySetsService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<CategorySetsController>(CategorySetsController);
   });

@@ -1,13 +1,13 @@
-name: powervision
+name: pv-backend
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: powervision-db
+    container_name: pv-db
     environment:
       POSTGRES_DB: powervision
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
+      POSTGRES_PASSWORD: localdev
     ports:
       - "5432:5432"
     volumes:
@@ -20,42 +20,69 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: powervision-redis
+    container_name: pv-redis
+    # requirepass matches REDIS_PASSWORD in .env and AKS backend-secrets
+    command: redis-server --requirepass dev-redis-password-change-in-prod --appendonly yes
     ports:
       - "6379:6379"
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "dev-redis-password-change-in-prod", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  app:
-    image: node:24.11.1-alpine
-    container_name: powervision-api
-    working_dir: /app
-    command: sh -c "npm install && npm run start:dev"
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: pv-backend
     ports:
       - "3000:3000"
     volumes:
-      - .:/app
-      - /app/node_modules
+      - ./src:/app/src       # hot reload
+      - ./test:/app/test
+    # NestJS + TypeORM migrations take 10–30s to boot.
+    # start_period gives the container time to initialise before unhealthy
+    # transitions are counted — prevents spurious restarts on cold start.
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     env_file:
       - .env
     environment:
       NODE_ENV: development
+      PORT: "3000"
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: powervision
       DB_USER: postgres
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
+      DB_PASSWORD: localdev
       DB_SSL: "false"
       TYPEORM_SYNCHRONIZE: "true"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
-      REDIS_PASSWORD: ""
+      REDIS_PASSWORD: "dev-redis-password-change-in-prod"
       REDIS_TLS: "false"
+      ALLOWED_ORIGINS: "http://localhost:3001"
+      # --- Azure managed identity overrides (docker-compose has no IMDS / MSI) ---
+      # These vars are set in .env (for npm run dev → connects to Azure directly),
+      # but docker-compose containers have no Azure credentials available.
+      # Overriding to "" forces each service to fall back to its *_CONNECTION_STRING
+      # counterpart, which IS present via env_file: .env.
+      #
+      # AZURE_SIGNALR_ENDPOINT is intentionally NOT overridden — azure-signalr.service.ts
+      # already no-ops when isDevelopment=true, so DefaultAzureCredential is never called.
+      AZURE_COMMUNICATION_ENDPOINT: ""   # → falls back to AZURE_COMMUNICATION_CONNECTION_STRING
+      AZURE_STORAGE_ACCOUNT_URL: ""      # → falls back to AZURE_BLOB_CONNECTION_STRING
+      AZURE_KEYVAULT_URL: ""             # → KV disabled; all secrets come from env_file
+      # Enable polling for hot reload on macOS Docker (fs events don't propagate)
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "1000"
     depends_on:
       postgres:
         condition: service_healthy

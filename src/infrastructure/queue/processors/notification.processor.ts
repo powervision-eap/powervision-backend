@@ -101,6 +101,22 @@ export class NotificationProcessor extends WorkerHost {
         }
         break;
 
+      case 'survey-invitation':
+        // S3 stub — Send satisfaction survey push notification after session completion.
+        // TODO: S3 — Implement survey URL generation and link to survey template in email-templates.
+        this.logger.log(
+          `Survey invitation stub: employee=${job.data.employeeId} session=${job.data.sessionId}`,
+        );
+        if (job.data.employeeId) {
+          await this.notificationHubsService.sendToTag(
+            `employee:${job.data.employeeId}`,
+            'How was your session?',
+            'Please take a moment to share your feedback.',
+            { sessionId: job.data.sessionId || '', type: 'survey_invitation' },
+          );
+        }
+        break;
+
       default:
         this.logger.warn(`Unknown notification job type: ${job.name}`, {
           platform: job.data.platform,

@@ -2,7 +2,7 @@ import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, TypeOrmHealthIndicator } from '@nestjs/terminus';
 import { DataSource } from 'typeorm';
 import { Public } from '@/common/decorators/public.decorator';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 
 @Controller('health')
 export class HealthController {
@@ -24,18 +24,25 @@ export class HealthController {
    * Shows that connection pooling is working correctly
    */
   @Get('db/pool')
-  @Roles('admin')
+  @RequirePermission('settings_management', 'read')
   checkDatabasePool() {
-    const driver = this.dataSource.driver as any;
+    const driver = this.dataSource.driver as unknown as {
+      master: {
+        totalCount?: number;
+        activeCount?: number;
+        idleCount?: number;
+        waitingCount?: number;
+      };
+    };
     const pool = driver.master;
 
     return {
       status: 'ok',
       connectionPool: {
-        total: pool.totalCount || 0,
-        active: pool.activeCount || 0,
-        idle: pool.idleCount || 0,
-        waiting: pool.waitingCount || 0,
+        total: pool.totalCount ?? 0,
+        active: pool.activeCount ?? 0,
+        idle: pool.idleCount ?? 0,
+        waiting: pool.waitingCount ?? 0,
       },
       message: 'Connection pooling is active and healthy',
     };

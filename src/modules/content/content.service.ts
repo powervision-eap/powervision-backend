@@ -133,8 +133,9 @@ export class ContentService {
         : null,
       programScopes: programScopes.map((ps) => ({
         mode: ps.mode,
-        sessionsIncluded: ps.sessionsIncluded,
-        serviceType: ps.serviceType,
+        sessionsIncludedEmployee: ps.sessionsIncludedEmployee,
+        sessionsIncludedDependent: ps.sessionsIncludedDependent,
+        serviceCodeId: ps.serviceCodeId,
       })),
     };
   }

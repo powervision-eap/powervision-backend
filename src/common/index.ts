@@ -6,3 +6,5 @@ export * from './interceptors';
 export * from './interfaces';
 export * from './middleware';
 export * from './pipes';
+export * from './utils';
+export * from './validators';

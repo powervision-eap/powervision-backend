@@ -1,0 +1,12 @@
+# PowerVision Code Owners
+# These owners are automatically requested for review on PRs.
+# Enforcement requires branch protection (GitHub Team plan).
+# Reference: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Global — all files require Mikee or Jacob review
+* @mikee-quimson @powervision-eap/developers
+
+# CI/CD and infrastructure changes require Mikee review
+.github/ @mikee-quimson
+k8s/ @mikee-quimson
+Dockerfile @mikee-quimson

@@ -106,7 +106,7 @@ export class DeadLetterService implements OnModuleInit {
       return data.map((item) => this.sanitizeData(item));
     }
 
-    const sanitized: Record<string, any> = {};
+    const sanitized: Record<string, unknown> = {};
     const piiFields = [
       'password',
       'passwordHash',
@@ -118,6 +118,9 @@ export class DeadLetterService implements OnModuleInit {
       'dateOfBirth',
       'address',
     ];
+
+    /** Fields whose string values may embed secrets (e.g. rendered HTML with temp passwords). */
+    const htmlBodyFields = ['htmlcontent', 'bodycontent', 'body', 'html'];
 
     for (const [key, value] of Object.entries(data)) {
       const lowerKey = key.toLowerCase();
@@ -140,6 +143,13 @@ export class DeadLetterService implements OnModuleInit {
         continue;
       }
 
+      // Scrub secrets from HTML body fields — rendered templates may contain
+      // temp passwords, tokens, or other credentials embedded in the markup.
+      if (htmlBodyFields.includes(lowerKey) && typeof value === 'string') {
+        sanitized[key] = this.scrubHtmlSecrets(value);
+        continue;
+      }
+
       // Recursively sanitize nested objects
       if (typeof value === 'object' && value !== null) {
         sanitized[key] = this.sanitizeData(value);
@@ -149,6 +159,27 @@ export class DeadLetterService implements OnModuleInit {
     }
 
     return sanitized;
+  }
+
+  /**
+   * Remove credentials and secrets from rendered HTML content.
+   * Catches common patterns: temp passwords, reset tokens, OTP codes, etc.
+   */
+  private scrubHtmlSecrets(html: string): string {
+    return (
+      html
+        // Temp passwords in <strong>...</strong> (e.g. "Your temporary password is: <strong>abc123</strong>")
+        .replace(/(temporary password[^<]*<strong>)[^<]+(<\/strong>)/gi, '$1[REDACTED]$2')
+        // Temp passwords as plain text after colon (e.g. "password: abc123")
+        .replace(/((?:password|passcode)\s*(?:is)?\s*[:=]\s*)[^\s<]+/gi, '$1[REDACTED]')
+        // OTP codes (4-8 digit sequences preceded by "code" / "otp" / "verification")
+        .replace(
+          /((?:code|otp|verification)\s*(?:is)?\s*[:=]?\s*(?:<[^>]*>)?)\d{4,8}/gi,
+          '$1[REDACTED]',
+        )
+        // Reset/verify tokens in URLs (common patterns: ?token=..., /reset/..., /verify/...)
+        .replace(/((?:token|reset|verify)[/=])([a-zA-Z0-9_-]{16,})/gi, '$1[REDACTED]')
+    );
   }
 
   /**

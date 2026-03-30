@@ -1,12 +1,9 @@
-import { IsString, IsEmail, IsOptional, IsArray, IsBoolean, MaxLength } from 'class-validator';
+import { IsString, IsEmail, IsOptional, IsArray, IsBoolean, IsNotEmpty } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsAllowedEmailSubaddress } from '@/common/validators';
 
 export class CreateAccountPocDto {
-  @ApiProperty({ maxLength: 20 })
-  @IsString()
-  @MaxLength(20)
-  code: string;
-
   @ApiProperty()
   @IsString()
   firstName: string;
@@ -17,17 +14,19 @@ export class CreateAccountPocDto {
 
   @ApiProperty()
   @IsEmail()
+  @Transform(({ value }: { value: string }) => value?.toLowerCase().trim())
+  @IsAllowedEmailSubaddress()
   email: string;
 
-  @ApiPropertyOptional()
+  @ApiProperty()
   @IsString()
-  @IsOptional()
-  phone?: string;
+  @IsNotEmpty()
+  phone: string;
 
-  @ApiPropertyOptional()
+  @ApiProperty()
   @IsString()
-  @IsOptional()
-  designation?: string;
+  @IsNotEmpty()
+  designation: string;
 
   @ApiPropertyOptional({ type: [String] })
   @IsArray()
@@ -39,4 +38,29 @@ export class CreateAccountPocDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  jobTitle?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  contactLevel?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  address?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  department?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsBoolean()
+  @IsOptional()
+  isPrimary?: boolean;
 }

@@ -17,12 +17,19 @@ runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        SECRET_NAME: ${{ inputs.secret-name }}
+        NAMESPACE: ${{ inputs.namespace }}
+        KEY_VAULT_NAME: ${{ inputs.key-vault-name }}
       run: |
-        kubectl create secret generic ${{ inputs.secret-name }} \
-          --namespace=${{ inputs.namespace }} \
-          --from-literal=DB_PASSWORD=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name DATABASE-PASSWORD --query value -o tsv) \
-          --from-literal=JWT_SECRET=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name jwt-secret --query value -o tsv) \
-          --from-literal=SESSION_SECRET=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name session-secret --query value -o tsv) \
-          --from-literal=AZURE_STORAGE_CONNECTION_STRING=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name azure-storage-key --query value -o tsv) \
-          --from-literal=REDIS_PASSWORD=$(az keyvault secret show --vault-name ${{ inputs.key-vault-name }} --name REDIS-PASSWORD --query value -o tsv) \
+        kubectl create secret generic "$SECRET_NAME" \
+          --namespace="$NAMESPACE" \
+          --from-literal=DB_PASSWORD="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name DATABASE-PASSWORD --query value -o tsv)" \
+          --from-literal=JWT_SECRET="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name JWT-SECRET --query value -o tsv)" \
+          --from-literal=SESSION_SECRET="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name SESSION-SECRET --query value -o tsv)" \
+          --from-literal=REDIS_PASSWORD="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name REDIS-PASSWORD --query value -o tsv)" \
+          --from-literal=AZURE_COMMUNICATION_CONNECTION_STRING="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AZURE-COMMUNICATION-CONNECTION-STRING --query value -o tsv 2>/dev/null || echo "")" \
+          --from-literal=AZURE_EMAIL_SENDER="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AZURE-EMAIL-SENDER --query value -o tsv 2>/dev/null || echo "")" \
+          --from-literal=AZURE_NOTIFICATION_HUB_CONNECTION_STRING="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name NOTIFICATION-HUB-CONNECTION-STRING --query value -o tsv 2>/dev/null || echo "")" \
+          --from-literal=AZURE_AD_CLIENT_SECRET="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AZURE-AD-CLIENT-SECRET --query value -o tsv 2>/dev/null || echo "")" \
           --dry-run=client -o yaml | kubectl apply -f -

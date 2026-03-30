@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuditLog } from '@/database/entities';
+import { AuditLog, User } from '@/database/entities';
 import { AuditController } from './audit.controller';
 import { AuditService } from './audit.service';
 
@@ -11,7 +11,7 @@ import { AuditService } from './audit.service';
  * Exported globally so all modules can inject AuditService
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([AuditLog])],
+  imports: [TypeOrmModule.forFeature([AuditLog, User])],
   controllers: [AuditController],
   providers: [AuditService],
   exports: [AuditService],

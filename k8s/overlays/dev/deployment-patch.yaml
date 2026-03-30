@@ -1,3 +1,25 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PowerVision Backend Deployment Patch - Dev Environment
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# WHEN TO UPDATE:
+#   1. After Bicep deployment (DB_HOST, AZURE_KEYVAULT_URL from outputs)
+#   2. After creating app_dev database user (DB_USER value)
+#   3. When adjusting resource limits for dev node size
+#
+# SECRETS MANAGEMENT:
+#   - DB_PASSWORD: Sourced from Azure Key Vault (secret: DATABASE-PASSWORD)
+#                  Synced via CSI driver to K8s secret 'backend-secrets'
+#                  Inherited from base deployment.yaml (no override needed in patch)
+#   - DB_USER: app_dev (least-privilege, created via migration 005)
+#   - pgadmin: Retains superuser access for DDL migrations only
+#
+# ENVIRONMENT-SPECIFIC:
+#   - Dev uses minimal resources (50m CPU, 192Mi RAM) for B2ls_v2 node
+#   - Rolling update strategy: maxSurge=0 to avoid scheduling conflicts
+#   - Brief downtime acceptable in dev (not for staging/prod)
+# ═══════════════════════════════════════════════════════════════════════════════
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,27 +28,30 @@ metadata:
     environment: dev
 spec:
   replicas: 1
-  # Dev strategy: kills old pod before creating new (brief downtime acceptable in dev)
-  # This avoids scheduling deadlocks on resource-constrained dev node (B2s_v2)
+  # Zero-downtime rolling update — new pod starts before old is terminated.
+  # Previously maxSurge=0 to avoid OOM on B2s_v2 with OMS agent (490Mi overhead).
+  # OMS agent removed 2026-03-05 → node at 59% memory → sufficient headroom for surge.
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: 0
-      maxUnavailable: 1
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     metadata:
       labels:
         environment: dev
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: backend
           resources:
             requests:
-              cpu: 100m
-              memory: 256Mi
+              cpu: 50m
+              memory: 192Mi
             limits:
-              cpu: 300m
-              memory: 384Mi
+              cpu: 500m
+              memory: 512Mi
           env:
             - name: DB_HOST
               value: "powervision-dev-postgres.postgres.database.azure.com"
@@ -34,10 +59,22 @@ spec:
               value: "5432"
             - name: DB_NAME
               value: "powervision"
-            # TODO: Create dedicated least-privilege DB user per environment
+            # Least-privilege app_dev user (created via migration 005_create_app_dev_user.sql)
+            # Password sourced from Azure Key Vault secret: DATABASE-PASSWORD
+            # pgadmin retains superuser access for DDL migrations only
+            #
+            # To rotate DB_PASSWORD:
+            #   1. Generate: openssl rand -base64 32
+            #   2. Update Key Vault: az keyvault secret set --vault-name powervision-dev-kv --name DATABASE-PASSWORD --value "..."
+            #   3. Update database: psql -h powervision-dev-postgres.postgres.database.azure.com -U pgadmin -d powervision -c "ALTER USER app_dev PASSWORD '...';"
+            #   4. Restart pods: kubectl rollout restart deployment/backend -n powervision
+            #   5. Verify: kubectl logs -n powervision deployment/backend --tail=20 | grep "Database connection established"
             - name: DB_USER
-              value: "pgadmin"
+              value: "app_dev"
             - name: DB_SSL
               value: "true"
-            - name: AZURE_KEY_VAULT_URL
-              value: "https://powervision-dev-kv.vault.azure.net"
+            # Correct var name — matches AZURE_KEYVAULT_URL in .env.example and azure.config.ts
+            # AZURE_KEY_VAULT_URL (old name) caused silent Key Vault failure
+            # Bicep output: keyVaultUri (infra/main.bicep line 241 - no trailing slash)
+            - name: AZURE_KEYVAULT_URL
+              value: "https://powervision-dev-kv.vault.azure.net/"

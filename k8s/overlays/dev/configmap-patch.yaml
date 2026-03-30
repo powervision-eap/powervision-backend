@@ -1,7 +1,87 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PowerVision Backend ConfigMap - Dev Environment
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# WHEN TO UPDATE:
+#   1. After running `az deployment sub create` (Bicep outputs → here)
+#   2. After DNS changes (update ALLOWED_ORIGINS)
+#   3. After Azure resource name changes (update endpoints)
+#
+# VALUES SOURCE:
+#   - Azure resource endpoints: From Bicep deployment outputs
+#   - Managed Identity: Federated via workload-identity (no secrets here)
+#   - Secrets (DB password, Notification Hub): Azure Key Vault (not in ConfigMap)
+#
+# DO NOT:
+#   - Hardcode secrets or passwords
+#   - Copy this to staging/prod without updating resource names
+#   - Use localhost origins in staging/prod
+# ═══════════════════════════════════════════════════════════════════════════════
+
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: backend-config
 data:
+  # ── Environment ──────────────────────────────────────────────────────────────
   NODE_ENV: "development"
-  ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000"
+
+  # ── Redis ────────────────────────────────────────────────────────────────────
+  # TLS must be enabled in production (enforced at startup)
+  # In dev, we use in-cluster Redis without TLS
+  REDIS_TLS: "false"
+
+  # ── CORS ─────────────────────────────────────────────────────────────────────
+  # Allow local dev + AKS load-balancer IP + Azure cloudapp domain
+  ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:3000,https://powervision-dev-ing.southeastasia.cloudapp.azure.com"
+
+  # ── Azure Blob Storage (Managed Identity) ────────────────────────────────────
+  # Note: AZURE_KEYVAULT_URL is set as a direct env var in deployment-patch.yaml
+  # (not here) so it takes precedence over envFrom and is never accidentally
+  # overwritten by a ConfigMap update.
+  # Bicep output: storageEndpoint
+  AZURE_STORAGE_ACCOUNT_URL: "https://powervisiondevsa.blob.core.windows.net"
+
+  # ── Azure SignalR (Managed Identity — disableLocalAuth=true) ─────────────────
+  # Bicep output: signalrEndpoint
+  # Backend UAMI must have "SignalR Service Owner" role
+  AZURE_SIGNALR_ENDPOINT: "https://powervision-dev-signalr.service.signalr.net"
+
+  # ── Azure Communication Services (Managed Identity) ──────────────────────────
+  # Bicep output: communicationEndpoint
+  # Backend UAMI must have "Communication and Email Service Owner" role
+  AZURE_COMMUNICATION_ENDPOINT: "https://powervision-dev-comms.asiapacific.communication.azure.com/"
+  FRONTEND_URL: "https://powervision-dev-ing.southeastasia.cloudapp.azure.com"
+
+  # ── Azure Notification Hubs ───────────────────────────────────────────────────
+  # Bicep output: notificationHubName / notificationHubNamespaceName
+  # Connection string retrieved from Key Vault (NH doesn't support Managed Identity)
+  AZURE_NOTIFICATION_HUB_NAME: "powervision-dev-nh"
+  AZURE_NOTIFICATION_HUB_NAMESPACE: "powervision-dev-nh-ns"
+
+  # ── Azure AD / Entra ID SSO ───────────────────────────────────────────────────
+  # Client ID and Tenant ID are not secrets — safe in ConfigMap.
+  # Client Secret is in backend-secrets (key: AZURE_AD_CLIENT_SECRET).
+  AZURE_AD_CLIENT_ID: "fb1d7f0c-97b6-42ba-a0e4-ab8dd1c14f7e"
+  AZURE_AD_TENANT_ID: "a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a"
+  # Must match the redirect URI registered in the Azure AD app registration.
+  # For dev AKS: use the public cloudapp domain. Update when custom domain is set.
+  AZURE_AD_REDIRECT_URI: "https://powervision-dev-ing.southeastasia.cloudapp.azure.com/api/auth/entra/callback"
+
+  # ── Microsoft Graph (Outlook Calendar integration) ────────────────────────────
+  # Same app registration as Entra ID. Secret is in backend-secrets (key: AZURE_AD_CLIENT_SECRET).
+  MICROSOFT_GRAPH_CLIENT_ID: "fb1d7f0c-97b6-42ba-a0e4-ab8dd1c14f7e"
+  MICROSOFT_GRAPH_TENANT_ID: "a5ae1bb5-3388-4ddb-a2e4-cd002451dc8a"
+
+  # ── Application Insights ─────────────────────────────────────────────────────
+  # Removed 2026-03-18: Log Analytics + App Insights deleted to reduce cost.
+  # Re-add when staging/prod monitoring is needed.
+  # APPINSIGHTS_CONNECTION_STRING: ""
+
+  # ── Dev-only overrides ────────────────────────────────────────────────────────
+  # OTP bypass — ACS email sending is intentionally paused pending the
+  # mail.powervision.com custom subdomain (Azure Managed Domain = spam risk).
+  # The backend auth module performs a hard startup-crash if SKIP_OTP is unset
+  # and email is unavailable — so this key MUST be declared in the dev manifest.
+  # ⚠️  NEVER set this in staging or prod overlays.
+  SKIP_OTP: "false"

@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AssessmentsController } from './assessments.controller';
 import { AssessmentsService } from './assessments.service';
+import { PermissionGuard } from '@/common/guards';
 
 describe('AssessmentsController', () => {
   let controller: AssessmentsController;
@@ -40,7 +41,10 @@ describe('AssessmentsController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AssessmentsController],
       providers: [{ provide: AssessmentsService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<AssessmentsController>(AssessmentsController);
   });

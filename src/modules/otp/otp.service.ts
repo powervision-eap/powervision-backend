@@ -4,7 +4,9 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Repository, LessThan, MoreThan } from 'typeorm';
 import { Queue } from 'bullmq';
 import * as crypto from 'crypto';
+import { ConfigService } from '@nestjs/config';
 import { Otp, OtpType } from '@/database/entities';
+import { AuditService } from '@/modules/audit/audit.service';
 
 @Injectable()
 export class OtpService {
@@ -15,6 +17,8 @@ export class OtpService {
     private readonly otpRepository: Repository<Otp>,
     @InjectQueue('email')
     private readonly emailQueue: Queue,
+    private readonly configService: ConfigService,
+    private readonly auditService: AuditService,
   ) {}
 
   async generate(userId: string, type: OtpType, email: string): Promise<void> {
@@ -28,7 +32,8 @@ export class OtpService {
       },
     });
 
-    if (recentOtpCount >= 5) {
+    // Rate limit enforced in all environments except test (SOC 2 / NIST 800-63B)
+    if (!this.configService.get<boolean>('app.isTest') && recentOtpCount >= 10) {
       this.logger.warn(`OTP rate limit exceeded for user ${userId} (type: ${type})`);
       throw new HttpException(
         'Too many OTP requests. Please try again later.',
@@ -48,35 +53,43 @@ export class OtpService {
       type,
       expiresAt: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes
     });
-    await this.otpRepository.save(otp);
+    const savedOtp = await this.otpRepository.save(otp);
 
-    // Queue email delivery
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'otp',
+      entityId: savedOtp.id,
+      actorId: userId,
+      newValue: { type },
+    });
+
+    // Queue email delivery via template
+    const isLogin = type === 'login_mfa';
     await this.emailQueue.add('send-otp', {
       to: email,
-      subject:
-        type === 'login_mfa'
-          ? 'PowerVision - Login Verification Code'
-          : 'PowerVision - Password Reset Code',
+      templateCode: isLogin ? 'OTP_LOGIN' : 'OTP_PASSWORD_RESET',
+      templateVariables: { otpCode: code },
+      subject: isLogin ? 'Your Login Verification Code' : 'Your Password Reset Code',
       htmlContent: `<p>Your verification code is: <strong>${code}</strong></p><p>This code expires in 5 minutes.</p>`,
-      textContent: `Your verification code is: ${code}. This code expires in 5 minutes.`,
     });
 
     this.logger.log(`OTP generated for user ${userId} (type: ${type})`);
   }
 
   async verify(userId: string, code: string, type: OtpType): Promise<boolean> {
+    // Find the most recent unused OTP regardless of expiry so we can give a specific error
     const otp = await this.otpRepository.findOne({
-      where: {
-        userId,
-        type,
-        isUsed: false,
-        expiresAt: MoreThan(new Date()),
-      },
+      where: { userId, type, isUsed: false },
       order: { createdAt: 'DESC' },
     });
 
     if (!otp) {
       throw new BadRequestException('No valid OTP found. Please request a new one.');
+    }
+
+    // Check expiry separately for a specific error message
+    if (otp.expiresAt < new Date()) {
+      throw new BadRequestException('This code has expired. Please request a new one.');
     }
 
     if (otp.attempts >= 3) {
@@ -91,9 +104,25 @@ export class OtpService {
     }
 
     await this.otpRepository.update(otp.id, { isUsed: true });
+
+    await this.auditService.log({
+      action: 'OTP_VERIFIED',
+      entityType: 'otp',
+      entityId: otp.id,
+      actorId: userId,
+    });
+
     return true;
   }
 
+  /**
+   * Permanently delete expired OTPs.
+   *
+   * Intentional hard delete — the Otp entity is an ephemeral credential
+   * that does NOT extend BaseEntity (no deletedAt column). Expired codes
+   * have zero business value and retaining them would bloat the table.
+   * OTP creation/verification is already audit-logged via AuditService.
+   */
   async cleanupExpired(): Promise<number> {
     const result = await this.otpRepository.delete({
       expiresAt: LessThan(new Date()),

@@ -428,7 +428,8 @@ describe('BookingService', () => {
           contractId: 'contract-1',
           isActive: true,
           mode: 'face_to_face',
-          sessionsIncluded: 6,
+          sessionsIncludedEmployee: 6,
+          sessionsIncludedDependent: 0,
           serviceCode: {
             id: 'sc-1',
             code: 'COUNSEL',
@@ -442,7 +443,8 @@ describe('BookingService', () => {
           contractId: 'contract-1',
           isActive: true,
           mode: 'virtual',
-          sessionsIncluded: 3,
+          sessionsIncludedEmployee: 3,
+          sessionsIncludedDependent: 0,
           serviceCode: {
             id: 'sc-2',
             code: 'GROUP',
@@ -477,7 +479,8 @@ describe('BookingService', () => {
         {
           serviceCode: { id: 'sc-1', code: 'COUNSEL', name: 'Counseling', isActive: false },
           mode: 'face_to_face',
-          sessionsIncluded: 6,
+          sessionsIncludedEmployee: 6,
+          sessionsIncludedDependent: 0,
         },
       ]);
 

@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import { ChatMessage, Case } from '@/database/entities';
 import { AzureSignalRService } from '@/integrations/azure-signalr/azure-signalr.service';
+import { AuditService } from '@/modules/audit/audit.service';
 import { SendMessageDto } from './dto';
 
 @Injectable()
@@ -18,6 +19,7 @@ export class ChatService {
     @InjectRepository(Case)
     private readonly caseRepository: Repository<Case>,
     private readonly signalRService: AzureSignalRService,
+    private readonly auditService: AuditService,
   ) {}
 
   async sendMessage(senderId: string, senderType: string, dto: SendMessageDto) {
@@ -48,6 +50,14 @@ export class ChatService {
     });
 
     const saved = await this.messageRepository.save(message);
+
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'chat_message',
+      entityId: saved.id,
+      actorId: senderId,
+      newValue: { caseId: dto.caseId, contentType: saved.contentType, senderType },
+    });
 
     // Push message via SignalR to the case group
     await this.signalRService.sendToGroup(`case:${dto.caseId}`, {
@@ -100,6 +110,14 @@ export class ChatService {
       .andWhere('is_read = false')
       .andWhere('deleted_at IS NULL')
       .execute();
+
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'chat_message',
+      entityId: caseId,
+      actorId: userId,
+      newValue: { isRead: true, markedBySenderType: senderType },
+    });
 
     await this.signalRService.sendToGroup(`case:${caseId}`, {
       type: 'messages_read',

@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SurveysController } from './surveys.controller';
 import { SurveysService } from './surveys.service';
 import { SubmitSurveyDto } from './dto';
+import { PermissionGuard } from '@/common/guards';
 
 describe('SurveysController', () => {
   let controller: SurveysController;
@@ -67,7 +68,10 @@ describe('SurveysController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SurveysController],
       providers: [{ provide: SurveysService, useValue: mockService }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<SurveysController>(SurveysController);
     service = module.get(SurveysService);
@@ -115,7 +119,10 @@ describe('SurveysController', () => {
       const result = await controller.getResults(undefined, undefined);
 
       expect(result).toEqual(mockSurveyResults);
-      expect(service.getResults).toHaveBeenCalledWith({});
+      expect(service.getResults).toHaveBeenCalledWith({
+        accountId: undefined,
+        providerId: undefined,
+      });
     });
 
     it('should return survey results filtered by account', async () => {
@@ -124,7 +131,10 @@ describe('SurveysController', () => {
       const result = await controller.getResults('account-uuid', undefined);
 
       expect(result).toEqual(mockSurveyResults);
-      expect(service.getResults).toHaveBeenCalledWith({ accountId: 'account-uuid' });
+      expect(service.getResults).toHaveBeenCalledWith({
+        accountId: 'account-uuid',
+        providerId: undefined,
+      });
     });
 
     it('should return survey results filtered by provider', async () => {
@@ -133,7 +143,10 @@ describe('SurveysController', () => {
       const result = await controller.getResults(undefined, 'provider-uuid');
 
       expect(result).toEqual(mockSurveyResults);
-      expect(service.getResults).toHaveBeenCalledWith({ providerId: 'provider-uuid' });
+      expect(service.getResults).toHaveBeenCalledWith({
+        accountId: undefined,
+        providerId: 'provider-uuid',
+      });
     });
 
     it('should return survey results filtered by both account and provider', async () => {

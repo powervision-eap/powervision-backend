@@ -39,6 +39,7 @@ export function createUser(overrides: Record<string, any> = {}) {
     updatedAt: new Date('2025-01-01'),
     updatedBy: null,
     deletedAt: null,
+    roleEntity: { adminAccess: false, name: 'admin', permissionsVersion: 1 },
     ...overrides,
   };
 }
@@ -209,6 +210,12 @@ export function createContract(overrides: Record<string, any> = {}) {
     endDate: new Date('2025-12-31'),
     status: 'active',
     sessionLimit: 10,
+    contractedHeadcount: 0,
+    billingFrequency: null,
+    billingTiming: null,
+    postEmploymentSessionsAllowed: null,
+    casesCompletionWindowMonths: null,
+    isExtension: false,
     createdAt: new Date('2025-01-01'),
     createdBy: null,
     updatedAt: new Date('2025-01-01'),

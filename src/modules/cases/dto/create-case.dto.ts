@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsIn } from 'class-validator';
+import { IsString, IsOptional, IsIn, IsInt } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CASE_STATUS, CASE_PRIORITY, CaseStatus, CasePriority } from '@/database/entities';
 
@@ -16,9 +16,15 @@ export class CreateCaseDto {
   @IsOptional()
   providerId?: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
   @IsString()
-  problemCategoryId: string;
+  @IsOptional()
+  problemCategoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  categoryCode?: string;
 
   @ApiPropertyOptional()
   @IsString()
@@ -39,4 +45,19 @@ export class CreateCaseDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  summary?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsInt()
+  @IsOptional()
+  sessionLimit?: number;
 }

@@ -2,17 +2,31 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, ConflictException } from '@nestjs/common';
 import { EmailTemplatesService } from './email-templates.service';
-import { EmailTemplate } from '@/database/entities';
+import { EmailTemplate, Account } from '@/database/entities';
 import { AuditService } from '@/modules/audit/audit.service';
+import { CreateEmailTemplateDto, UpdateEmailTemplateDto } from './dto';
 import { createMockRepository, createMockAuditService } from '../../../test/utils/test-helpers';
+
+// Mock @maily-to/render for unit tests — avoids loading React Email in Node test env
+const mockMailyRender = jest.fn();
+const mockMailySetVariableValues = jest.fn();
+const mockMailyInstance = {
+  setVariableValues: mockMailySetVariableValues,
+  render: mockMailyRender,
+};
+const MockMailyClass = jest.fn(() => mockMailyInstance);
+
+jest.mock('@maily-to/render', () => ({ Maily: MockMailyClass }), { virtual: true });
 
 describe('EmailTemplatesService', () => {
   let service: EmailTemplatesService;
   let templateRepository: ReturnType<typeof createMockRepository>;
+  let accountRepository: ReturnType<typeof createMockRepository>;
   let auditService: ReturnType<typeof createMockAuditService>;
 
   const mockTemplate: Partial<EmailTemplate> = {
     id: 'template-uuid',
+    category: 'account',
     code: 'WELCOME_EMAIL',
     name: 'Welcome Email',
     subject: 'Welcome to PowerVision',
@@ -21,10 +35,12 @@ describe('EmailTemplatesService', () => {
     isActive: true,
     deletedAt: null,
     createdBy: 'actor-uuid',
+    designJson: null,
   };
 
   beforeEach(async () => {
     templateRepository = createMockRepository();
+    accountRepository = createMockRepository();
     auditService = createMockAuditService();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -33,6 +49,10 @@ describe('EmailTemplatesService', () => {
         {
           provide: getRepositoryToken(EmailTemplate),
           useValue: templateRepository,
+        },
+        {
+          provide: getRepositoryToken(Account),
+          useValue: accountRepository,
         },
         {
           provide: AuditService,
@@ -58,7 +78,7 @@ describe('EmailTemplatesService', () => {
       expect(result).toEqual(templates);
       expect(templateRepository.find).toHaveBeenCalledWith({
         where: { deletedAt: expect.anything() },
-        order: { code: 'ASC' },
+        order: { category: 'ASC', code: 'ASC' },
       });
     });
 
@@ -143,12 +163,14 @@ describe('EmailTemplatesService', () => {
   });
 
   describe('create', () => {
-    const createDto = {
+    const createDto: CreateEmailTemplateDto = {
+      category: 'account',
       code: 'NEW_TEMPLATE',
       name: 'New Template',
       subject: 'New Subject',
       bodyHtml: '<p>Hello {{user}}</p>',
       variables: ['user'],
+      designJson: undefined,
     };
 
     it('should create a new template', async () => {
@@ -187,7 +209,7 @@ describe('EmailTemplatesService', () => {
     });
 
     it('should create template with multiple variables', async () => {
-      const multiVarDto = {
+      const multiVarDto: CreateEmailTemplateDto = {
         ...createDto,
         bodyHtml: '<p>Hello {{firstName}} {{lastName}}, email: {{email}}</p>',
         variables: ['firstName', 'lastName', 'email'],
@@ -202,6 +224,32 @@ describe('EmailTemplatesService', () => {
       const result = await service.create(multiVarDto, 'actor-uuid');
 
       expect(result.variables).toEqual(['firstName', 'lastName', 'email']);
+    });
+
+    it('should include designJson in audit trail newValue when creating a Maily template', async () => {
+      const designJson = { type: 'doc', content: [{ type: 'paragraph' }] };
+      const mailyDto: CreateEmailTemplateDto = {
+        ...createDto,
+        designJson,
+      };
+      const savedTemplate = {
+        id: 'maily-template-uuid',
+        ...mailyDto,
+        isActive: true,
+        createdBy: 'actor-uuid',
+      };
+      templateRepository.findOne.mockResolvedValue(null);
+      templateRepository.create.mockImplementation((dto) => dto);
+      templateRepository.save.mockResolvedValue(savedTemplate);
+
+      await service.create(mailyDto, 'actor-uuid');
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'CREATE',
+          newValue: expect.objectContaining({ designJson }),
+        }),
+      );
     });
   });
 
@@ -296,6 +344,101 @@ describe('EmailTemplatesService', () => {
       templateRepository.findOne.mockResolvedValue(null);
 
       await expect(service.remove('deleted-uuid', 'actor-uuid')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('HTML sanitization', () => {
+    it('should strip <script> tags from bodyHtml on create', async () => {
+      const dto = {
+        code: 'xss_test',
+        name: 'XSS Test',
+        subject: 'Test',
+        bodyHtml: '<p>Hello</p><script>alert("xss")</script><p>World</p>',
+      };
+      templateRepository.findOne.mockResolvedValue(null);
+      templateRepository.create.mockImplementation((data) => data as EmailTemplate);
+      templateRepository.save.mockImplementation(
+        async (data) => ({ ...data, id: 'new-id' }) as EmailTemplate,
+      );
+
+      await service.create(dto as CreateEmailTemplateDto, 'actor-1');
+
+      expect(templateRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bodyHtml: '<p>Hello</p><p>World</p>',
+        }),
+      );
+    });
+
+    it('should strip on* event handlers from bodyHtml on update', async () => {
+      const existing = { id: 'tmpl-1', code: 'test' } as EmailTemplate;
+      templateRepository.findOne.mockResolvedValue(existing);
+      templateRepository.save.mockImplementation(async (data) => data as EmailTemplate);
+
+      await service.update(
+        'tmpl-1',
+        { bodyHtml: '<img onerror="alert(1)" src="x">' } as UpdateEmailTemplateDto,
+        'actor-1',
+      );
+
+      expect(templateRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bodyHtml: '<img  src="x">',
+        }),
+      );
+    });
+
+    it('should NOT strip data-on* attributes from bodyHtml', async () => {
+      const existing = { id: 'tmpl-1', code: 'test' } as EmailTemplate;
+      templateRepository.findOne.mockResolvedValue(existing);
+      templateRepository.save.mockImplementation(async (data) => data as EmailTemplate);
+
+      await service.update(
+        'tmpl-1',
+        { bodyHtml: '<div data-onclick="track" onclick="bad()">x</div>' } as UpdateEmailTemplateDto,
+        'actor-1',
+      );
+
+      expect(templateRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          // data-onclick preserved; onclick stripped
+          bodyHtml: '<div data-onclick="track" >x</div>',
+        }),
+      );
+    });
+
+    it('should strip triple-stash from bodyHtml on create', async () => {
+      const dto = {
+        code: 'triple_stash_test',
+        name: 'Triple Stash Test',
+        subject: 'Test',
+        bodyHtml: '<p>{{{dangerousVar}}}</p>',
+      };
+      templateRepository.findOne.mockResolvedValue(null);
+      templateRepository.create.mockImplementation((data) => data as EmailTemplate);
+      templateRepository.save.mockImplementation(
+        async (data) => ({ ...data, id: 'new-id' }) as EmailTemplate,
+      );
+
+      await service.create(dto as CreateEmailTemplateDto, 'actor-1');
+
+      expect(templateRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bodyHtml: '<p>{{dangerousVar}}</p>',
+        }),
+      );
+    });
+
+    it('should not modify bodyHtml if not provided on update', async () => {
+      const existing = { id: 'tmpl-1', code: 'test', name: 'Old Name' } as EmailTemplate;
+      templateRepository.findOne.mockResolvedValue(existing);
+      templateRepository.save.mockImplementation(async (data) => data as EmailTemplate);
+
+      await service.update('tmpl-1', { name: 'New Name' } as UpdateEmailTemplateDto, 'actor-1');
+
+      // bodyHtml not in the saved call's sanitized payload
+      const savedArg = templateRepository.save.mock.calls[0][0] as Partial<EmailTemplate>;
+      expect(savedArg.bodyHtml).toBeUndefined();
     });
   });
 
@@ -418,6 +561,222 @@ describe('EmailTemplatesService', () => {
       const result = service.renderTemplate(bodyHtml, variables);
 
       expect(result).toBe('<p>Hello John, welcome to PowerVision</p>');
+    });
+  });
+
+  describe('renderFullTemplate', () => {
+    const baseTemplate: EmailTemplate = {
+      id: 'tpl-full',
+      code: 'FULL_TPL',
+      name: 'Full Template',
+      subject: 'Test',
+      bodyHtml: '<p>Body: {{name}}</p>',
+      bodyText: null,
+      headerHtml: null,
+      footerHtml: null,
+      accountId: null,
+      account: null,
+      variables: ['name'],
+      isActive: true,
+      deletedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      createdBy: 'actor-uuid',
+      updatedBy: null,
+    } as unknown as EmailTemplate;
+
+    it('should render body-only template (no header, no footer, no accountId)', async () => {
+      const result = await service.renderFullTemplate(baseTemplate, { name: 'Alice' });
+
+      expect(result).toBe('<p>Body: Alice</p>');
+      expect(accountRepository.findOne).not.toHaveBeenCalled();
+    });
+
+    it('should prepend headerHtml and append footerHtml', async () => {
+      const template = {
+        ...baseTemplate,
+        headerHtml: '<header>HEADER</header>',
+        footerHtml: '<footer>FOOTER</footer>',
+      } as EmailTemplate;
+
+      const result = await service.renderFullTemplate(template, { name: 'Bob' });
+
+      expect(result).toBe('<header>HEADER</header>\n<p>Body: Bob</p>\n<footer>FOOTER</footer>');
+    });
+
+    it('should prepend headerHtml only (no footer)', async () => {
+      const template = {
+        ...baseTemplate,
+        headerHtml: '<header>TOP</header>',
+      } as EmailTemplate;
+
+      const result = await service.renderFullTemplate(template, { name: 'Carol' });
+
+      expect(result).toBe('<header>TOP</header>\n<p>Body: Carol</p>');
+    });
+
+    it('should append footerHtml only (no header)', async () => {
+      const template = {
+        ...baseTemplate,
+        footerHtml: '<footer>BOTTOM</footer>',
+      } as EmailTemplate;
+
+      const result = await service.renderFullTemplate(template, { name: 'Dave' });
+
+      expect(result).toBe('<p>Body: Dave</p>\n<footer>BOTTOM</footer>');
+    });
+
+    it('should auto-inject companyLogo from account when accountId is set', async () => {
+      const template = {
+        ...baseTemplate,
+        accountId: 'account-uuid',
+        bodyHtml: '<img src="{{companyLogo}}"><p>{{name}}</p>',
+      } as EmailTemplate;
+      accountRepository.findOne.mockResolvedValue({
+        id: 'account-uuid',
+        logoUrl: 'https://cdn.example.com/logo.png',
+      });
+
+      const result = await service.renderFullTemplate(template, { name: 'Eve' });
+
+      expect(accountRepository.findOne).toHaveBeenCalledWith({
+        where: { id: 'account-uuid' },
+        select: ['id', 'logoUrl'],
+      });
+      expect(result).toBe('<img src="https://cdn.example.com/logo.png"><p>Eve</p>');
+    });
+
+    it('should NOT overwrite companyLogo if already supplied in variables', async () => {
+      const template = {
+        ...baseTemplate,
+        accountId: 'account-uuid',
+        bodyHtml: '<img src="{{companyLogo}}">',
+      } as EmailTemplate;
+
+      const result = await service.renderFullTemplate(template, {
+        companyLogo: 'https://override.example.com/logo.png',
+      });
+
+      // accountRepository should NOT be queried — caller supplied the logo
+      expect(accountRepository.findOne).not.toHaveBeenCalled();
+      expect(result).toBe('<img src="https://override.example.com/logo.png">');
+    });
+
+    it('should not inject companyLogo when account is not found', async () => {
+      const template = {
+        ...baseTemplate,
+        accountId: 'missing-account-uuid',
+        bodyHtml: '<p>Logo: {{companyLogo}}</p>',
+      } as EmailTemplate;
+      accountRepository.findOne.mockResolvedValue(null);
+
+      const result = await service.renderFullTemplate(template, {});
+
+      expect(accountRepository.findOne).toHaveBeenCalledWith({
+        where: { id: 'missing-account-uuid' },
+        select: ['id', 'logoUrl'],
+      });
+      // companyLogo variable undefined → Handlebars renders empty string
+      expect(result).toBe('<p>Logo: </p>');
+    });
+
+    it('should not inject companyLogo when account exists but has no logoUrl', async () => {
+      const template = {
+        ...baseTemplate,
+        accountId: 'account-no-logo',
+        bodyHtml: '<p>Logo: {{companyLogo}}</p>',
+      } as EmailTemplate;
+      accountRepository.findOne.mockResolvedValue({ id: 'account-no-logo', logoUrl: null });
+
+      const result = await service.renderFullTemplate(template, {});
+
+      expect(result).toBe('<p>Logo: </p>');
+    });
+
+    it('should interpolate variables in both header and footer', async () => {
+      const template = {
+        ...baseTemplate,
+        headerHtml: '<header>Hello {{name}}</header>',
+        bodyHtml: '<p>Body</p>',
+        footerHtml: '<footer>Goodbye {{name}}</footer>',
+      } as EmailTemplate;
+
+      const result = await service.renderFullTemplate(template, { name: 'Frank' });
+
+      expect(result).toBe(
+        '<header>Hello Frank</header>\n<p>Body</p>\n<footer>Goodbye Frank</footer>',
+      );
+    });
+
+    it('should sanitize XSS in combined HTML at render time', async () => {
+      const template = {
+        ...baseTemplate,
+        headerHtml: '<header onload="bad()">HDR</header>',
+        bodyHtml: '<p>{{name}}</p>',
+      } as EmailTemplate;
+
+      const result = await service.renderFullTemplate(template, { name: 'Grace' });
+
+      expect(result).not.toContain('onload=');
+      expect(result).toContain('HDR');
+      expect(result).toContain('Grace');
+    });
+
+    it('should use Maily render path when designJson is present', async () => {
+      const designJson = { type: 'doc', content: [{ type: 'paragraph' }] };
+      const template = { ...baseTemplate, designJson } as EmailTemplate;
+      mockMailyRender.mockResolvedValue('<p>Maily rendered HTML</p>');
+
+      const result = await service.renderFullTemplate(template, { name: 'Heidi' });
+
+      expect(MockMailyClass).toHaveBeenCalledWith(designJson);
+      expect(mockMailySetVariableValues).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Heidi' }),
+      );
+      expect(result).toBe('<p>Maily rendered HTML</p>');
+    });
+
+    it('should fall back to Handlebars when designJson is null', async () => {
+      const template = { ...baseTemplate, designJson: null } as EmailTemplate;
+
+      const result = await service.renderFullTemplate(template, { name: 'Ivan' });
+
+      expect(MockMailyClass).not.toHaveBeenCalled();
+      expect(result).toBe('<p>Body: Ivan</p>');
+    });
+
+    it('should fall back to Handlebars and log a warning when Maily render throws', async () => {
+      const designJson = { type: 'doc', content: [] };
+      const template = { ...baseTemplate, designJson } as EmailTemplate;
+      mockMailyRender.mockRejectedValue(new Error('Maily render crashed'));
+      const warnSpy = jest
+        .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
+        .mockImplementation(() => undefined);
+
+      const result = await service.renderFullTemplate(template, { name: 'Judy' });
+
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Maily render failed'));
+      // Falls back to Handlebars bodyHtml
+      expect(result).toBe('<p>Body: Judy</p>');
+    });
+
+    it('should include designJson update in audit trail when updating a Maily template', async () => {
+      const newDesignJson = { type: 'doc', content: [{ type: 'heading' }] };
+      templateRepository.findOne.mockResolvedValue({ ...mockTemplate });
+      templateRepository.save.mockResolvedValue({
+        ...mockTemplate,
+        designJson: newDesignJson,
+        updatedBy: 'actor-uuid',
+      });
+
+      await service.update('template-uuid', { designJson: newDesignJson }, 'actor-uuid');
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          newValue: expect.objectContaining({ designJson: newDesignJson }),
+        }),
+      );
     });
   });
 });

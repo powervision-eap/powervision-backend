@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
+import { AzureSignalRService } from '@/integrations/azure-signalr/azure-signalr.service';
 import { SendMessageDto } from './dto';
 import { JwtPayload } from '@/common/decorators/current-user.decorator';
 
@@ -17,7 +18,7 @@ describe('ChatController', () => {
   const mockCounselorUser: JwtPayload = {
     sub: 'counselor-uuid',
     email: 'counselor@example.com',
-    role: 'counselor',
+    role: 'EAPCounseling_Counselor',
   };
 
   const mockMessage = {
@@ -42,9 +43,19 @@ describe('ChatController', () => {
       leaveCaseGroup: jest.fn(),
     };
 
+    const mockSignalRService = {
+      sendToGroup: jest.fn().mockResolvedValue(undefined),
+      addUserToGroup: jest.fn().mockResolvedValue(undefined),
+      removeUserFromGroup: jest.fn().mockResolvedValue(undefined),
+      generateClientAccessUri: jest.fn().mockResolvedValue(null),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ChatController],
-      providers: [{ provide: ChatService, useValue: mockService }],
+      providers: [
+        { provide: ChatService, useValue: mockService },
+        { provide: AzureSignalRService, useValue: mockSignalRService },
+      ],
     }).compile();
 
     controller = module.get<ChatController>(ChatController);
@@ -53,6 +64,84 @@ describe('ChatController', () => {
 
   it('should be defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  describe('getSenderType', () => {
+    it('should return "provider" for EAPCounseling_Counselor role', async () => {
+      const counselorUser: JwtPayload = {
+        sub: 'counselor-1',
+        email: 'counselor@example.com',
+        role: 'EAPCounseling_Counselor',
+      };
+      service.getConversations.mockResolvedValue({ conversations: [] });
+
+      await controller.getConversations(counselorUser);
+
+      expect(service.getConversations).toHaveBeenCalledWith('counselor-1', 'provider');
+    });
+
+    it('should return "employee" for Regular_User role', async () => {
+      const regularUser: JwtPayload = {
+        sub: 'user-1',
+        email: 'user@example.com',
+        role: 'Regular_User',
+      };
+      service.getConversations.mockResolvedValue({ conversations: [] });
+
+      await controller.getConversations(regularUser);
+
+      expect(service.getConversations).toHaveBeenCalledWith('user-1', 'employee');
+    });
+
+    it('should return "employee" for Super_Admin role (default)', async () => {
+      const adminUser: JwtPayload = {
+        sub: 'admin-1',
+        email: 'admin@example.com',
+        role: 'Super_Admin',
+      };
+      service.getConversations.mockResolvedValue({ conversations: [] });
+
+      await controller.getConversations(adminUser);
+
+      expect(service.getConversations).toHaveBeenCalledWith('admin-1', 'employee');
+    });
+
+    it('should return "employee" for any unrecognized role', async () => {
+      const unknownUser: JwtPayload = {
+        sub: 'user-2',
+        email: 'unknown@example.com',
+        role: 'UnknownRole',
+      };
+      service.getConversations.mockResolvedValue({ conversations: [] });
+
+      await controller.getConversations(unknownUser);
+
+      expect(service.getConversations).toHaveBeenCalledWith('user-2', 'employee');
+    });
+  });
+
+  describe('negotiateSignalR', () => {
+    it('should return hub URL and access token when SignalR is configured', async () => {
+      // Covers line 36-37: result is non-null → returned directly
+      const hubResult = { url: 'https://signalr.azure.com/hub', accessToken: 'tok123' };
+      const signalRService = controller['signalRService'] as jest.Mocked<AzureSignalRService>;
+      (signalRService.generateClientAccessUri as jest.Mock).mockResolvedValueOnce(hubResult);
+
+      const result = await controller.negotiateSignalR(mockEmployeeUser);
+
+      expect(result).toEqual(hubResult);
+      expect(signalRService.generateClientAccessUri).toHaveBeenCalledWith('chat', 'employee-uuid');
+    });
+
+    it('should return fallback object when SignalR is not configured (null result)', async () => {
+      // Covers line 37: result ?? { url: null, accessToken: null, message: ... }
+      const signalRService = controller['signalRService'] as jest.Mocked<AzureSignalRService>;
+      (signalRService.generateClientAccessUri as jest.Mock).mockResolvedValueOnce(null);
+
+      const result = await controller.negotiateSignalR(mockEmployeeUser);
+
+      expect(result).toEqual({ url: null, accessToken: null, message: 'SignalR not configured' });
+    });
   });
 
   describe('getConversations', () => {

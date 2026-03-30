@@ -63,6 +63,9 @@ export class Session extends BaseEntity {
 
   @Column({ name: 'no_show_notes', type: 'text', nullable: true })
   noShowNotes: string | null;
+
+  @Column({ name: 'outlook_event_id', type: 'varchar', length: 512, nullable: true })
+  outlookEventId: string | null;
 }
 
 export const SESSION_STATUS = ['scheduled', 'completed', 'cancelled', 'no_show'] as const;

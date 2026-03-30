@@ -57,7 +57,9 @@ describe('LocalStrategy', () => {
       (mockAuthService.validateUser as jest.Mock).mockResolvedValue(null);
 
       await expect(strategy.validate(email, password)).rejects.toThrow(UnauthorizedException);
-      await expect(strategy.validate(email, password)).rejects.toThrow('Invalid credentials');
+      await expect(strategy.validate(email, password)).rejects.toThrow(
+        "Sorry, we couldn't sign you in. Please check if you entered a correct email and password, or reset your password.",
+      );
       expect(mockAuthService.validateUser).toHaveBeenCalledWith(email, password);
     });
 

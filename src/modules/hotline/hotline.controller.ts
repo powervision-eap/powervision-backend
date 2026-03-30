@@ -18,7 +18,7 @@ import {
   BookSessionDto,
   LinkCaseDto,
 } from './dto';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { ApiPaginated } from '@/common/decorators/api-paginated.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
@@ -32,14 +32,14 @@ export class HotlineController {
   constructor(private readonly hotlineService: HotlineService) {}
 
   @Post()
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'create')
   @ApiOperation({ summary: 'Create hotline call log' })
   async create(@Body() dto: CreateHotlineLogDto, @CurrentUser('sub') actorId: string) {
     return this.hotlineService.create(dto, actorId);
   }
 
   @Get()
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get all hotline logs (paginated)' })
   @ApiPaginated(HotlineLog)
   async findAll(
@@ -50,14 +50,14 @@ export class HotlineController {
   }
 
   @Get('lookup-employee')
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Search employees by name, ID, or company code' })
   async lookupEmployee(@Query('search') search: string) {
     return this.hotlineService.lookupEmployee(search);
   }
 
   @Get('late-logs')
-  @Roles('admin', 'manager')
+  @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get late log entries (exception report)' })
   @ApiPaginated(HotlineLog)
   async getLateLogs(
@@ -68,7 +68,7 @@ export class HotlineController {
   }
 
   @Get('call-history/:employeeId')
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get call history for an employee' })
   @ApiPaginated(HotlineLog)
   async getCallHistory(
@@ -80,7 +80,7 @@ export class HotlineController {
   }
 
   @Get('account/:accountId')
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get hotline logs by account (paginated)' })
   @ApiPaginated(HotlineLog)
   async findByAccount(
@@ -92,21 +92,21 @@ export class HotlineController {
   }
 
   @Get(':id')
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'read')
   @ApiOperation({ summary: 'Get hotline log by ID' })
   async findById(@Param('id', ParseUuidPipe) id: string) {
     return this.hotlineService.findById(id);
   }
 
   @Post(':id/quick-register')
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'create')
   @ApiOperation({ summary: 'Quick-register a new employee during a hotline call' })
   async quickRegister(@Body() dto: QuickRegisterDto, @CurrentUser('sub') actorId: string) {
     return this.hotlineService.quickRegister(dto, actorId);
   }
 
   @Post(':id/link-case')
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'update')
   @ApiOperation({ summary: 'Link hotline log to an existing case' })
   async linkCase(
     @Param('id', ParseUuidPipe) id: string,
@@ -117,7 +117,7 @@ export class HotlineController {
   }
 
   @Post(':id/book-session')
-  @Roles('admin', 'manager', 'hotline')
+  @RequirePermission('hotline_portal', 'create')
   @ApiOperation({ summary: 'Book a session from a hotline call' })
   async bookSession(
     @Param('id', ParseUuidPipe) id: string,
@@ -128,7 +128,7 @@ export class HotlineController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'manager')
+  @RequirePermission('hotline_portal', 'update')
   @ApiOperation({ summary: 'Update hotline log' })
   async update(
     @Param('id', ParseUuidPipe) id: string,
@@ -139,7 +139,7 @@ export class HotlineController {
   }
 
   @Delete(':id')
-  @Roles('admin')
+  @RequirePermission('hotline_portal', 'delete')
   @ApiOperation({ summary: 'Soft delete hotline log' })
   async remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     await this.hotlineService.softDelete(id, actorId);

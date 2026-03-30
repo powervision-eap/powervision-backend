@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { MobileAuthController } from './mobile-auth.controller';
 import { MobileAuthService } from './mobile-auth.service';
 
+const mockIp = '192.168.1.1';
+
 describe('MobileAuthController', () => {
   let controller: MobileAuthController;
   let service: {
@@ -52,8 +54,8 @@ describe('MobileAuthController', () => {
       const result = { tempToken: 'temp-token', message: 'OTP sent' };
       service.register.mockResolvedValue(result as any);
 
-      expect(await controller.register(dto, ip)).toEqual(result);
-      expect(service.register).toHaveBeenCalledWith(dto, ip);
+      expect(await controller.register(dto, ip, undefined, undefined)).toEqual(result);
+      expect(service.register).toHaveBeenCalledWith(dto, ip, undefined);
     });
   });
 
@@ -67,8 +69,8 @@ describe('MobileAuthController', () => {
       const result = { tempToken: 'temp-token', message: 'OTP sent' };
       service.login.mockResolvedValue(result as any);
 
-      expect(await controller.login(dto)).toEqual(result);
-      expect(service.login).toHaveBeenCalledWith(dto);
+      expect(await controller.login(dto, mockIp, undefined, undefined)).toEqual(result);
+      expect(service.login).toHaveBeenCalledWith(dto, mockIp, undefined);
     });
   });
 
@@ -81,8 +83,8 @@ describe('MobileAuthController', () => {
       const result = { accessToken: 'token', refreshToken: 'refresh' };
       service.verifyOtp.mockResolvedValue(result as any);
 
-      expect(await controller.verifyOtp(dto)).toEqual(result);
-      expect(service.verifyOtp).toHaveBeenCalledWith(dto.tempToken, dto.code);
+      expect(await controller.verifyOtp(dto, mockIp, undefined, undefined)).toEqual(result);
+      expect(service.verifyOtp).toHaveBeenCalledWith(dto.tempToken, dto.code, mockIp, undefined);
     });
   });
 
@@ -92,8 +94,8 @@ describe('MobileAuthController', () => {
       const result = { accessToken: 'new-token' };
       service.refreshToken.mockResolvedValue(result as any);
 
-      expect(await controller.refreshToken(dto)).toEqual(result);
-      expect(service.refreshToken).toHaveBeenCalledWith(dto.refreshToken);
+      expect(await controller.refreshToken(dto, mockIp, undefined, undefined)).toEqual(result);
+      expect(service.refreshToken).toHaveBeenCalledWith(dto.refreshToken, mockIp, undefined);
     });
   });
 
@@ -105,12 +107,15 @@ describe('MobileAuthController', () => {
       const result = { id: 'consent-uuid' };
       service.acceptConsent.mockResolvedValue(result as any);
 
-      expect(await controller.acceptConsent(employeeId, body, ip)).toEqual(result);
+      expect(await controller.acceptConsent(employeeId, body, ip, undefined, undefined)).toEqual(
+        result,
+      );
       expect(service.acceptConsent).toHaveBeenCalledWith(
         employeeId,
         body.version,
         body.consentText,
         ip,
+        undefined,
       );
     });
   });

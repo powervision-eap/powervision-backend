@@ -186,7 +186,7 @@ describe('AzureKeyVaultService', () => {
       expect(result).toBe('vault-secret-value');
     });
 
-    it('should cache secret for 5 minutes', async () => {
+    it('should cache secret for 60 seconds', async () => {
       mockSecretClient.getSecret.mockResolvedValue({ value: 'vault-secret-value' } as any);
 
       const result1 = await service.getSecret('TEST_SECRET');

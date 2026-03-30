@@ -11,7 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { MobileAuthService } from './mobile-auth.service';
 import { OtpService } from '../otp/otp.service';
 import { AuditService } from '../audit/audit.service';
-import { Employee, Account, Dependent, DataPrivacyConsent } from '@/database/entities';
+import { Employee, Account, Dependent, DataPrivacyConsent, Role } from '@/database/entities';
 import {
   createMockRepository,
   createMockAuditService,
@@ -30,6 +30,7 @@ describe('MobileAuthService', () => {
   let accountRepository: ReturnType<typeof createMockRepository>;
   let dependentRepository: ReturnType<typeof createMockRepository>;
   let consentRepository: ReturnType<typeof createMockRepository>;
+  let roleRepository: ReturnType<typeof createMockRepository>;
   let jwtService: ReturnType<typeof createMockJwtService>;
   let otpService: { generate: jest.Mock; verify: jest.Mock };
   let auditService: ReturnType<typeof createMockAuditService>;
@@ -39,6 +40,7 @@ describe('MobileAuthService', () => {
     accountRepository = createMockRepository();
     dependentRepository = createMockRepository();
     consentRepository = createMockRepository();
+    roleRepository = createMockRepository();
     jwtService = createMockJwtService();
     otpService = {
       generate: jest.fn().mockResolvedValue(undefined),
@@ -64,6 +66,10 @@ describe('MobileAuthService', () => {
         {
           provide: getRepositoryToken(DataPrivacyConsent),
           useValue: consentRepository,
+        },
+        {
+          provide: getRepositoryToken(Role),
+          useValue: roleRepository,
         },
         {
           provide: JwtService,
@@ -143,6 +149,8 @@ describe('MobileAuthService', () => {
         entityId: newEmployee.id,
         actorId: newEmployee.id,
         newValue: { companyCode: 'COMP001', employeeNumber: 'EMP001' },
+        ipAddress,
+        userAgent: undefined,
       });
       expect(result).toEqual({
         message: 'Verification code sent to your email',
@@ -291,12 +299,25 @@ describe('MobileAuthService', () => {
     });
 
     it('should successfully verify OTP and issue tokens for mobile_mfa', async () => {
+      const mockRole = {
+        id: 'role-uuid',
+        name: 'Regular_User',
+        mobileAccess: true,
+        adminAccess: false,
+        cmsAccess: false,
+        permissionsVersion: new Date('2024-01-01'),
+      };
       jwtService.verify.mockReturnValue({
         sub: 'employee-uuid',
         purpose: 'mobile_mfa',
         accountId: 'account-uuid',
       });
-      employeeRepository.findOne.mockResolvedValue(mockEmployee);
+      employeeRepository.findOne.mockResolvedValue({
+        ...mockEmployee,
+        roleEntity: mockRole,
+        roleId: mockRole.id,
+      });
+      roleRepository.findOne.mockResolvedValue(mockRole);
       jwtService.sign.mockReturnValueOnce('access-token').mockReturnValueOnce('refresh-token');
 
       const result = await service.verifyOtp(tempToken, code);
@@ -304,6 +325,19 @@ describe('MobileAuthService', () => {
       expect(jwtService.verify).toHaveBeenCalledWith(tempToken);
       expect(otpService.verify).toHaveBeenCalledWith('employee-uuid', code, 'login_mfa');
       expect(jwtService.sign).toHaveBeenCalledTimes(2);
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({
+          role: 'Regular_User',
+          roleId: 'role-uuid',
+          mobileAccess: true,
+          adminAccess: false,
+          cmsAccess: false,
+          email: mockEmployee.email,
+          jti: expect.any(String),
+          permissionsVersion: expect.any(String),
+        }),
+        expect.anything(),
+      );
       expect(auditService.log).toHaveBeenCalledWith({
         action: 'MOBILE_LOGIN',
         entityType: 'employee',
@@ -320,8 +354,63 @@ describe('MobileAuthService', () => {
           email: mockEmployee.email,
           employeeNumber: mockEmployee.employeeNumber,
           accountId: mockEmployee.accountId,
+          role: 'Regular_User',
         },
       });
+    });
+
+    it('issueTokens() uses employee.roleEntity when present', async () => {
+      const counselorRole = {
+        id: 'counselor-role-uuid',
+        name: 'EAPCounseling_Counselor',
+        mobileAccess: true,
+        adminAccess: false,
+        cmsAccess: true,
+        permissionsVersion: new Date('2024-06-01'),
+      };
+      jwtService.verify.mockReturnValue({ sub: 'employee-uuid', purpose: 'mobile_mfa' });
+      employeeRepository.findOne.mockResolvedValue({
+        ...mockEmployee,
+        roleId: counselorRole.id,
+        roleEntity: counselorRole,
+      });
+      jwtService.sign.mockReturnValueOnce('at').mockReturnValueOnce('rt');
+
+      await service.verifyOtp(tempToken, code);
+
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'EAPCounseling_Counselor', roleId: 'counselor-role-uuid' }),
+        expect.anything(),
+      );
+    });
+
+    it('issueTokens() falls back to Regular_User when employee.roleId is null', async () => {
+      const regularUserRole = {
+        id: 'regular-role-uuid',
+        name: 'Regular_User',
+        mobileAccess: true,
+        adminAccess: false,
+        cmsAccess: false,
+        permissionsVersion: new Date('2024-01-01'),
+      };
+      jwtService.verify.mockReturnValue({ sub: 'employee-uuid', purpose: 'mobile_mfa' });
+      employeeRepository.findOne.mockResolvedValue({
+        ...mockEmployee,
+        roleId: null,
+        roleEntity: null,
+      });
+      roleRepository.findOne.mockResolvedValue(regularUserRole);
+      jwtService.sign.mockReturnValueOnce('at').mockReturnValueOnce('rt');
+
+      await service.verifyOtp(tempToken, code);
+
+      expect(roleRepository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { name: 'Regular_User' } }),
+      );
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'Regular_User', roleId: 'regular-role-uuid' }),
+        expect.anything(),
+      );
     });
 
     it('should successfully verify OTP for mobile_registration', async () => {
@@ -385,12 +474,24 @@ describe('MobileAuthService', () => {
     });
 
     it('should successfully refresh tokens', async () => {
+      const mockRole = {
+        id: 'role-uuid',
+        name: 'Regular_User',
+        mobileAccess: true,
+        adminAccess: false,
+        cmsAccess: false,
+        permissionsVersion: new Date('2024-01-01'),
+      };
       jwtService.verify.mockReturnValue({
         sub: 'employee-uuid',
         type: 'mobile_refresh',
         accountId: 'account-uuid',
       });
-      employeeRepository.findOne.mockResolvedValue(mockEmployee);
+      employeeRepository.findOne.mockResolvedValue({
+        ...mockEmployee,
+        roleEntity: mockRole,
+        roleId: mockRole.id,
+      });
       jwtService.sign
         .mockReturnValueOnce('new-access-token')
         .mockReturnValueOnce('new-refresh-token');
@@ -409,6 +510,7 @@ describe('MobileAuthService', () => {
           email: mockEmployee.email,
           employeeNumber: mockEmployee.employeeNumber,
           accountId: mockEmployee.accountId,
+          role: 'Regular_User',
         },
       });
     });
@@ -419,7 +521,7 @@ describe('MobileAuthService', () => {
       });
 
       await expect(service.refreshToken(refreshToken)).rejects.toThrow(
-        new UnauthorizedException('Invalid refresh token'),
+        new UnauthorizedException('Invalid or expired refresh token'),
       );
     });
 
@@ -430,7 +532,7 @@ describe('MobileAuthService', () => {
       });
 
       await expect(service.refreshToken(refreshToken)).rejects.toThrow(
-        new UnauthorizedException('Invalid refresh token'),
+        new UnauthorizedException('Invalid token type'),
       );
     });
 
@@ -442,7 +544,7 @@ describe('MobileAuthService', () => {
       employeeRepository.findOne.mockResolvedValue(null);
 
       await expect(service.refreshToken(refreshToken)).rejects.toThrow(
-        new UnauthorizedException('Invalid refresh token'),
+        new UnauthorizedException('Employee not found or inactive'),
       );
     });
   });
@@ -485,6 +587,8 @@ describe('MobileAuthService', () => {
         entityId: savedConsent.id,
         actorId: employeeId,
         newValue: { version },
+        ipAddress,
+        userAgent: undefined,
       });
       expect(result).toEqual(savedConsent);
     });

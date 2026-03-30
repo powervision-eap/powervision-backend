@@ -44,7 +44,13 @@ export class CasesService {
     const caseNumber = await this.generateCaseNumber();
 
     const caseEntity = this.caseRepository.create({
-      ...dto,
+      employeeId: dto.employeeId,
+      accountId: dto.accountId,
+      problemCategoryId: dto.problemCategoryId || null,
+      providerId: dto.providerId || null,
+      status: dto.status || 'open',
+      priority: dto.priority || 'normal',
+      notes: dto.description || dto.summary || dto.notes || null,
       caseNumber,
       createdBy: actorId,
     });

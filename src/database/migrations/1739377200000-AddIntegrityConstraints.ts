@@ -85,16 +85,16 @@ export class AddIntegrityConstraints1739377200000 implements MigrationInterface 
     for (const constraint of foreignKeyConstraints) {
       try {
         // Get the actual constraint name
-        const result = await queryRunner.query(`
+        const result = (await queryRunner.query(`
           SELECT constraint_name
           FROM information_schema.referential_constraints
           WHERE table_name = '${constraint.table}'
           AND column_name = '${constraint.column}'
           LIMIT 1
-        `);
+        `)) as Array<{ constraint_name: string }>;
 
-        if ((result as Array<{ constraint_name: string }>).length > 0) {
-          const constraintName = (result as Array<{ constraint_name: string }>)[0].constraint_name;
+        if (result.length > 0) {
+          const constraintName = result[0].constraint_name;
           await queryRunner.query(
             `ALTER TABLE ${constraint.table} DROP CONSTRAINT ${constraintName}`,
           );
@@ -326,13 +326,13 @@ export class AddIntegrityConstraints1739377200000 implements MigrationInterface 
 
     for (const table of tables) {
       try {
-        const constraints = await queryRunner.query(`
+        const constraints = (await queryRunner.query(`
           SELECT constraint_name
           FROM information_schema.table_constraints
           WHERE table_name = '${table}' AND constraint_type = 'FOREIGN KEY'
-        `);
+        `)) as Array<{ constraint_name: string }>;
 
-        for (const constraint of constraints as Array<{ constraint_name: string }>) {
+        for (const constraint of constraints) {
           await queryRunner.query(
             `ALTER TABLE ${table} DROP CONSTRAINT ${constraint.constraint_name}`,
           );

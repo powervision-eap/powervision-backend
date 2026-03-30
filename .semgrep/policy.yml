@@ -1,0 +1,76 @@
+# =============================================================================
+# Semgrep Scanning Policy — PowerVision Backend
+# =============================================================================
+# SOC 2 CC6.8: Vulnerability identification prior to deployment
+#
+# This file documents the SAST scanning configuration for auditors.
+# Semgrep runs in the CI/CD pipeline (see .github/workflows/ci-cd.yml)
+# using community rulesets with --error (blocking on any finding).
+#
+# Last reviewed: 2026-02-26
+# Reviewed by: Engineering team
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Rulesets (configured via --config flags in CI)
+# ---------------------------------------------------------------------------
+# p/default          — Semgrep community default rules
+# p/typescript       — TypeScript-specific security rules
+# p/nodejs           — Node.js security rules (path traversal, command injection)
+# p/security-audit   — Broad security audit rules
+# p/secrets          — Hardcoded credentials, API keys, tokens
+# p/owasp-top-ten    — OWASP Top 10 vulnerability patterns
+#
+# NOTE: p/express was removed (HTTP 404, deprecated by Semgrep registry).
+# NestJS-specific patterns are covered by p/nodejs and p/security-audit.
+
+# ---------------------------------------------------------------------------
+# Path exclusions (configured via --exclude flags in CI)
+# ---------------------------------------------------------------------------
+# Each exclusion requires documented justification.
+#
+# database/
+#   Reason:     Development seed SQL files with well-known test bcrypt hashes
+#   Risk:       None — seed data uses password "Admin@123456", documented in file
+#               header. Hashes are for local dev only, never used in staging/prod.
+#               Production users are created via admin UI with unique passwords.
+#   Deployed:   No — seed files are not in Docker image (Dockerfile uses multi-stage
+#               build that only copies dist/ output)
+#   Finding:    3 instances of detected-bcrypt-hash in seed.sql
+#   Accepted:   2026-02-26
+
+# ---------------------------------------------------------------------------
+# Inline suppressions (nosemgrep comments in source code)
+# ---------------------------------------------------------------------------
+# Each inline suppression includes a justification after "--".
+#
+# Current suppressions:
+#
+# .github/actions/sync-keyvault-secrets/action.yml
+#   Rule:   run-shell-injection
+#   Fix:    RESOLVED — migrated ${{ inputs.* }} to env: block (not suppressed)
+#
+# .github/workflows/auto-stop.yml
+#   Rule:   run-shell-injection
+#   Fix:    RESOLVED — migrated ${{ }} interpolation to env: block (not suppressed)
+#
+# src/database/seeds/seed.ts
+#   Rule:   bypass-tls-verification
+#   Reason: Azure PostgreSQL Flexible Server requires rejectUnauthorized:false
+#           when using system-assigned managed identity. SSL is still enforced
+#           (encrypted transport), only CA verification is relaxed for Azure's
+#           Microsoft-managed certificate chain.
+#
+# src/integrations/azure-blob/azure-blob.service.ts (4 instances)
+#   Rule:   path-join-resolve-traversal
+#   Reason: All file names and container names are sanitized via path.basename()
+#           before being passed to path.join(). path.basename() strips all
+#           directory components, preventing traversal (e.g., "../../etc/passwd"
+#           becomes "passwd"). This is the OWASP-recommended sanitization.
+
+# ---------------------------------------------------------------------------
+# Blocking behavior
+# ---------------------------------------------------------------------------
+# --error flag: Semgrep exits with code 1 on any finding
+# Pipeline: Security Scan job must pass before Build job runs
+# No continue-on-error: Findings block deployment to all environments

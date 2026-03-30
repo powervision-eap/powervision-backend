@@ -1,4 +1,27 @@
+import 'dotenv/config'; // Load .env before any module-level code runs (e.g. REDIS_ENABLED const in redis.module.ts)
+
+// ── Azure Application Insights ──────────────────────────────────────────────
+// Must be imported and started BEFORE any other module so that auto-collection
+// instruments NestJS/Fastify requests, dependencies, and exceptions correctly.
 import * as appInsights from 'applicationinsights';
+
+const aiConnectionString = process.env.APPINSIGHTS_CONNECTION_STRING;
+if (aiConnectionString) {
+  appInsights
+    .setup(aiConnectionString)
+    .setAutoCollectRequests(true)
+    .setAutoCollectDependencies(true)
+    .setAutoCollectExceptions(true)
+    .setAutoCollectPerformance(true, true)
+    .setAutoCollectConsole(true, true)
+    .setSendLiveMetrics(false) // LiveMetrics increases noise in dev; enable per-env in overlay
+    .start();
+  console.warn('[AppInsights] Telemetry started');
+} else {
+  console.warn('[AppInsights] No connection string — telemetry disabled');
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -6,20 +29,6 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from '@fastify/helmet';
 import { AppModule } from './app.module';
 import { RetryInterceptor } from './common/interceptors/retry.interceptor';
-
-// Application Insights — initialize BEFORE NestJS bootstrap (SOC 2 Sec 7.9)
-if (process.env.APPLICATIONINSIGHTS_CONNECTION_STRING) {
-  appInsights
-    .setup(process.env.APPLICATIONINSIGHTS_CONNECTION_STRING)
-    .setAutoCollectRequests(true)
-    .setAutoCollectPerformance(true, true)
-    .setAutoCollectExceptions(true)
-    .setAutoCollectDependencies(true)
-    .setAutoCollectConsole(true)
-    .start();
-} else {
-  console.warn('⚠️ APPLICATIONINSIGHTS_CONNECTION_STRING not set - telemetry disabled');
-}
 
 /**
  * Validate required environment variables on startup.
@@ -44,7 +53,7 @@ function validateEnvironmentVariables() {
   }
 
   // Recommended variables (warnings only)
-  const recommendedVars = ['APPLICATIONINSIGHTS_CONNECTION_STRING', 'AZURE_KEYVAULT_URL'];
+  const recommendedVars = ['AZURE_KEYVAULT_URL'];
   const missingRecommended = recommendedVars.filter((key) => !process.env[key]);
 
   if (missingRecommended.length > 0) {
@@ -64,22 +73,46 @@ async function bootstrap() {
   // Validate environment before starting the app
   validateEnvironmentVariables();
 
+  // Prevent SKIP_OTP outside development
+  if (process.env.SKIP_OTP === 'true' && process.env.NODE_ENV !== 'development') {
+    console.error('❌ SKIP_OTP=true is only allowed when NODE_ENV=development');
+    process.exit(1);
+  }
+
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ logger: true, bodyLimit: 10 * 1024 * 1024 }), // 10MB limit
+    new FastifyAdapter({ logger: true, bodyLimit: 30 * 1024 * 1024, trustProxy: true }), // 30MB limit (covers 25MB docs + multipart overhead); trustProxy required for correct client IP behind Azure App Gateway
   );
 
+  // Multipart file uploads (for profile photo and account document endpoints).
+  // Must be registered BEFORE any routes that accept file uploads.
+  // fileSize is set to 25 MB to match AccountsService.MAX_DOC_SIZE.
+  // Profile-photo uploads enforce their own 2 MB cap in AuthService after
+  // toBuffer() — the global limit just prevents OOM on clearly oversized requests.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  await app.register(require('@fastify/multipart') as Parameters<typeof app.register>[0], {
+    limits: {
+      fileSize: 25 * 1024 * 1024, // 25MB — matches AccountsService.MAX_DOC_SIZE
+      files: 1,
+    },
+  });
+
   // Security: Helmet headers
-  const isDev = process.env.NODE_ENV !== 'production';
+  const isDev = process.env.NODE_ENV === 'development';
   await app.register(helmet, {
     contentSecurityPolicy: isDev
       ? false // Disable CSP in dev so Swagger UI works
       : {
           directives: {
             defaultSrc: ["'self'"],
+            scriptSrc: ["'self'"],
             styleSrc: ["'self'", "'unsafe-inline'"],
             imgSrc: ["'self'", 'data:', 'https:'],
-            scriptSrc: ["'self'"],
+            objectSrc: ["'none'"],
+            frameAncestors: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'"],
+            upgradeInsecureRequests: [],
           },
         },
   });
@@ -112,7 +145,7 @@ async function bootstrap() {
   // Ensures BullMQ workers finish active jobs before pod termination
   app.enableShutdownHooks();
 
-  // Swagger API documentation (dev/UAT only — disabled in production)
+  // Swagger API documentation (local dev only — disabled in staging/production)
   if (isDev) {
     const config = new DocumentBuilder()
       .setTitle('PowerVision API')
@@ -131,10 +164,10 @@ async function bootstrap() {
       .addTag('Hotline', 'Hotline call logs')
       .addTag('Critical Cases', 'Critical case management')
       .addTag('Providers', 'Provider management')
-      .addTag('Assessments', 'Assessment templates and responses')
+      .addTag('Screenings', 'Screening templates and responses')
       .addTag('Reports', 'Reporting endpoints')
       .addTag('Audit', 'Audit logs')
-      .addTag('Category Sets', 'Problem category configuration')
+      .addTag('Category Sets', 'Issue category configuration')
       .addTag('Email Templates', 'Email template management')
       .addTag('Import', 'Bulk data import')
       .addTag('Export', 'Data export')

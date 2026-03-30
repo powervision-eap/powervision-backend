@@ -5,3 +5,8 @@ export * from './forgot-password.dto';
 export * from './reset-password.dto';
 export * from './change-password.dto';
 export * from './verify-mfa.dto';
+export * from './set-initial-password.dto';
+export * from './resend-otp.dto';
+export * from './update-self.dto';
+export * from './upload-profile-photo.dto';
+export * from './profile-response.dto';

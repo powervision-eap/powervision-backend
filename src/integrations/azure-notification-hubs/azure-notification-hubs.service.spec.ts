@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AzureNotificationHubsService } from './azure-notification-hubs.service';
 import {
@@ -59,9 +60,9 @@ describe('AzureNotificationHubsService', () => {
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
           'app.nodeEnv': 'production',
-          AZURE_NOTIFICATION_HUB_CONNECTION_STRING:
+          'azure.notificationHub.connectionString':
             'Endpoint=sb://test.servicebus.windows.net/;SharedAccessKeyName=key',
-          AZURE_NOTIFICATION_HUB_NAME: 'powervision-hub',
+          'azure.notificationHub.hubName': 'powervision-hub',
         };
         return config[key];
       });
@@ -102,15 +103,19 @@ describe('AzureNotificationHubsService', () => {
     });
 
     it('should warn when connection string is set but hub name is missing', async () => {
+      // Covers line 34: logger.warn when connectionString exists but hubName is missing
+      // Config keys use dotted notation (NestJS ConfigService): azure.notificationHub.*
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
           'app.nodeEnv': 'production',
-          AZURE_NOTIFICATION_HUB_CONNECTION_STRING:
+          'azure.notificationHub.connectionString':
             'Endpoint=sb://test.servicebus.windows.net/;SharedAccessKeyName=key',
-          AZURE_NOTIFICATION_HUB_NAME: undefined,
+          'azure.notificationHub.hubName': undefined,
         };
         return config[key];
       });
+
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
 
       const module: TestingModule = await Test.createTestingModule({
         providers: [
@@ -122,17 +127,24 @@ describe('AzureNotificationHubsService', () => {
       module.get<AzureNotificationHubsService>(AzureNotificationHubsService);
 
       expect(NotificationHubsClient).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('AZURE_NOTIFICATION_HUB_CONNECTION_STRING is set'),
+      );
+      warnSpy.mockRestore();
     });
 
     it('should warn when hub name is set but connection string is missing', async () => {
+      // Covers line 38: logger.warn when hubName exists but connectionString is missing
       mockConfigService.get = jest.fn((key: string) => {
         const config: Record<string, any> = {
           'app.nodeEnv': 'production',
-          AZURE_NOTIFICATION_HUB_CONNECTION_STRING: undefined,
-          AZURE_NOTIFICATION_HUB_NAME: 'powervision-hub',
+          'azure.notificationHub.connectionString': undefined,
+          'azure.notificationHub.hubName': 'powervision-hub',
         };
         return config[key];
       });
+
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
 
       const module: TestingModule = await Test.createTestingModule({
         providers: [
@@ -144,6 +156,10 @@ describe('AzureNotificationHubsService', () => {
       module.get<AzureNotificationHubsService>(AzureNotificationHubsService);
 
       expect(NotificationHubsClient).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('AZURE_NOTIFICATION_HUB_NAME is set'),
+      );
+      warnSpy.mockRestore();
     });
   });
 

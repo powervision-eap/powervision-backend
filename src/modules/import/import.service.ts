@@ -3,7 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Repository } from 'typeorm';
 import { Queue } from 'bullmq';
-import { ImportJob } from '@/database/entities';
+import { ImportJob, ImportJobError } from '@/database/entities';
+import { AuditService } from '@/modules/audit/audit.service';
+import { SYSTEM_ACTOR_ID } from '@/common/constants/system.constants';
 
 @Injectable()
 export class ImportService {
@@ -12,6 +14,7 @@ export class ImportService {
     private readonly importJobRepository: Repository<ImportJob>,
     @InjectQueue('import')
     private readonly importQueue: Queue,
+    private readonly auditService: AuditService,
   ) {}
 
   async createJob(
@@ -21,6 +24,7 @@ export class ImportService {
     fileUrl: string | null,
     totalRows: number,
     actorId: string,
+    companyCode?: string | null,
   ): Promise<ImportJob> {
     const job = this.importJobRepository.create({
       accountId,
@@ -32,12 +36,21 @@ export class ImportService {
     });
     const saved = await this.importJobRepository.save(job);
 
+    await this.auditService.log({
+      action: 'CREATE',
+      entityType: 'import_job',
+      entityId: saved.id,
+      actorId,
+      newValue: { accountId, type, fileName, totalRows },
+    });
+
     // Queue for background processing
     await this.importQueue.add('process-import', {
-      jobId: saved.id,
+      importJobId: saved.id,
       accountId,
       type,
       fileUrl,
+      companyCode: companyCode ?? null,
     });
 
     return saved;
@@ -49,6 +62,13 @@ export class ImportService {
       throw new NotFoundException(`Import job ${id} not found`);
     }
     return job;
+  }
+
+  async findAll(): Promise<ImportJob[]> {
+    return this.importJobRepository.find({
+      order: { createdAt: 'DESC' },
+      take: 50,
+    });
   }
 
   async findByAccount(accountId: string): Promise<ImportJob[]> {
@@ -64,7 +84,7 @@ export class ImportService {
     processedRows: number,
     successCount: number,
     errorCount: number,
-    errors?: Record<string, any>[],
+    errors?: ImportJobError[],
   ): Promise<void> {
     await this.importJobRepository.update(id, {
       processedRows,
@@ -81,13 +101,27 @@ export class ImportService {
       status: 'completed',
       completedAt: new Date(),
     });
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'import_job',
+      entityId: id,
+      actorId: SYSTEM_ACTOR_ID,
+      newValue: { status: 'completed' },
+    });
   }
 
-  async fail(id: string, errors: Record<string, any>[]): Promise<void> {
+  async fail(id: string, errors: ImportJobError[]): Promise<void> {
     await this.importJobRepository.update(id, {
       status: 'failed',
       errors,
       completedAt: new Date(),
+    });
+    await this.auditService.log({
+      action: 'UPDATE',
+      entityType: 'import_job',
+      entityId: id,
+      actorId: SYSTEM_ACTOR_ID,
+      newValue: { status: 'failed', errorCount: errors.length },
     });
   }
 }

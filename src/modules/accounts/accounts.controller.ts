@@ -1,15 +1,46 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Query,
+  HttpCode,
+  Req,
+  Res,
+  BadRequestException,
+} from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiConsumes } from '@nestjs/swagger';
+import { FastifyRequest, FastifyReply } from 'fastify';
 import { AccountsService } from './accounts.service';
+
+type FastifyRequestWithMultipart = FastifyRequest & {
+  file?: () => Promise<{
+    filename: string;
+    mimetype: string;
+    fields: Record<string, { value: string }>;
+    toBuffer: () => Promise<Buffer>;
+  }>;
+};
 import {
   CreateAccountDto,
   UpdateAccountDto,
   CreateAccountPocDto,
   CreateProgramScopeDto,
+  CreateContractDto,
+  UpdateContractDto,
+  UpdateContractStatusDto,
+  UpdateAccountPocDto,
+  SubmitHeadcountDto,
+  UpdateProgramScopeDto,
+  UpdateBrandColorDto,
 } from './dto';
-import { Roles, CurrentUser } from '@/common/decorators';
+import { AllowOwnAccount, CurrentUser, RequirePermission, NoCache } from '@/common/decorators';
+import type { JwtPayload } from '@/common/decorators/current-user.decorator';
 import { ParseUuidPipe } from '@/common/pipes';
-import { PaginationDto } from '@/common/dto';
+import { ListAccountsQueryDto } from './dto/list-accounts-query.dto';
 
 @ApiTags('Accounts')
 @ApiBearerAuth()
@@ -18,42 +49,147 @@ export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
   @Post()
-  @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Create account (admin only)' })
-  create(@Body() dto: CreateAccountDto, @CurrentUser('sub') actorId: string) {
-    return this.accountsService.create(dto, actorId);
+  @RequirePermission('account_management', 'create')
+  @ApiOperation({ summary: 'Create account' })
+  create(@Body() dto: CreateAccountDto, @CurrentUser() actor: JwtPayload) {
+    return this.accountsService.create(dto, actor.sub);
   }
 
+  /**
+   * Any authenticated user — account list is used as a lookup dropdown across
+   * modules (employee forms, scheduling).
+   * No @RequirePermission — follows reference-data pattern.
+   */
   @Get()
-  @Roles('admin', 'manager', 'super_admin')
+  @NoCache()
   @ApiOperation({ summary: 'Get all accounts' })
-  findAll(@Query() pagination: PaginationDto) {
-    return this.accountsService.findAll(pagination.page, pagination.limit);
+  findAll(
+    @Query() query: ListAccountsQueryDto,
+    @CurrentUser('accountId') userAccountId?: string | null,
+  ) {
+    return this.accountsService.findAll(query, userAccountId ?? undefined);
+  }
+
+  @Get('check-company-code')
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @ApiOperation({
+    summary: 'Check if a company code is available',
+    description:
+      'Returns { available: true } if the code is free, or { available: false, existingAccountName } if taken. Exact case-insensitive match.',
+  })
+  async checkCompanyCode(@Query('code') code: string, @Query('excludeId') excludeId?: string) {
+    if (!code || code.trim().length < 2) {
+      throw new BadRequestException('code query parameter is required (min 2 characters)');
+    }
+    return this.accountsService.checkCompanyCode(code.trim(), excludeId);
+  }
+
+  @Get(':id/sub-accounts')
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'Get sub-accounts for a parent account' })
+  getSubAccounts(@Param('id', ParseUuidPipe) id: string) {
+    return this.accountsService.getSubAccounts(id);
+  }
+
+  @Get(':id/hierarchy')
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'Get account hierarchy (parent + siblings/children)' })
+  getAccountHierarchy(@Param('id', ParseUuidPipe) id: string) {
+    return this.accountsService.getAccountHierarchy(id);
   }
 
   @Get(':id')
-  @Roles('admin', 'manager', 'super_admin')
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get account by ID' })
   findOne(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.findById(id);
   }
 
   @Get(':id/contracts')
-  @Roles('admin', 'manager', 'super_admin')
+  @NoCache()
+  @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get account contracts' })
   getContracts(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getContracts(id);
   }
 
+  @Post(':id/contracts')
+  @RequirePermission('eap_contract', 'create')
+  @ApiOperation({ summary: 'Create contract for account' })
+  createContract(
+    @Param('id', ParseUuidPipe) id: string,
+    @Body() dto: CreateContractDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    // Ensure accountId in DTO matches the URL parameter
+    dto.accountId = id;
+    return this.accountsService.createContract(dto, actorId);
+  }
+
+  @Get(':id/contracts/:contractId')
+  @NoCache()
+  @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'Get contract by ID' })
+  getContractById(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+  ) {
+    return this.accountsService.getContractById(accountId, contractId);
+  }
+
+  @Patch(':id/contracts/:contractId')
+  @RequirePermission('eap_contract', 'update')
+  @ApiOperation({ summary: 'Update contract' })
+  updateContract(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Body() dto: UpdateContractDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updateContract(accountId, contractId, dto, actorId);
+  }
+
   @Get(':id/headcount-history')
-  @Roles('admin', 'manager', 'super_admin')
-  @ApiOperation({ summary: 'Get account headcount history' })
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'Get all headcount history for account (all contracts)' })
   getHeadcountHistory(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getHeadcountHistory(id);
   }
 
+  @Get(':id/contracts/:contractId/headcount-history')
+  @NoCache()
+  @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'Get headcount history for a specific contract' })
+  getContractHeadcountHistory(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+  ) {
+    return this.accountsService.getHeadcountHistory(accountId, contractId);
+  }
+
+  @Get(':id/active-contract')
+  @NoCache()
+  @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'Get active contract for account' })
+  getActiveContract(@Param('id', ParseUuidPipe) id: string) {
+    return this.accountsService.getActiveContract(id);
+  }
+
   @Patch(':id')
-  @Roles('admin', 'super_admin')
+  @RequirePermission('account_management', 'update')
   @ApiOperation({ summary: 'Update account (admin only)' })
   update(
     @Param('id', ParseUuidPipe) id: string,
@@ -64,7 +200,8 @@ export class AccountsController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'super_admin')
+  @HttpCode(204)
+  @RequirePermission('account_management', 'delete')
   @ApiOperation({ summary: 'Delete account (admin only)' })
   remove(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.accountsService.softDelete(id, actorId);
@@ -73,15 +210,21 @@ export class AccountsController {
   // --- POC Management ---
 
   @Get(':id/pocs')
-  @Roles('admin', 'manager', 'super_admin')
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get account POCs' })
   getPocs(@Param('id', ParseUuidPipe) id: string) {
     return this.accountsService.getPocs(id);
   }
 
   @Post(':id/pocs')
-  @Roles('admin', 'super_admin')
-  @ApiOperation({ summary: 'Create account POC' })
+  @RequirePermission('account_management', 'create')
+  @ApiOperation({
+    summary: 'Create account POC',
+    description:
+      'Creates a new Point of Contact for the account. The `code` field is auto-generated in the format POC-<COMPANYCODE>-<SEQ> and should not be supplied in the request body.',
+  })
   createPoc(
     @Param('id', ParseUuidPipe) id: string,
     @Body() dto: CreateAccountPocDto,
@@ -93,7 +236,9 @@ export class AccountsController {
   // --- Program Scope Management ---
 
   @Get(':id/contracts/:contractId/scopes')
-  @Roles('admin', 'manager', 'super_admin')
+  @NoCache()
+  @RequirePermission('eap_contract', 'read')
+  @AllowOwnAccount()
   @ApiOperation({ summary: 'Get contract program scopes' })
   getScopes(
     @Param('id', ParseUuidPipe) id: string,
@@ -103,7 +248,7 @@ export class AccountsController {
   }
 
   @Post(':id/contracts/:contractId/scopes')
-  @Roles('admin', 'super_admin')
+  @RequirePermission('eap_contract', 'create')
   @ApiOperation({ summary: 'Create contract program scope' })
   createScope(
     @Param('id', ParseUuidPipe) id: string,
@@ -112,5 +257,205 @@ export class AccountsController {
     @CurrentUser('sub') actorId: string,
   ) {
     return this.accountsService.createScope(id, contractId, dto, actorId);
+  }
+
+  @Patch(':id/contracts/:contractId/status')
+  @RequirePermission('eap_contract', 'update')
+  @ApiOperation({ summary: 'Update contract status (workflow)' })
+  updateContractStatus(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Body() dto: UpdateContractStatusDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updateContractStatus(accountId, contractId, dto.status, actorId);
+  }
+
+  @Patch(':id/pocs/:pocId')
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Update account POC' })
+  updatePoc(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('pocId', ParseUuidPipe) pocId: string,
+    @Body() dto: UpdateAccountPocDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updatePoc(accountId, pocId, dto, actorId);
+  }
+
+  @Post(':id/pocs/:pocId/send-credentials')
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Queue welcome/credential email for POC' })
+  sendPocCredentials(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('pocId', ParseUuidPipe) pocId: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.triggerPocCredentialEmail(accountId, pocId, actorId);
+  }
+
+  @Delete(':id/pocs/:pocId')
+  @HttpCode(204)
+  @RequirePermission('account_management', 'delete')
+  @ApiOperation({ summary: 'Delete account POC' })
+  deletePoc(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('pocId', ParseUuidPipe) pocId: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.deletePoc(accountId, pocId, actorId);
+  }
+
+  @Post(':id/contracts/:contractId/headcount')
+  @RequirePermission('eap_contract', 'update')
+  @ApiOperation({ summary: 'Submit headcount update for a contract' })
+  submitHeadcount(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Body() dto: SubmitHeadcountDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.submitHeadcount(accountId, contractId, dto, actorId);
+  }
+
+  @Patch(':id/contracts/:contractId/scopes/:scopeId')
+  @RequirePermission('eap_contract', 'update')
+  @ApiOperation({ summary: 'Update program scope' })
+  updateScope(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Param('scopeId', ParseUuidPipe) scopeId: string,
+    @Body() dto: UpdateProgramScopeDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updateScope(accountId, contractId, scopeId, dto, actorId);
+  }
+
+  @Delete(':id/contracts/:contractId/scopes/:scopeId')
+  @HttpCode(204)
+  @RequirePermission('eap_contract', 'delete')
+  @ApiOperation({ summary: 'Delete program scope' })
+  deleteScope(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('contractId', ParseUuidPipe) contractId: string,
+    @Param('scopeId', ParseUuidPipe) scopeId: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.deleteScope(accountId, contractId, scopeId, actorId);
+  }
+
+  @Patch(':id/branding/color')
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Update account brand color' })
+  updateBrandColor(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Body() dto: UpdateBrandColorDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.updateBranding(accountId, 'brandColor', dto.brandColor, actorId);
+  }
+
+  // --- Document Management ---
+
+  @Get(':id/documents')
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'List documents for an account' })
+  listDocuments(@Param('id', ParseUuidPipe) accountId: string) {
+    return this.accountsService.listDocuments(accountId);
+  }
+
+  @Post(':id/documents')
+  @RequirePermission('account_management', 'create')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload a document for an account' })
+  async uploadDocument(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @CurrentUser('sub') actorId: string,
+    @Req() req: FastifyRequestWithMultipart,
+  ) {
+    const file = await req.file?.();
+    if (!file) throw new BadRequestException('No file uploaded');
+
+    const buffer = await file.toBuffer();
+    // `label` is sent as a multipart field alongside the file
+    const label = (file.fields?.['label']?.value ?? '').trim() || file.filename;
+
+    return this.accountsService.uploadDocument(
+      accountId,
+      label,
+      buffer,
+      file.filename,
+      file.mimetype,
+      actorId,
+    );
+  }
+
+  @Patch(':id/documents/:docId/label')
+  @RequirePermission('account_management', 'update')
+  @ApiOperation({ summary: 'Rename a document label' })
+  updateDocumentLabel(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('docId', ParseUuidPipe) docId: string,
+    @Body() body: { label: string },
+    @CurrentUser('sub') actorId: string,
+  ) {
+    if (!body.label?.trim()) throw new BadRequestException('label is required');
+    return this.accountsService.updateDocumentLabel(accountId, docId, body.label, actorId);
+  }
+
+  @Get(':id/documents/:docId/download')
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'Download a document (forces save-as)' })
+  async downloadDocument(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('docId', ParseUuidPipe) docId: string,
+    @Res() res: FastifyReply,
+  ) {
+    const { buffer, doc } = await this.accountsService.downloadDocument(accountId, docId);
+    const mimeType = doc.mimeType ?? 'application/octet-stream';
+    const filename = encodeURIComponent(doc.originalFilename);
+
+    void res
+      .header('Content-Type', mimeType)
+      .header('Content-Disposition', `attachment; filename="${filename}"`)
+      .header('Content-Length', String(buffer.length))
+      .send(buffer);
+  }
+
+  @Get(':id/documents/:docId/view')
+  @NoCache()
+  @RequirePermission('account_management', 'read')
+  @AllowOwnAccount()
+  @ApiOperation({ summary: 'View a document inline in the browser' })
+  async viewDocument(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('docId', ParseUuidPipe) docId: string,
+    @Res() res: FastifyReply,
+  ) {
+    const { buffer, doc } = await this.accountsService.downloadDocument(accountId, docId);
+    const mimeType = doc.mimeType ?? 'application/octet-stream';
+    const filename = encodeURIComponent(doc.originalFilename);
+
+    void res
+      .header('Content-Type', mimeType)
+      .header('Content-Disposition', `inline; filename="${filename}"`)
+      .header('Content-Length', String(buffer.length))
+      .send(buffer);
+  }
+
+  @Delete(':id/documents/:docId')
+  @HttpCode(204)
+  @RequirePermission('account_management', 'delete')
+  @ApiOperation({ summary: 'Delete a document' })
+  deleteDocument(
+    @Param('id', ParseUuidPipe) accountId: string,
+    @Param('docId', ParseUuidPipe) docId: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.accountsService.deleteDocument(accountId, docId, actorId);
   }
 }

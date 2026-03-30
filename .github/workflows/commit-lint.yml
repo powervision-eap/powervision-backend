@@ -1,0 +1,45 @@
+name: Commit Message Lint
+
+on:
+  # Temporarily disabled during GitHub free trial — no push/PR triggers.
+  # To re-enable: restore pull_request block below.
+  # pull_request:
+  #   branches: [main, develop, staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  commit-lint:
+    name: Check Commit Messages
+    runs-on: ubuntu-latest
+    # Dependabot uses its own commit format — skip lint for automated PRs
+    if: github.actor != 'dependabot[bot]'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check commit message format
+        run: |
+          INVALID=()
+          while IFS= read -r msg; do
+            if ! echo "$msg" | grep -qE '^POW-[0-9]+: .+'; then
+              INVALID+=("$msg")
+            fi
+          done < <(git log origin/${{ github.base_ref }}..HEAD --format="%s" | grep -v "^Merge ")
+
+          if [ ${#INVALID[@]} -gt 0 ]; then
+            echo "❌ The following commits do not follow the required format: POW-XXX: description"
+            echo ""
+            for msg in "${INVALID[@]}"; do
+              echo "  - $msg"
+            done
+            echo ""
+            echo "Example: POW-150: implement login page with JWT authentication"
+            exit 1
+          fi
+
+          echo "✅ All commit messages follow POW-XXX: format"

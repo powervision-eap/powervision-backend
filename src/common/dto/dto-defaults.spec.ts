@@ -1,6 +1,5 @@
 import { plainToInstance } from 'class-transformer';
 import { CreateAccountDto } from '@/modules/accounts/dto/create-account.dto';
-import { CreateUserDto } from '@/modules/users/dto/create-user.dto';
 import { CreateCaseDto } from '@/modules/cases/dto/create-case.dto';
 import { CreateCriticalCaseDto } from '@/modules/critical-cases/dto/create-critical-case.dto';
 import { CreateEmployeeDto } from '@/modules/employees/dto/create-employee.dto';
@@ -10,15 +9,12 @@ import { SubmitAssessmentDto } from '@/modules/assessments/dto/submit-assessment
 import { SetPermissionsDto } from '@/modules/roles/dto/set-permissions.dto';
 
 describe('DTO default values', () => {
-  it('CreateAccountDto should default country to USA', () => {
+  it('CreateAccountDto should default country to PH', () => {
     const dto = new CreateAccountDto();
-    expect(dto.country).toBe('USA');
+    expect(dto.country).toBe('PH');
   });
 
-  it('CreateUserDto should default role to consultant', () => {
-    const dto = new CreateUserDto();
-    expect(dto.role).toBe('consultant');
-  });
+  // CreateUserDto no longer has default role - roles are assigned via roleId
 
   it('CreateCaseDto should default status to open and priority to normal', () => {
     const dto = new CreateCaseDto();

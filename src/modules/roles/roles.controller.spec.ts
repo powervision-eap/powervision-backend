@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { RolesController } from './roles.controller';
 import { RolesService } from './roles.service';
 import { CreateRoleDto, UpdateRoleDto, SetPermissionsDto } from './dto';
+import { PermissionGuard } from '@/common/guards';
 
 describe('RolesController', () => {
   let controller: RolesController;
@@ -13,6 +14,7 @@ describe('RolesController', () => {
     remove: jest.Mock;
     getPermissions: jest.Mock;
     setPermissions: jest.Mock;
+    getUserCount: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -24,12 +26,16 @@ describe('RolesController', () => {
       remove: jest.fn(),
       getPermissions: jest.fn(),
       setPermissions: jest.fn(),
+      getUserCount: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RolesController],
       providers: [{ provide: RolesService, useValue: service }],
-    }).compile();
+    })
+      .overrideGuard(PermissionGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<RolesController>(RolesController);
   });
@@ -118,8 +124,8 @@ describe('RolesController', () => {
       const id = 'role-uuid';
       const dto: SetPermissionsDto = {
         permissions: [
-          { module: 'users', canCreate: true, canRead: true, canUpdate: false, canDelete: false },
-          { module: 'cases', canCreate: true, canRead: true, canUpdate: true, canDelete: false },
+          { module: 'user_profile', accessLevel: 'read' },
+          { module: 'provider_portal', accessLevel: 'write' },
         ],
       };
       const actorId = 'actor-uuid';
@@ -129,6 +135,19 @@ describe('RolesController', () => {
 
       expect(await controller.setPermissions(id, dto, actorId)).toEqual(result);
       expect(service.setPermissions).toHaveBeenCalledWith(id, dto, actorId);
+    });
+  });
+
+  describe('getUserCount', () => {
+    it('should call service.getUserCount with id and return count object', async () => {
+      const id = 'role-uuid';
+      const count = 42;
+      service.getUserCount.mockResolvedValue(count);
+
+      const result = await controller.getUserCount(id);
+
+      expect(result).toEqual({ count: 42 });
+      expect(service.getUserCount).toHaveBeenCalledWith(id);
     });
   });
 });

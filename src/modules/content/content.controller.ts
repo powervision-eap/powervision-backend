@@ -3,7 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ContentService } from './content.service';
 import { CreateFaqDto, UpdateFaqDto } from './dto';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
-import { Roles } from '@/common/decorators/roles.decorator';
+import { RequirePermission } from '@/common/decorators/require-permission.decorator';
 import { Public } from '@/common/decorators/public.decorator';
 import { ParseUuidPipe } from '@/common/pipes/parse-uuid.pipe';
 
@@ -28,14 +28,14 @@ export class ContentController {
   }
 
   @Post('faqs')
-  @Roles('admin')
+  @RequirePermission('content_pages', 'update')
   @ApiOperation({ summary: 'Create a FAQ' })
   async createFaq(@Body() dto: CreateFaqDto, @CurrentUser('sub') actorId: string) {
     return this.contentService.createFaq(dto, actorId);
   }
 
   @Patch('faqs/:id')
-  @Roles('admin')
+  @RequirePermission('content_pages', 'update')
   @ApiOperation({ summary: 'Update a FAQ' })
   async updateFaq(
     @Param('id', ParseUuidPipe) id: string,
@@ -46,7 +46,7 @@ export class ContentController {
   }
 
   @Delete('faqs/:id')
-  @Roles('admin')
+  @RequirePermission('content_pages', 'update')
   @ApiOperation({ summary: 'Delete a FAQ' })
   async deleteFaq(@Param('id', ParseUuidPipe) id: string, @CurrentUser('sub') actorId: string) {
     return this.contentService.deleteFaq(id, actorId);

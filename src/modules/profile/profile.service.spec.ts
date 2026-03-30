@@ -210,6 +210,15 @@ describe('ProfileService', () => {
       expect(employee.avatarUrl).toBe('new-avatar.png');
       expect(employee.updatedBy).toBe('emp-1');
       expect(employeeRepo.save).toHaveBeenCalled();
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'UPDATE',
+          entityType: 'employee',
+          entityId: 'emp-1',
+          actorId: 'emp-1',
+          newValue: { avatarUrl: 'new-avatar.png' },
+        }),
+      );
     });
 
     it('should throw NotFoundException if employee not found', async () => {
@@ -377,13 +386,22 @@ describe('ProfileService', () => {
 
       expect(result.registrationCode).toBeDefined();
       expect(typeof result.registrationCode).toBe('string');
-      expect(result.registrationCode!.length).toBeGreaterThan(0);
+      expect(result.registrationCode).toHaveLength(10); // 5 bytes × 2 hex chars, uniform distribution
       expect(result.expiresAt).toBeInstanceOf(Date);
 
       // Verify expiry is approximately 72 hours from now
       const hoursDiff = (result.expiresAt!.getTime() - Date.now()) / (1000 * 60 * 60);
       expect(hoursDiff).toBeGreaterThan(71);
       expect(hoursDiff).toBeLessThan(73);
+
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'GENERATE_CODE',
+          entityType: 'dependent',
+          entityId: 'dep-1',
+          actorId: 'emp-1',
+        }),
+      );
     });
 
     it('should throw NotFoundException if dependent not found', async () => {

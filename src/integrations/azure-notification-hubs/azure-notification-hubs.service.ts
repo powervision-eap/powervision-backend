@@ -21,10 +21,13 @@ export class AzureNotificationHubsService {
     this.isDevelopment = this.configService.get<string>('app.nodeEnv') !== 'production';
 
     if (!this.isDevelopment) {
+      // ✅ Config centralized in azure.config.ts (azure.notificationHub.*)
+      // Note: Azure Notification Hubs SDK does not support Managed Identity yet
+      // Connection string is stored in Azure Key Vault — rotate regularly
       const connectionString = this.configService.get<string>(
-        'AZURE_NOTIFICATION_HUB_CONNECTION_STRING',
+        'azure.notificationHub.connectionString',
       );
-      const hubName = this.configService.get<string>('AZURE_NOTIFICATION_HUB_NAME');
+      const hubName = this.configService.get<string>('azure.notificationHub.hubName');
 
       // Validate that BOTH or NEITHER are set
       if (connectionString && !hubName) {
