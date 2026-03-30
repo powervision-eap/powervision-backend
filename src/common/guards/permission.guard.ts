@@ -59,9 +59,6 @@ export class PermissionGuard implements CanActivate {
         | Record<string, string>
         | undefined;
       const routeAccountId = params?.id;
-      this.logger.warn(
-        `[AllowOwnAccount] user.accountId=${user.accountId} routeParam=${routeAccountId} match=${routeAccountId === user.accountId}`,
-      );
       if (routeAccountId && routeAccountId === user.accountId) {
         return true;
       }
